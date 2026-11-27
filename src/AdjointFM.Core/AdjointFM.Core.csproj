@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    netstandard2.1 : chargeable à la fois par BepInEx 5 (Unity Mono)
+    et par BepInEx 6 IL2CPP (.NET 6). Le cœur ne dépend d'aucune API Unity
+    ni de FM : il se teste seul, sans le jeu.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>10.0</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>AdjointFM.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>
