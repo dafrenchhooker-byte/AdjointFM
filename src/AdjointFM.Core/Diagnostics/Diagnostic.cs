@@ -1,0 +1,51 @@
+using AdjointFM.Core.Adjoint;
+
+namespace AdjointFM.Core.Diagnostics;
+
+public enum TypeProbleme
+{
+    FlancFaible,
+    JoueurEnDifficulte,
+    Fatigue,
+    RisqueDeuxiemeJaune,
+    ProfondeurExploitee,
+    PressingInefficace,
+    EspaceEntreLignes,
+    DominationSterile,
+}
+
+/// <summary>
+/// Un problème identifié dans notre jeu : le symptôme mesuré, la cause probable
+/// et ce qu'on peut faire. Les diagnostics sont classés par gravité ; un adjoint
+/// qui se trompe (« cause secondaire ») choisira le deuxième de la liste.
+/// </summary>
+public sealed record Diagnostic
+{
+    /// <summary>Identifiant stable pour un même problème (« flanc-Gauche », « fatigue-nous-DG »…).</summary>
+    public string Id { get; init; } = "";
+
+    public TypeProbleme Type { get; init; }
+    public int Minute { get; init; }
+    public Domaine Domaine { get; init; }
+    public Difficulte Difficulte { get; init; }
+
+    /// <summary>De 0 à 1 : sert à classer les diagnostics entre eux.</summary>
+    public double Gravite { get; init; }
+
+    /// <summary>Ce qu'on mesure (« 62 % des attaques adverses passent par notre gauche »).</summary>
+    public string Symptome { get; init; } = "";
+
+    /// <summary>L'explication (« Dupont perd ses duels face à Silva »).</summary>
+    public string Cause { get; init; } = "";
+
+    /// <summary>Ce que l'adjoint propose, du plus recommandé au moins recommandé.</summary>
+    public IReadOnlyList<string> Suggestions { get; init; } = Array.Empty<string>();
+
+    /// <summary>Le même problème, dit sans nom ni chiffre (pour un adjoint « vague »).</summary>
+    public string Vague { get; init; } = "";
+
+    /// <summary>Le joueur concerné, s'il y en a un.</summary>
+    public string? JoueurId { get; init; }
+
+    public IReadOnlyDictionary<string, string> Details { get; init; } = new Dictionary<string, string>();
+}

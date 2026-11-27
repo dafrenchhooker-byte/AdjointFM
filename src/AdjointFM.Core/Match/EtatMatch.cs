@@ -65,6 +65,86 @@ public sealed record StatsEquipe
 
     /// <summary>Temps de possession cumulé, en secondes.</summary>
     public double PossessionSecondes { get; init; }
+
+    /// <summary>
+    /// Entrées dans le dernier tiers par couloir, du point de vue de l'équipe qui
+    /// attaque : quand l'adversaire attaque sur SA droite, c'est NOTRE côté gauche.
+    /// </summary>
+    public ParCouloir EntreesParCouloir { get; init; } = new();
+
+    /// <summary>xG par couloir, même convention.</summary>
+    public ParCouloir XgParCouloir { get; init; } = new();
+
+    public int PassesTentees { get; init; }
+    public int PassesReussies { get; init; }
+
+    /// <summary>Ballons joués avec succès dans le dos de la défense adverse.</summary>
+    public int PassesDansLeDos { get; init; }
+
+    /// <summary>Pressings sur le porteur adverse, et ceux qui ont récupéré le ballon.</summary>
+    public int PressingsTentes { get; init; }
+    public int PressingsReussis { get; init; }
+
+    /// <summary>Ballons reçus entre la ligne de milieu et la défense adverses.</summary>
+    public int ReceptionsEntreLignes { get; init; }
+
+    /// <summary>Différence entre deux photos (ce qui s'est passé entre les deux).</summary>
+    public StatsEquipe Moins(StatsEquipe avant) => new()
+    {
+        Tirs = Tirs - avant.Tirs,
+        TirsCadres = TirsCadres - avant.TirsCadres,
+        Xg = Xg - avant.Xg,
+        EntreesDernierTiers = EntreesDernierTiers - avant.EntreesDernierTiers,
+        DuelsGagnes = DuelsGagnes - avant.DuelsGagnes,
+        DuelsDisputes = DuelsDisputes - avant.DuelsDisputes,
+        PossessionSecondes = PossessionSecondes - avant.PossessionSecondes,
+        EntreesParCouloir = EntreesParCouloir.Moins(avant.EntreesParCouloir),
+        XgParCouloir = XgParCouloir.Moins(avant.XgParCouloir),
+        PassesTentees = PassesTentees - avant.PassesTentees,
+        PassesReussies = PassesReussies - avant.PassesReussies,
+        PassesDansLeDos = PassesDansLeDos - avant.PassesDansLeDos,
+        PressingsTentes = PressingsTentes - avant.PressingsTentes,
+        PressingsReussis = PressingsReussis - avant.PressingsReussis,
+        ReceptionsEntreLignes = ReceptionsEntreLignes - avant.ReceptionsEntreLignes,
+    };
+}
+
+public enum Couloir
+{
+    Gauche,
+    Axe,
+    Droite,
+}
+
+/// <summary>Une valeur par couloir (gauche, axe, droite).</summary>
+public sealed record ParCouloir(double Gauche = 0, double Axe = 0, double Droite = 0)
+{
+    public double Total => Gauche + Axe + Droite;
+
+    public double this[Couloir c] => c switch
+    {
+        Couloir.Gauche => Gauche,
+        Couloir.Axe => Axe,
+        _ => Droite,
+    };
+
+    public ParCouloir Plus(Couloir c, double v) => c switch
+    {
+        Couloir.Gauche => this with { Gauche = Gauche + v },
+        Couloir.Axe => this with { Axe = Axe + v },
+        _ => this with { Droite = Droite + v },
+    };
+
+    public ParCouloir Moins(ParCouloir autre) =>
+        new(Gauche - autre.Gauche, Axe - autre.Axe, Droite - autre.Droite);
+
+    /// <summary>Le même couloir vu par l'autre équipe (sa droite = notre gauche).</summary>
+    public static Couloir VuParLAutreEquipe(Couloir c) => c switch
+    {
+        Couloir.Gauche => Couloir.Droite,
+        Couloir.Droite => Couloir.Gauche,
+        _ => Couloir.Axe,
+    };
 }
 
 /// <summary>
@@ -102,6 +182,51 @@ public sealed record EtatJoueur
     public int PassesReussies { get; init; }
     public int PassesTentees { get; init; }
 
+    /// <summary>Ballons reçus entre les lignes adverses.</summary>
+    public int ReceptionsEntreLignes { get; init; }
+
     /// <summary>Note de match affichée par le jeu (0 si pas encore notée).</summary>
     public double Note { get; init; }
+
+    /// <summary>Stats du joueur entre deux photos (condition, carton et note : valeurs actuelles).</summary>
+    public EtatJoueur Moins(EtatJoueur? avant) => avant == null ? this : this with
+    {
+        DuelsGagnes = DuelsGagnes - avant.DuelsGagnes,
+        DuelsDisputes = DuelsDisputes - avant.DuelsDisputes,
+        PassesReussies = PassesReussies - avant.PassesReussies,
+        PassesTentees = PassesTentees - avant.PassesTentees,
+        ReceptionsEntreLignes = ReceptionsEntreLignes - avant.ReceptionsEntreLignes,
+    };
+}
+
+/// <summary>Informations déduites du poste d'un joueur.</summary>
+public static class Postes
+{
+    /// <summary>Couloir occupé, vu par l'équipe du joueur (null pour le gardien).</summary>
+    public static Couloir? CouloirDe(string poste) => poste switch
+    {
+        "GB" => null,
+        "DG" or "MG" or "AG" or "DLG" => Couloir.Gauche,
+        "DD" or "MD" or "AD" or "DLD" => Couloir.Droite,
+        _ => Couloir.Axe,
+    };
+
+    public static bool EstLateral(string poste) => poste is "DG" or "DD" or "DLG" or "DLD";
+    public static bool EstCoteOffensif(string poste) => poste is "MG" or "AG" or "MD" or "AD";
+    public static bool EstDefensif(string poste) => poste is "DG" or "DD" or "DC" or "DLG" or "DLD" or "MDC";
+
+    public static string Ligne(string poste) => poste switch
+    {
+        "GB" => "gardien",
+        "DG" or "DD" or "DC" or "DLG" or "DLD" => "défenseurs",
+        "MDC" or "MC" or "MG" or "MD" or "MO" => "milieux",
+        _ => "attaquants",
+    };
+
+    public static string NomCouloir(Couloir c) => c switch
+    {
+        Couloir.Gauche => "gauche",
+        Couloir.Droite => "droit",
+        _ => "axe",
+    };
 }

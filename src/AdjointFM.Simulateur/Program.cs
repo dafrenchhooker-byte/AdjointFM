@@ -1,17 +1,21 @@
 ﻿using AdjointFM.Core.Adjoint;
 using AdjointFM.Core.Detection;
+using AdjointFM.Core.Diagnostics;
+using AdjointFM.Core.Match;
 using AdjointFM.Core.Simulation;
 
 // Simulateur de l'adjoint, sans FM27.
 //   dotnet run --project src/AdjointFM.Simulateur              -> un match commenté
 //   dotnet run --project src/AdjointFM.Simulateur calibration  -> statistiques sur 500 matchs par scénario
 //   dotnet run --project src/AdjointFM.Simulateur fiabilite    -> démonstration de la fiabilité seule
+//   dotnet run --project src/AdjointFM.Simulateur diagnostics [minute] -> « où ça pêche » dans chaque scénario
 
 string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "match";
 switch (mode)
 {
     case "calibration": Calibration(500); break;
     case "fiabilite": DemoFiabilite(); break;
+    case "diagnostics": Diagnostics(args.Length > 1 ? int.Parse(args[1]) : 75); break;
     default: MatchCommente(Scenarios.RemontadeAdverse, graine: 1); break;
 }
 
@@ -39,7 +43,10 @@ static void MatchCommente(ScenarioMatch scenario, ulong graine)
     Console.WriteLine(scenario.Description + "\n");
 
     var moteur = new MoteurDetection();
+    var diagnostic = new MoteurDiagnostic();
+    var enAttente = new List<(int Minute, ProfilAdjoint Adjoint, Constat Constat, Perception Perception)>();
     string matchId = $"demo-{graine}";
+
     foreach (var etat in GenerateurMatch.Jouer(scenario, graine, matchId))
     {
         var constats = moteur.Analyser(etat);
@@ -56,17 +63,79 @@ static void MatchCommente(ScenarioMatch scenario, ulong graine)
 
         foreach (var c in constats)
         {
-            Console.WriteLine($"\n  ▶ {c.Resume}");
-            Console.WriteLine($"    [{c.Type}, difficulté {c.Difficulte}, intensité {c.Intensite:0.00}]");
+            Console.WriteLine($"\n  ▶ CE QUI SE PASSE : {c.Resume}");
             foreach (var a in adjoints)
             {
-                ulong g = GenerateurDeterministe.Graine(matchId, c.Id, a.Nom);
-                var p = fiabilite.Tirer(a, c.Domaine, c.Difficulte, date, g);
-                string quand = p.Signale ? $"le signale à la {c.Minute + p.RetardMinutes}'" : "ne remarque rien";
-                Console.WriteLine($"      {a.Nom,-11} {quand,-22} ({p.Qualite})");
+                var p = fiabilite.Tirer(a, c.Domaine, c.Difficulte, date, GenerateurDeterministe.Graine(matchId, c.Id, a.Nom));
+                if (p.Signale)
+                    enAttente.Add((c.Minute + p.RetardMinutes, a, c, p));
+                else
+                    Console.WriteLine($"      {a.Nom,-11} ne remarque rien");
             }
-            Console.WriteLine();
         }
+
+        // Les adjoints parlent quand leur retard est écoulé : l'analyse « où ça
+        // pêche » est faite à ce moment-là, avec les données de ce moment-là.
+        var quiParle = enAttente.Where(x => x.Minute <= etat.Minute).ToList();
+        if (quiParle.Count > 0)
+        {
+            var diags = diagnostic.Analyser(moteur.Historique);
+            foreach (var (_, a, c, p) in quiParle)
+                Console.WriteLine($"    🗣 {etat.Minute}' {a.Nom,-11} [{p.Qualite}] {Message(c, p, diags)}");
+            enAttente.RemoveAll(x => x.Minute <= etat.Minute);
+        }
+    }
+}
+
+// Aperçu des messages ; l'étape 4 les rendra plus naturels et plus variés.
+static string Message(Constat c, Perception p, IReadOnlyList<Diagnostic> diags)
+{
+    string Fait() => c.Resume.Contains("— ") ? c.Resume.Substring(c.Resume.IndexOf("— ") + 2) : c.Resume;
+    string FaitVague() => c.Type switch
+    {
+        TypeConstat.RemplacementAdverse => "Ils ont fait un changement.",
+        TypeConstat.ChangementFormationAdverse => "Ils ont changé quelque chose dans leur organisation.",
+        TypeConstat.ChangementAttitudeAdverse => "Ils n'ont plus la même attitude.",
+        _ => c.Details.TryGetValue("sens", out var s) && s == "nous" ? "On prend le dessus." : "Le match est en train de nous échapper.",
+    };
+    static string Complet(Diagnostic d) => $"{d.Symptome}. {d.Cause}. → {d.Suggestions[0]}.";
+
+    // Seuls l'attitude adverse et la bascule appellent une explication « où ça pêche ».
+    bool expliquer = c.Type is TypeConstat.ChangementAttitudeAdverse or TypeConstat.Bascule;
+    var problemes = diags.Where(d => d.Type != TypeProbleme.Fatigue || diags.Count == 1).ToList();
+
+    return p.Qualite switch
+    {
+        QualitePerception.Parfaite or QualitePerception.JusteMaisTardive =>
+            Fait() + (expliquer && problemes.Count > 0 ? "\n" + new string(' ', 34) + Complet(problemes[0]) : ""),
+        QualitePerception.Vague =>
+            FaitVague() + (expliquer && problemes.Count > 0 ? " " + problemes[0].Vague : ""),
+        _ => // Cause secondaire : le bon constat, mais il ne pointe pas le problème principal.
+            FaitVague() + (expliquer && problemes.Count > 1 ? "\n" + new string(' ', 34) + Complet(problemes[1]) : ""),
+    };
+}
+
+static void Diagnostics(int minute)
+{
+    Console.WriteLine($"=== Diagnostics à la {minute}e minute (un match par scénario) ===\n");
+    foreach (var scenario in Scenarios.Tous)
+    {
+        var historique = new HistoriqueMatch();
+        foreach (var etat in GenerateurMatch.Jouer(scenario, 1))
+        {
+            historique.Ajouter(etat);
+            if (etat.Minute == minute) break;
+        }
+        Console.WriteLine($"--- {scenario.Nom} : {scenario.Description}");
+        var diags = new MoteurDiagnostic().Analyser(historique);
+        if (diags.Count == 0) Console.WriteLine("    Rien à signaler.");
+        foreach (var d in diags.Take(3))
+        {
+            Console.WriteLine($"    [{d.Gravite:0.00}] {d.Symptome}");
+            Console.WriteLine($"           Cause : {d.Cause}");
+            Console.WriteLine($"           À faire : {string.Join(" | ", d.Suggestions)}");
+        }
+        Console.WriteLine();
     }
 }
 

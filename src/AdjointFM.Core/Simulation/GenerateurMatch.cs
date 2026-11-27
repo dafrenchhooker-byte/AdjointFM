@@ -15,6 +15,27 @@ public sealed record ProfilJeu
     public double PoidsPossession { get; init; } = 1.0;
     public double ForceDuels { get; init; } = 1.0;
 
+    /// <summary>Par où l'équipe attaque (vu par elle : sa gauche, l'axe, sa droite).</summary>
+    public ParCouloir RepartitionAttaques { get; init; } = new(0.35, 0.30, 0.35);
+
+    public double PassesParMinute { get; init; } = 5.0;
+    public double ReussitePasses { get; init; } = 0.82;
+    public double PassesDansLeDosParMinute { get; init; } = 0.05;
+    public double PressingsParMinute { get; init; } = 1.5;
+    public double ReussitePressing { get; init; } = 0.30;
+    public double ReceptionsEntreLignesParMinute { get; init; } = 0.2;
+
+    /// <summary>Poste qui reçoit la plupart des ballons entre les lignes (par exemple « MC1 »).</summary>
+    public string? ReceveurPrincipal { get; init; }
+
+    /// <summary>Multiplicateur de fatigue (1 = normal).</summary>
+    public double Usure { get; init; } = 1.0;
+
+    /// <summary>Forme du jour par poste (1 = normal, 2 = intenable, 0.5 = à côté de la plaque).</summary>
+    public IReadOnlyDictionary<string, double> FormeParPoste { get; init; } = new Dictionary<string, double>();
+
+    public double Forme(string poste) => FormeParPoste.TryGetValue(poste, out var f) ? f : 1.0;
+
     public double LigneDefensive { get; init; } = 38;      // mètres depuis son but
     public double Pressing { get; init; } = 45;            // mètres depuis son but
     public double JoueursProjetes { get; init; } = 4.0;
@@ -33,6 +54,9 @@ public sealed record Remplacer(int Minute, Camp Camp, string PosteSortant, strin
     : ActionScenario(Minute);
 
 public sealed record Marquer(int Minute, Camp Camp) : ActionScenario(Minute);
+
+/// <summary>Carton jaune pour le joueur à ce poste.</summary>
+public sealed record Avertir(int Minute, Camp Camp, string Poste) : ActionScenario(Minute);
 
 public sealed record ScenarioMatch
 {
@@ -56,7 +80,9 @@ public sealed record ScenarioMatch
 
 public static class GenerateurMatch
 {
-    private static readonly string[] Postes = { "GB", "DD", "DC1", "DC2", "DG", "MDC", "MC1", "MC2", "AD", "AG", "BU" };
+    /// <summary>Postes de la composition de départ (le chiffre distingue deux joueurs au même poste).</summary>
+    public static IReadOnlyList<string> PostesDeDepart { get; } =
+        new[] { "GB", "DD", "DC1", "DC2", "DG", "MDC", "MC1", "MC2", "AD", "AG", "BU" };
 
     private static readonly string[] NomsNous =
         { "Leroy", "Martin", "Dubois", "Moreau", "Dupont", "Girard", "Bonnet", "Lambert", "Faure", "Rousseau", "Mercier" };
@@ -68,11 +94,10 @@ public static class GenerateurMatch
     public static IEnumerable<EtatMatch> Jouer(ScenarioMatch s, ulong graine, string matchId = "simulation")
     {
         var rng = new GenerateurDeterministe(graine);
-        var equipes = new Dictionary<Camp, EquipeEnCours>
-        {
-            [Camp.Nous] = new(s.NomNous, s.FormationNous, s.ProfilNous, "nous", NomsNous),
-            [Camp.Adversaire] = new(s.NomAdversaire, s.FormationAdversaire, s.ProfilAdversaire, "adv", NomsAdversaire),
-        };
+        var nous = new EquipeEnCours(s.NomNous, s.FormationNous, s.ProfilNous, "nous", NomsNous, rng);
+        var adv = new EquipeEnCours(s.NomAdversaire, s.FormationAdversaire, s.ProfilAdversaire, "adv", NomsAdversaire, rng);
+        EquipeEnCours Equipe(Camp c) => c == Camp.Nous ? nous : adv;
+
         var evenements = new List<EvenementMatch>();
         var actions = s.Actions.OrderBy(a => a.Minute).ToList();
         int prochaineAction = 0;
@@ -82,48 +107,48 @@ public static class GenerateurMatch
         {
             while (prochaineAction < actions.Count && actions[prochaineAction].Minute <= minute)
             {
-                var action = actions[prochaineAction++];
-                var eq = action switch
-                {
-                    ChangerProfil a => equipes[a.Camp],
-                    ChangerFormation a => equipes[a.Camp],
-                    Remplacer a => equipes[a.Camp],
-                    Marquer a => equipes[a.Camp],
-                    _ => throw new NotSupportedException(action.GetType().Name),
-                };
-                switch (action)
+                switch (actions[prochaineAction++])
                 {
                     case ChangerProfil a:
-                        eq.Profil = a.Modification(eq.Profil);
+                        Equipe(a.Camp).Profil = a.Modification(Equipe(a.Camp).Profil);
                         break;
                     case ChangerFormation a:
-                        eq.Formation = a.Formation;
+                        Equipe(a.Camp).Formation = a.Formation;
                         break;
                     case Remplacer a:
+                        var eq = Equipe(a.Camp);
                         string idEntrant = $"{eq.Prefixe}-remplacant-{++numeroRemplacant}";
-                        string? idSortant = eq.Remplacer(a.PosteSortant, a.PosteEntrant ?? a.PosteSortant, idEntrant, a.NomEntrant, minute);
+                        string? idSortant = eq.Remplacer(a.PosteSortant, a.PosteEntrant ?? a.PosteSortant, idEntrant, a.NomEntrant, rng);
                         evenements.Add(new EvenementMatch(minute, TypeEvenement.Remplacement, a.Camp, idSortant, idEntrant));
                         break;
                     case Marquer a:
-                        eq.Score++;
+                        Equipe(a.Camp).Score++;
                         evenements.Add(new EvenementMatch(minute, TypeEvenement.But, a.Camp));
+                        break;
+                    case Avertir a:
+                        var averti = Equipe(a.Camp).Joueur(a.Poste);
+                        if (averti != null)
+                        {
+                            averti.CartonJaune = true;
+                            evenements.Add(new EvenementMatch(minute, TypeEvenement.CartonJaune, a.Camp, averti.Id));
+                        }
                         break;
                 }
             }
 
             if (minute > 0)
-                JouerUneMinute(equipes[Camp.Nous], equipes[Camp.Adversaire], rng);
+                JouerUneMinute(nous, adv, rng);
 
-            foreach (var eq in equipes.Values)
-                eq.Observer(rng, s);
+            nous.Observer(rng, s);
+            adv.Observer(rng, s);
 
             yield return new EtatMatch
             {
                 MatchId = matchId,
                 Minute = minute,
                 MinuteAffichee = minute.ToString(),
-                Nous = equipes[Camp.Nous].Photo(minute),
-                Adversaire = equipes[Camp.Adversaire].Photo(minute),
+                Nous = nous.Photo(),
+                Adversaire = adv.Photo(),
                 Evenements = evenements.ToArray(),
             };
         }
@@ -131,20 +156,58 @@ public static class GenerateurMatch
 
     private static void JouerUneMinute(EquipeEnCours nous, EquipeEnCours adv, GenerateurDeterministe rng)
     {
-        foreach (var eq in new[] { nous, adv })
+        foreach (var (eq, autre) in new[] { (nous, adv), (adv, nous) })
         {
             var p = eq.Profil;
+            int entrees = Compter(p.EntreesParMinute, rng);
+            for (int i = 0; i < entrees; i++)
+                eq.EntreesParCouloir = eq.EntreesParCouloir.Plus(Tirer(p.RepartitionAttaques, rng), 1);
+
             if (rng.Suivant() < p.TirsParMinute)
             {
+                double xg = p.XgParTir * (0.3 + 1.4 * rng.Suivant());
                 eq.Tirs++;
-                eq.Xg += p.XgParTir * (0.3 + 1.4 * rng.Suivant());
+                eq.Xg += xg;
+                eq.XgParCouloir = eq.XgParCouloir.Plus(Tirer(p.RepartitionAttaques, rng), xg);
                 if (rng.Suivant() < 0.35)
                     eq.TirsCadres++;
             }
-            int entrees = (int)p.EntreesParMinute;
-            if (rng.Suivant() < p.EntreesParMinute - entrees)
-                entrees++;
-            eq.Entrees += entrees;
+
+            // Passes, réparties sur les joueurs de champ.
+            int passes = Compter(p.PassesParMinute, rng);
+            var joueursDeChamp = eq.EnJeu.Where(j => j.Poste != "GB").ToList();
+            for (int i = 0; i < passes; i++)
+            {
+                var j = joueursDeChamp[rng.Entier(0, joueursDeChamp.Count - 1)];
+                j.PassesTentees++;
+                double reussite = Math.Min(0.97, p.ReussitePasses * Math.Pow(p.Forme(j.PosteComplet), 0.3));
+                if (rng.Suivant() < reussite)
+                    j.PassesReussies++;
+            }
+
+            if (rng.Suivant() < p.PassesDansLeDosParMinute)
+                eq.PassesDansLeDos++;
+
+            int pressings = Compter(p.PressingsParMinute, rng);
+            eq.PressingsTentes += pressings;
+            for (int i = 0; i < pressings; i++)
+                if (rng.Suivant() < p.ReussitePressing)
+                    eq.PressingsReussis++;
+
+            if (rng.Suivant() < p.ReceptionsEntreLignesParMinute)
+            {
+                eq.ReceptionsEntreLignes++;
+                var receveur = p.ReceveurPrincipal != null && rng.Suivant() < 0.7
+                    ? eq.Joueur(p.ReceveurPrincipal)
+                    : null;
+                receveur ??= Choisir(eq.EnJeu.Where(j => j.Poste is "MC" or "AD" or "AG" or "BU" or "MO").ToList(), rng);
+                if (receveur != null)
+                    receveur.ReceptionsEntreLignes++;
+            }
+
+            double fatigue = 0.0045 * p.Usure * (1 + 0.15 * (p.PressingsParMinute - 1.5));
+            foreach (var j in eq.EnJeu.Where(j => j.Poste != "GB"))
+                j.Condition = Math.Max(0.3, j.Condition - fatigue * j.Endurance);
         }
 
         double part = nous.Profil.PoidsPossession / (nous.Profil.PoidsPossession + adv.Profil.PoidsPossession);
@@ -152,14 +215,92 @@ public static class GenerateurMatch
         nous.PossessionSecondes += 60 * part;
         adv.PossessionSecondes += 60 * (1 - part);
 
-        double chanceDuel = nous.Profil.ForceDuels / (nous.Profil.ForceDuels + adv.Profil.ForceDuels);
+        JouerDuels(nous, adv, rng);
+    }
+
+    /// <summary>
+    /// Trois duels par minute. Ils ont lieu surtout là où l'on attaque : notre
+    /// côté gauche fait face au côté droit adverse.
+    /// </summary>
+    private static void JouerDuels(EquipeEnCours nous, EquipeEnCours adv, GenerateurDeterministe rng)
+    {
+        var a = nous.Profil.RepartitionAttaques;
+        var b = adv.Profil.RepartitionAttaques;
+        // Zones vues par nous : notre gauche = droite adverse.
+        var zones = new ParCouloir(
+            (a.Gauche + b.Droite) / 2,
+            (a.Axe + b.Axe) / 2,
+            (a.Droite + b.Gauche) / 2);
+
         for (int i = 0; i < 3; i++)
         {
+            var zone = Tirer(zones, rng);
+            var notreJoueur = ChoisirDansZone(nous, zone, null, rng);
+            var leurJoueur = ChoisirDansZone(adv, ParCouloir.VuParLAutreEquipe(zone), notreJoueur, rng);
+            if (notreJoueur == null || leurJoueur == null)
+                continue;
+
+            double forceNous = nous.Profil.ForceDuels * nous.Profil.Forme(notreJoueur.PosteComplet);
+            double forceAdv = adv.Profil.ForceDuels * adv.Profil.Forme(leurJoueur.PosteComplet);
+            bool gagne = rng.Suivant() < forceNous / (forceNous + forceAdv);
+
+            notreJoueur.DuelsDisputes++;
+            leurJoueur.DuelsDisputes++;
             nous.DuelsDisputes++;
             adv.DuelsDisputes++;
-            if (rng.Suivant() < chanceDuel) nous.DuelsGagnes++;
-            else adv.DuelsGagnes++;
+            if (gagne) { notreJoueur.DuelsGagnes++; nous.DuelsGagnes++; }
+            else { leurJoueur.DuelsGagnes++; adv.DuelsGagnes++; }
         }
+    }
+
+    /// <summary>
+    /// Choisit le joueur qui dispute le duel. Sur un côté, c'est surtout le
+    /// latéral ; et face à un latéral, c'est surtout l'ailier adverse.
+    /// </summary>
+    private static JoueurEnCours? ChoisirDansZone(EquipeEnCours eq, Couloir zone, JoueurEnCours? vis, GenerateurDeterministe rng)
+    {
+        var candidats = eq.EnJeu.Where(j => j.Poste != "GB" && AdjointFM.Core.Match.Postes.CouloirDe(j.Poste) == zone).ToList();
+        if (candidats.Count == 0)
+            return null;
+        double total = candidats.Sum(Poids);
+        double t = rng.Suivant() * total;
+        foreach (var j in candidats)
+        {
+            t -= Poids(j);
+            if (t <= 0) return j;
+        }
+        return candidats[candidats.Count - 1];
+
+        double Poids(JoueurEnCours j)
+        {
+            bool lateral = AdjointFM.Core.Match.Postes.EstLateral(j.Poste);
+            bool ailier = AdjointFM.Core.Match.Postes.EstCoteOffensif(j.Poste);
+            if (vis == null)
+                return lateral ? 2 : 1;
+            bool visLateral = AdjointFM.Core.Match.Postes.EstLateral(vis.Poste);
+            bool visAilier = AdjointFM.Core.Match.Postes.EstCoteOffensif(vis.Poste);
+            if ((visLateral && ailier) || (visAilier && lateral))
+                return 3;
+            return 1;
+        }
+    }
+
+    private static T? Choisir<T>(IReadOnlyList<T> liste, GenerateurDeterministe rng) where T : class =>
+        liste.Count == 0 ? null : liste[rng.Entier(0, liste.Count - 1)];
+
+    private static Couloir Tirer(ParCouloir poids, GenerateurDeterministe rng)
+    {
+        double t = rng.Suivant() * poids.Total;
+        if (t < poids.Gauche) return Couloir.Gauche;
+        if (t < poids.Gauche + poids.Axe) return Couloir.Axe;
+        return Couloir.Droite;
+    }
+
+    /// <summary>Nombre d'occurrences pour un taux par minute (partie entière + reste au hasard).</summary>
+    private static int Compter(double taux, GenerateurDeterministe rng)
+    {
+        int n = (int)taux;
+        return rng.Suivant() < taux - n ? n + 1 : n;
     }
 
     /// <summary>Tirage selon une loi normale centrée réduite (Box-Muller).</summary>
@@ -170,17 +311,66 @@ public static class GenerateurMatch
         return Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
     }
 
+    private sealed class JoueurEnCours
+    {
+        public JoueurEnCours(string id, string nom, string posteComplet, double endurance)
+        {
+            Id = id;
+            Nom = nom;
+            PosteComplet = posteComplet;
+            Poste = new string(posteComplet.Where(char.IsLetter).ToArray());
+            Endurance = endurance;
+        }
+
+        public string Id { get; }
+        public string Nom { get; }
+
+        /// <summary>Poste avec son numéro (« MC1 ») : sert de clé dans les scénarios.</summary>
+        public string PosteComplet { get; }
+
+        /// <summary>Poste affiché (« MC »).</summary>
+        public string Poste { get; }
+
+        /// <summary>Multiplicateur individuel de fatigue (proche de 1).</summary>
+        public double Endurance { get; }
+
+        public bool EnJeu { get; set; } = true;
+        public double Condition { get; set; } = 1;
+        public bool CartonJaune { get; set; }
+        public int DuelsGagnes { get; set; }
+        public int DuelsDisputes { get; set; }
+        public int PassesReussies { get; set; }
+        public int PassesTentees { get; set; }
+        public int ReceptionsEntreLignes { get; set; }
+
+        public EtatJoueur Photo() => new()
+        {
+            Id = Id,
+            Nom = Nom,
+            Poste = Poste,
+            EnJeu = EnJeu,
+            Condition = Condition,
+            CartonJaune = CartonJaune,
+            DuelsGagnes = DuelsGagnes,
+            DuelsDisputes = DuelsDisputes,
+            PassesReussies = PassesReussies,
+            PassesTentees = PassesTentees,
+            ReceptionsEntreLignes = ReceptionsEntreLignes,
+        };
+    }
+
     private sealed class EquipeEnCours
     {
-        private readonly List<(string Id, string Nom, string Poste, bool EnJeu, int Entree)> _joueurs;
+        private readonly List<JoueurEnCours> _joueurs;
 
-        public EquipeEnCours(string nom, string formation, ProfilJeu profil, string prefixe, string[] noms)
+        public EquipeEnCours(string nom, string formation, ProfilJeu profil, string prefixe, string[] noms, GenerateurDeterministe rng)
         {
             Nom = nom;
             Formation = formation;
             Profil = profil;
             Prefixe = prefixe;
-            _joueurs = Postes.Select((poste, i) => ($"{prefixe}-{poste}", noms[i], poste, true, 0)).ToList();
+            _joueurs = PostesDeDepart.Select((poste, i) =>
+                new JoueurEnCours($"{prefixe}-{poste}", noms[i], poste, 0.85 + 0.3 * rng.Suivant())).ToList();
         }
 
         public string Nom { get; }
@@ -191,20 +381,29 @@ public static class GenerateurMatch
         public int Tirs { get; set; }
         public int TirsCadres { get; set; }
         public double Xg { get; set; }
-        public int Entrees { get; set; }
         public double PossessionSecondes { get; set; }
         public int DuelsGagnes { get; set; }
         public int DuelsDisputes { get; set; }
+        public ParCouloir EntreesParCouloir { get; set; } = new();
+        public ParCouloir XgParCouloir { get; set; } = new();
+        public int PassesDansLeDos { get; set; }
+        public int PressingsTentes { get; set; }
+        public int PressingsReussis { get; set; }
+        public int ReceptionsEntreLignes { get; set; }
         public ComportementEquipe Comportement { get; private set; } = new();
 
-        public string? Remplacer(string posteSortant, string posteEntrant, string idEntrant, string nomEntrant, int minute)
+        public IEnumerable<JoueurEnCours> EnJeu => _joueurs.Where(j => j.EnJeu);
+
+        public JoueurEnCours? Joueur(string posteComplet) =>
+            _joueurs.FirstOrDefault(j => j.EnJeu && j.PosteComplet == posteComplet);
+
+        public string? Remplacer(string posteSortant, string posteEntrant, string idEntrant, string nomEntrant, GenerateurDeterministe rng)
         {
-            int i = _joueurs.FindIndex(j => j.EnJeu && j.Poste == posteSortant);
-            if (i < 0)
+            var sortant = Joueur(posteSortant);
+            if (sortant == null)
                 return null;
-            var sortant = _joueurs[i];
-            _joueurs[i] = sortant with { EnJeu = false };
-            _joueurs.Add((idEntrant, nomEntrant, posteEntrant, true, minute));
+            sortant.EnJeu = false;
+            _joueurs.Add(new JoueurEnCours(idEntrant, nomEntrant, posteEntrant, 0.85 + 0.3 * rng.Suivant()));
             return sortant.Id;
         }
 
@@ -218,7 +417,7 @@ public static class GenerateurMatch
             };
         }
 
-        public EtatEquipe Photo(int minute) => new()
+        public EtatEquipe Photo() => new()
         {
             Nom = Nom,
             Score = Score,
@@ -228,20 +427,21 @@ public static class GenerateurMatch
                 Tirs = Tirs,
                 TirsCadres = TirsCadres,
                 Xg = Xg,
-                EntreesDernierTiers = Entrees,
+                EntreesDernierTiers = (int)Math.Round(EntreesParCouloir.Total),
                 PossessionSecondes = PossessionSecondes,
                 DuelsGagnes = DuelsGagnes,
                 DuelsDisputes = DuelsDisputes,
+                EntreesParCouloir = EntreesParCouloir,
+                XgParCouloir = XgParCouloir,
+                PassesTentees = _joueurs.Sum(j => j.PassesTentees),
+                PassesReussies = _joueurs.Sum(j => j.PassesReussies),
+                PassesDansLeDos = PassesDansLeDos,
+                PressingsTentes = PressingsTentes,
+                PressingsReussis = PressingsReussis,
+                ReceptionsEntreLignes = ReceptionsEntreLignes,
             },
             Comportement = Comportement,
-            Joueurs = _joueurs.Select(j => new EtatJoueur
-            {
-                Id = j.Id,
-                Nom = j.Nom,
-                Poste = new string(j.Poste.Where(char.IsLetter).ToArray()),
-                EnJeu = j.EnJeu,
-                Condition = Math.Max(0.3, 1 - 0.0045 * Math.Max(0, minute - j.Entree)),
-            }).ToArray(),
+            Joueurs = _joueurs.Select(j => j.Photo()).ToArray(),
         };
     }
 }

@@ -11,7 +11,7 @@ Il fonctionne uniquement avec un moteur de règles, sans IA en ligne.
            lit l'état du match,               - Adjoint : profil, fiabilité,
            met le jeu en pause,                 connaissance de l'équipe   ✅
            affiche les messages               - Détection : moments clés    ✅
-                                              - Diagnostics : où ça pêche   (étape 3)
+                                              - Diagnostics : où ça pêche   ✅
                                               - Messages : textes selon la qualité (étape 4)
 ```
 
@@ -53,12 +53,39 @@ Calibration sur le simulateur (`dotnet run --project src/AdjointFM.Simulateur --
 
 ⚠️ Ces seuils sont calibrés sur des données simulées. Il faudra les recalibrer avec des matchs réels de FM27.
 
+## Diagnostics « où ça pêche » (fait)
+
+`MoteurDiagnostic` passe des règles sur les dernières minutes et renvoie des diagnostics
+classés du plus grave au moins grave. Chaque diagnostic contient un **symptôme** mesuré,
+une **cause**, des **suggestions**, et une **version vague** (sans nom ni chiffre) pour un
+adjoint qui perçoit mal. Un adjoint « cause secondaire » prend le **deuxième** de la liste.
+
+| Règle | Symptôme | Exemple de suggestion |
+|---|---|---|
+| Flanc faible | La majorité des attaques adverses passe par un de nos côtés (20 min) | « Demander à Rousseau de redescendre aider Dupont » |
+| Joueur en difficulté | Duels perdus ou passes ratées (15 min, 30 min ou tout le match) | « Demander à Lambert de jouer simple » |
+| Fatigue | Condition physique ≤ 62 % | « Remplacer Dubois » |
+| Risque de 2e jaune | Défenseur averti qui continue à aller au duel | « Lui demander de lever le pied » |
+| Profondeur exploitée | Ballons joués dans notre dos, surtout avec une ligne haute | « Baisser la ligne défensive d'un cran » |
+| Pressing inefficace | Pressing qui récupère peu (et fatigue l'équipe) | « Baisser l'intensité du pressing » |
+| Espace entre les lignes | Ballons reçus entre notre milieu et notre défense | « Marquer Castro individuellement » |
+| Domination stérile | Possession et entrées dans le dernier tiers, mais pas d'occasions | « Jouer plus direct » |
+
+**Prudence statistique.** Un joueur ne dispute que quelques duels par quart d'heure. Pour ne
+pas accuser quelqu'un sur 2 duels perdus sur 3, les règles utilisent un intervalle de
+confiance de Wilson (`ReglagesDiagnostic.Confiance`). Résultat dans le simulateur : à la 40e
+d'un match équilibré, un problème (hors fatigue) est signalé dans environ 13 % des matchs ;
+les vrais problèmes des scénarios sont repérés dans 55 à 100 % des cas selon la règle.
+
+**À faire avec les vraies données de FM27 :** utiliser la note de match des joueurs (elle
+résume bien plus d'actions que les seuls duels et passes) et recalibrer tous les seuils.
+
 ## Feuille de route
 
 1. ✅ Profil de l'adjoint, fiabilité, connaissance de l'équipe, simulateur.
 2. ✅ Format de l'état du match et détection des moments clés (remplacement, formation,
    changement d'attitude déduit du comportement, indicateur de bascule).
-3. Diagnostics « où ça pêche » : symptôme → cause → suggestion, classés par pertinence.
+3. ✅ Diagnostics « où ça pêche » : symptôme → cause → suggestion, classés par gravité.
 4. Messages, avec un ton et un niveau de détail qui dépendent de la qualité de la perception.
 5. Gestion des pauses : priorités, délai minimum entre deux pauses, sensibilité.
 6. Plugin BepInEx : rétro-ingénierie de FM27, lecture des données, pause, affichage.
@@ -70,4 +97,5 @@ dotnet test
 dotnet run --project src/AdjointFM.Simulateur                  # un match commenté
 dotnet run --project src/AdjointFM.Simulateur -- calibration   # statistiques sur 500 matchs
 dotnet run --project src/AdjointFM.Simulateur -- fiabilite     # probabilités par adjoint
+dotnet run --project src/AdjointFM.Simulateur -- diagnostics 60  # « où ça pêche » à la 60e, par scénario
 ```
