@@ -2,6 +2,7 @@
 using AdjointFM.Core.Detection;
 using AdjointFM.Core.Diagnostics;
 using AdjointFM.Core.Match;
+using AdjointFM.Core.Pilotage;
 using AdjointFM.Core.Simulation;
 
 // Simulateur de l'adjoint, sans FM27.
@@ -31,88 +32,50 @@ static ProfilAdjoint Adjoint(string nom, int note, DateTime arrivee, int matchs)
 static void MatchCommente(ScenarioMatch scenario, ulong graine)
 {
     var date = new DateTime(2027, 2, 15);
-    var fiabilite = new ModeleFiabilite();
-    var adjoints = new[]
+    var profils = new[]
     {
         Adjoint("Élite (18)", 18, new DateTime(2025, 7, 1), 90),
         Adjoint("Moyen (11)", 11, new DateTime(2025, 7, 1), 90),
         Adjoint("Faible (6)", 6, new DateTime(2025, 7, 1), 90),
     };
+    string matchId = $"demo-{graine}";
+    var adjoints = profils.Select(p => new AdjointEnMatch(p, date, matchId)).ToList();
 
     Console.WriteLine($"=== {scenario.Nom} ===");
-    Console.WriteLine(scenario.Description + "\n");
-
-    var moteur = new MoteurDetection();
-    var diagnostic = new MoteurDiagnostic();
-    var enAttente = new List<(int Minute, ProfilAdjoint Adjoint, Constat Constat, Perception Perception)>();
-    string matchId = $"demo-{graine}";
+    Console.WriteLine(scenario.Description);
+    Console.WriteLine("Trois adjoints de niveaux différents suivent le même match (sensibilité « Normal »).\n");
 
     foreach (var etat in GenerateurMatch.Jouer(scenario, graine, matchId))
     {
-        var constats = moteur.Analyser(etat);
+        var reactions = adjoints.Select(a => a.Minute(etat)).ToList();
 
-        if (etat.Minute % 5 == 0 && moteur.Bascule.DerniereMesure is { } m)
+        var m = adjoints[0].Detection.Bascule.DerniereMesure;
+        if (etat.Minute % 5 == 0 && m != null)
         {
             int largeur = (int)Math.Round(Math.Abs(m.Indice) * 10);
             string barre = m.Indice >= 0
                 ? new string(' ', 10) + "|" + new string('█', largeur)
                 : new string(' ', 10 - largeur) + new string('█', largeur) + "|";
-            Console.WriteLine($"  {etat.Minute,3}'  {etat.Nous.Score}-{etat.Adversaire.Score}  " +
-                              $"bascule {m.Indice,5:+0.00;-0.00}  adv. ◄{barre,-21}► nous");
+            Console.WriteLine($"  {etat.Minute,3}'  {etat.Nous.Score}-{etat.Adversaire.Score}  adv. ◄{barre,-21}► nous");
         }
 
-        foreach (var c in constats)
+        for (int i = 0; i < adjoints.Count; i++)
         {
-            Console.WriteLine($"\n  ▶ CE QUI SE PASSE : {c.Resume}");
-            foreach (var a in adjoints)
+            var r = reactions[i];
+            foreach (var msg in r.Messages)
             {
-                var p = fiabilite.Tirer(a, c.Domaine, c.Difficulte, date, GenerateurDeterministe.Graine(matchId, c.Id, a.Nom));
-                if (p.Signale)
-                    enAttente.Add((c.Minute + p.RetardMinutes, a, c, p));
-                else
-                    Console.WriteLine($"      {a.Nom,-11} ne remarque rien");
+                string pause = r.MettreEnPause && msg == r.Messages[0] ? "⏸ PAUSE " : "        ";
+                Console.WriteLine($"\n  {pause}{etat.Minute}' {profils[i].Nom} — {msg.Titre} [{msg.Priorite}, {msg.Qualite}]");
+                Console.WriteLine($"           « {msg.Texte} »");
+                foreach (var sug in msg.Suggestions)
+                    Console.WriteLine($"             → {sug}");
             }
         }
-
-        // Les adjoints parlent quand leur retard est écoulé : l'analyse « où ça
-        // pêche » est faite à ce moment-là, avec les données de ce moment-là.
-        var quiParle = enAttente.Where(x => x.Minute <= etat.Minute).ToList();
-        if (quiParle.Count > 0)
-        {
-            var diags = diagnostic.Analyser(moteur.Historique);
-            foreach (var (_, a, c, p) in quiParle)
-                Console.WriteLine($"    🗣 {etat.Minute}' {a.Nom,-11} [{p.Qualite}] {Message(c, p, diags)}");
-            enAttente.RemoveAll(x => x.Minute <= etat.Minute);
-        }
     }
-}
 
-// Aperçu des messages ; l'étape 4 les rendra plus naturels et plus variés.
-static string Message(Constat c, Perception p, IReadOnlyList<Diagnostic> diags)
-{
-    string Fait() => c.Resume.Contains("— ") ? c.Resume.Substring(c.Resume.IndexOf("— ") + 2) : c.Resume;
-    string FaitVague() => c.Type switch
-    {
-        TypeConstat.RemplacementAdverse => "Ils ont fait un changement.",
-        TypeConstat.ChangementFormationAdverse => "Ils ont changé quelque chose dans leur organisation.",
-        TypeConstat.ChangementAttitudeAdverse => "Ils n'ont plus la même attitude.",
-        _ => c.Details.TryGetValue("sens", out var s) && s == "nous" ? "On prend le dessus." : "Le match est en train de nous échapper.",
-    };
-    static string Complet(Diagnostic d) => $"{d.Symptome}. {d.Cause}. → {d.Suggestions[0]}.";
-
-    // Seuls l'attitude adverse et la bascule appellent une explication « où ça pêche ».
-    bool expliquer = c.Type is TypeConstat.ChangementAttitudeAdverse or TypeConstat.Bascule;
-    var problemes = diags.Where(d => d.Type != TypeProbleme.Fatigue || diags.Count == 1).ToList();
-
-    return p.Qualite switch
-    {
-        QualitePerception.Parfaite or QualitePerception.JusteMaisTardive =>
-            Fait() + (expliquer && problemes.Count > 0 ? "\n" + new string(' ', 34) + Complet(problemes[0]) : ""),
-        QualitePerception.Vague =>
-            FaitVague() + (expliquer && problemes.Count > 0 ? " " + problemes[0].Vague : ""),
-        _ => // Cause secondaire : le bon constat, mais il ne pointe pas le problème principal.
-            FaitVague() + (expliquer && problemes.Count > 1 ? "\n" + new string(' ', 34) + Complet(problemes[1]) : ""),
-    };
+    Console.WriteLine();
+    for (int i = 0; i < adjoints.Count; i++)
+        Console.WriteLine($"  {profils[i].Nom} : {adjoints[i].Journal.Count} message(s)");
 }
 
 static void Diagnostics(int minute)

@@ -166,9 +166,10 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
             }
             suggestions.Add($"Envisager de remplacer {joueur.Nom}");
 
+            // Un joueur en difficulté est important, rarement urgent : plafond à 0,78.
             double gravite = 0.3
-                             + (duels ? 0.1 + (0.5 - tauxDuels) * 1.2 : 0)
-                             + (passes ? 0.1 + (0.82 - tauxPasses) * 1.2 : 0);
+                             + (duels ? 0.5 - tauxDuels : 0)
+                             + (passes ? (0.82 - tauxPasses) * 0.8 : 0);
 
             yield return new Diagnostic
             {
@@ -177,7 +178,7 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
                 Minute = ctx.Actuel.Minute,
                 Domaine = Domaine.Joueurs,
                 Difficulte = Difficulte.Moyen,
-                Gravite = ReglesDeBase.Borner(gravite, 0, 0.9),
+                Gravite = ReglesDeBase.Borner(gravite, 0, 0.78),
                 Symptome = $"{joueur.Nom} ({joueur.Poste}) : {string.Join(", ", symptomes)} " +
                            (fenetre == int.MaxValue ? "depuis le début du match" : $"en {ctx.MinutesPour(fenetre)} min"),
                 Cause = duels
@@ -244,10 +245,13 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
                 Minute = ctx.Actuel.Minute,
                 Domaine = Domaine.Mental,
                 Difficulte = Difficulte.Moyen,
-                Gravite = ReglesDeBase.Borner(0.35 + 0.06 * perdus + (joueur.Condition < 0.7 ? 0.1 : 0), 0, 0.95),
+                // Ce qui inquiète, c'est surtout de perdre ses duels (donc de devoir faire faute).
+                Gravite = ReglesDeBase.Borner(
+                    0.35 + 0.8 * Math.Max(0, (double)perdus / d.DuelsDisputes - 0.45)
+                    + 0.01 * Math.Min(d.DuelsDisputes, 15) + (joueur.Condition < 0.7 ? 0.1 : 0), 0, 0.95),
                 Symptome = $"{joueur.Nom} ({joueur.Poste}) est averti et a disputé {d.DuelsDisputes} duels " +
                            $"en {ctx.Minutes} min ({perdus} perdus)",
-                Cause = "Risque de deuxième carton jaune",
+                Cause = "Il risque un deuxième carton jaune",
                 Suggestions = new[]
                 {
                     $"Demander à {joueur.Nom} de lever le pied dans les duels",
@@ -323,7 +327,7 @@ public sealed class ReglePressingInefficace : IRegleDiagnostic
             Minute = ctx.Actuel.Minute,
             Domaine = Domaine.Tactique,
             Difficulte = Difficulte.Subtil,
-            Gravite = ReglesDeBase.Borner(0.35 + (0.3 - taux) * 1.5 + (epuisant ? 0.2 : 0)),
+            Gravite = ReglesDeBase.Borner(0.3 + (0.3 - taux) * 1.5 + (epuisant ? 0.1 : 0)),
             Symptome = $"Notre pressing ne récupère que {nous.PressingsReussis} ballons sur {nous.PressingsTentes} " +
                        $"({ReglesDeBase.Pct(taux)}) en {ctx.Minutes} min",
             Cause = epuisant
