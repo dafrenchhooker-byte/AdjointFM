@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdjointFM.Core\AdjointFM.Core.csproj" />
+    <Compile Include="..\..\src\AdjointFM.Protocole\*.cs" LinkBase="Protocole" />
   </ItemGroup>
 
 </Project>

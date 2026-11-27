@@ -1,0 +1,183 @@
+using System.Collections.Concurrent;
+using System.Net.Sockets;
+using System.Text;
+using AdjointFM.Core.Match;
+using AdjointFM.Protocole;
+using BepInEx;
+using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
+using UnityEngine;
+
+namespace AdjointFM.Plugin;
+
+/// <summary>
+/// Point d'entrée BepInEx. Au chargement :
+///  1. écrit la carte des classes du jeu (BepInEx\AdjointFM-exploration.txt) ;
+///  2. ajoute un composant qui, pendant les matchs, envoie l'état du match à
+///     l'application de l'adjoint et applique les pauses qu'elle demande.
+/// </summary>
+[BepInPlugin(Identifiant, "AdjointFM", Version)]
+public sealed class Plugin : BasePlugin
+{
+    public const string Identifiant = "fr.adjointfm.plugin";
+    public const string Version = "0.1.0";
+
+    internal static ManualLogSource Journal { get; private set; } = null!;
+
+    public override void Load()
+    {
+        Journal = Log;
+        Explorateur.LancerEnArrierePlan(Path.Combine(Paths.BepInExRootPath, "AdjointFM-exploration.txt"));
+        AddComponent<ComportementAdjoint>();
+        Log.LogInfo($"AdjointFM {Version} chargé.");
+    }
+}
+
+/// <summary>Tourne dans la boucle de Unity, sur le fil principal du jeu.</summary>
+public sealed class ComportementAdjoint : MonoBehaviour
+{
+    private ClientCompagnon? _client;
+    private float _prochaineLecture;
+    private int _derniereMinute = -1;
+    private string? _matchId;
+    private bool _erreurSignalee;
+
+    public ComportementAdjoint(IntPtr pointeur) : base(pointeur) { }
+
+    private void Start()
+    {
+        _client = new ClientCompagnon(ProtocoleJson.PortParDefaut);
+        _client.Demarrer();
+    }
+
+    private void Update()
+    {
+        if (_client == null)
+            return;
+
+        // Ordres de l'application (pause / reprise).
+        while (_client.Recus.TryDequeue(out var ordre))
+        {
+            if (ordre.Type == "pause") LecteurFM.MettreEnPause(true);
+            else if (ordre.Type == "reprise") LecteurFM.MettreEnPause(false);
+        }
+
+        // Lecture du match 4 fois par seconde (temps réel, même si le jeu est en pause).
+        if (Time.unscaledTime < _prochaineLecture)
+            return;
+        _prochaineLecture = Time.unscaledTime + 0.25f;
+
+        EtatMatch? etat;
+        try
+        {
+            etat = LecteurFM.LireEtat();
+        }
+        catch (Exception e)
+        {
+            if (!_erreurSignalee)
+                Plugin.Journal.LogError($"Lecture du match impossible : {e}");
+            _erreurSignalee = true;
+            return;
+        }
+
+        if (etat == null)
+        {
+            if (_matchId != null)
+                _client.Envoyer(new MessageProtocole { Type = "fin", MatchId = _matchId });
+            _matchId = null;
+            return;
+        }
+
+        if (etat.MatchId != _matchId)
+        {
+            _matchId = etat.MatchId;
+            _derniereMinute = -1;
+            _client.Envoyer(new MessageProtocole
+            {
+                Type = "debut",
+                MatchId = etat.MatchId,
+                Date = LecteurFM.LireDateDuJeu(),
+                Adjoint = LecteurFM.LireAdjoint(),
+                Texte = $"AdjointFM {Plugin.Version}",
+            });
+        }
+
+        if (etat.Minute > _derniereMinute)
+        {
+            _derniereMinute = etat.Minute;
+            _client.Envoyer(new MessageProtocole { Type = "etat", Etat = etat, Date = LecteurFM.LireDateDuJeu() });
+        }
+    }
+
+    private void OnDestroy() => _client?.Dispose();
+}
+
+/// <summary>
+/// Connexion à l'application de l'adjoint (127.0.0.1). Se reconnecte toute
+/// seule si l'application est lancée après le jeu. Ne bloque jamais le jeu.
+/// </summary>
+internal sealed class ClientCompagnon : IDisposable
+{
+    private readonly int _port;
+    private readonly CancellationTokenSource _arret = new();
+    private readonly BlockingCollection<string> _aEnvoyer = new(boundedCapacity: 500);
+
+    public ClientCompagnon(int port) => _port = port;
+
+    public ConcurrentQueue<MessageProtocole> Recus { get; } = new();
+
+    public void Demarrer() => new Thread(Boucle) { IsBackground = true, Name = "AdjointFM" }.Start();
+
+    /// <summary>Si l'application n'est pas là, le message est simplement perdu.</summary>
+    public void Envoyer(MessageProtocole message) => _aEnvoyer.TryAdd(ProtocoleJson.Ecrire(message));
+
+    private void Boucle()
+    {
+        while (!_arret.IsCancellationRequested)
+        {
+            try
+            {
+                using var client = new TcpClient();
+                client.Connect("127.0.0.1", _port);
+                Plugin.Journal.LogInfo("Connecté à l'application de l'adjoint.");
+                var flux = client.GetStream();
+                using var ecrivain = new StreamWriter(flux, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+                using var lecteur = new StreamReader(flux, Encoding.UTF8);
+
+                var lecture = new Thread(() =>
+                {
+                    try
+                    {
+                        string? ligne;
+                        while ((ligne = lecteur.ReadLine()) != null)
+                            if (ProtocoleJson.Lire(ligne) is { } m)
+                                Recus.Enqueue(m);
+                    }
+                    catch (Exception)
+                    {
+                        // Connexion fermée.
+                    }
+                }) { IsBackground = true };
+                lecture.Start();
+
+                while (!_arret.IsCancellationRequested && client.Connected && lecture.IsAlive)
+                {
+                    if (_aEnvoyer.TryTake(out var ligne, 500, _arret.Token))
+                        ecrivain.WriteLine(ligne);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                // Application pas encore lancée : on vide la file et on réessaie.
+                while (_aEnvoyer.TryTake(out _)) { }
+            }
+            Thread.Sleep(2000);
+        }
+    }
+
+    public void Dispose() => _arret.Cancel();
+}

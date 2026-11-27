@@ -1,0 +1,383 @@
+using AdjointFM.Core.Adjoint;
+using AdjointFM.Core.Match;
+using AdjointFM.Core.Messages;
+using AdjointFM.Core.Pilotage;
+using AdjointFM.Core.Simulation;
+using AdjointFM.Protocole;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace AdjointFM.Compagnon;
+
+/// <summary>
+/// La fenêtre de l'adjoint, toujours au premier plan. Deux sources possibles :
+/// un match simulé (démo, sans le jeu) ou FM27 via le plugin.
+/// </summary>
+public sealed class FenetreAdjoint : Window
+{
+    private static readonly IBrush Fond = Brush.Parse("#16181D");
+    private static readonly IBrush FondCarte = Brush.Parse("#20232B");
+    private static readonly IBrush TexteDiscret = Brush.Parse("#9AA0AA");
+    private static readonly IBrush CouleurInfo = Brush.Parse("#4C8BF5");
+    private static readonly IBrush CouleurImportant = Brush.Parse("#F5A524");
+    private static readonly IBrush CouleurUrgent = Brush.Parse("#E5484D");
+
+    private readonly ConfigurationCompagnon _config;
+    private readonly ServeurJeu _serveur = new();
+
+    private readonly ComboBox _choixSource = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly ComboBox _choixScenario = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly ComboBox _choixSensibilite = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly NumericUpDown _noteDemo = new() { Minimum = 1, Maximum = 20, Increment = 1, FormatString = "0" };
+    private readonly Button _boutonDemarrer = new() { Content = "Démarrer", HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel _optionsDemo = new() { Spacing = 6 };
+    private readonly TextBlock _tableau = new() { FontSize = 22, FontWeight = FontWeight.Bold, Text = "—" };
+    private readonly TextBlock _statut = new() { Foreground = TexteDiscret, TextWrapping = TextWrapping.Wrap };
+    private readonly Border _banniere = new();
+    private readonly Expander _panneauReglages = new() { Header = "Réglages", IsExpanded = true, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel _messages = new() { Spacing = 8 };
+
+    private AdjointEnMatch? _adjoint;
+    private string? _matchId;
+    private int _derniereMinute = -1;
+    private DispatcherTimer? _horlogeDemo;
+    private IEnumerator<EtatMatch>? _matchDemo;
+    private StreamWriter? _enregistrement;
+
+    public FenetreAdjoint(ConfigurationCompagnon config)
+    {
+        _config = config;
+        Title = "Adjoint FM";
+        Width = 460;
+        Height = 760;
+        MinWidth = 360;
+        Topmost = true;
+        Background = Fond;
+
+        _choixSource.ItemsSource = new[] { "Démo (sans le jeu)", "FM27 (plugin)" };
+        _choixSource.SelectedIndex = 0;
+        _choixSource.SelectionChanged += (_, _) => _optionsDemo.IsVisible = _choixSource.SelectedIndex == 0;
+
+        _choixScenario.ItemsSource = Scenarios.Tous.Select(s => s.Nom).ToList();
+        _choixScenario.SelectedIndex = 1;
+
+        _choixSensibilite.ItemsSource = new[] { "Discret (pause si urgent)", "Normal", "Bavard" };
+        _choixSensibilite.SelectedIndex = (int)_config.Sensibilite;
+        _choixSensibilite.SelectionChanged += (_, _) =>
+        {
+            _config.Sensibilite = (Sensibilite)Math.Max(0, _choixSensibilite.SelectedIndex);
+            _config.Sauvegarder();
+        };
+
+        _noteDemo.Value = _config.NoteAdjointDemo;
+        _boutonDemarrer.Click += (_, _) => Demarrer();
+
+        _optionsDemo.Children.Add(Etiquette("Scénario"));
+        _optionsDemo.Children.Add(_choixScenario);
+        _optionsDemo.Children.Add(Etiquette("Note de l'adjoint (1 à 20)"));
+        _optionsDemo.Children.Add(_noteDemo);
+
+        var reprendre = new Button { Content = "Reprendre le match", HorizontalAlignment = HorizontalAlignment.Right };
+        reprendre.Click += (_, _) => Reprendre();
+        _banniere.Background = CouleurUrgent;
+        _banniere.CornerRadius = new CornerRadius(6);
+        _banniere.Padding = new Thickness(10);
+        _banniere.IsVisible = false;
+        _banniere.Child = new DockPanel
+        {
+            Children =
+            {
+                Ancrer(reprendre, Dock.Right),
+                new TextBlock
+                {
+                    Text = "⏸  L'adjoint a mis le match en pause",
+                    FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                },
+            },
+        };
+
+        var reglages = new StackPanel
+        {
+            Spacing = 6,
+            Children =
+            {
+                Etiquette("Source"), _choixSource,
+                _optionsDemo,
+                Etiquette("Sensibilité"), _choixSensibilite,
+                _boutonDemarrer,
+            },
+        };
+
+        _panneauReglages.Content = reglages;
+        var haut = new StackPanel
+        {
+            Spacing = 10,
+            Margin = new Thickness(14, 14, 14, 6),
+            Children =
+            {
+                _panneauReglages,
+                _tableau,
+                _banniere,
+            },
+        };
+
+        Content = new DockPanel
+        {
+            Children =
+            {
+                Ancrer(haut, Dock.Top),
+                Ancrer(new Border { Padding = new Thickness(14, 6, 14, 10), Child = _statut }, Dock.Bottom),
+                new ScrollViewer { Padding = new Thickness(14, 0, 14, 0), Content = _messages },
+            },
+        };
+
+        _serveur.MessageRecu += (message, ligne) => Dispatcher.UIThread.Post(() => RecevoirDuJeu(message, ligne));
+        _serveur.ConnexionChangee += connecte => Dispatcher.UIThread.Post(() =>
+            _statut.Text = connecte ? "FM27 connecté." : "En attente de FM27 (le plugin doit être installé)…");
+
+        _statut.Text = "Choisis une source puis « Démarrer ».";
+        Closed += (_, _) =>
+        {
+            _serveur.Dispose();
+            _enregistrement?.Dispose();
+        };
+    }
+
+    // ------------------------------------------------------------ démarrage
+
+    private void Demarrer()
+    {
+        ArreterDemo();
+        _messages.Children.Clear();
+        _banniere.IsVisible = false;
+        _panneauReglages.IsExpanded = false;
+
+        if (_choixSource.SelectedIndex == 0)
+            DemarrerDemo();
+        else
+            AttendreLeJeu();
+    }
+
+    private void DemarrerDemo()
+    {
+        var scenario = Scenarios.Tous[Math.Max(0, _choixScenario.SelectedIndex)];
+        int note = (int)(_noteDemo.Value ?? 12);
+        _config.NoteAdjointDemo = note;
+        _config.Sauvegarder();
+
+        var date = DateTime.Today;
+        _matchId = $"demo-{DateTime.Now.Ticks}";
+        _adjoint = NouvelAdjoint(ConfigurationCompagnon.ProfilUniforme($"Adjoint ({note})", note, date), date, _matchId);
+        _derniereMinute = -1;
+        _matchDemo = GenerateurMatch.Jouer(scenario, (ulong)DateTime.Now.Ticks, _matchId).GetEnumerator();
+
+        _horlogeDemo = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.0 / Math.Max(0.1, _config.MinutesDeJeuParSeconde)) };
+        _horlogeDemo.Tick += (_, _) => MinuteDemo();
+        _horlogeDemo.Start();
+        _statut.Text = $"Démo : « {scenario.Nom} ». {scenario.Description}";
+    }
+
+    private void MinuteDemo()
+    {
+        if (_matchDemo == null || !_matchDemo.MoveNext())
+        {
+            ArreterDemo();
+            _statut.Text = "Fin du match (démo).";
+            return;
+        }
+        Traiter(_matchDemo.Current);
+    }
+
+    private void ArreterDemo()
+    {
+        _horlogeDemo?.Stop();
+        _horlogeDemo = null;
+    }
+
+    private void AttendreLeJeu()
+    {
+        try
+        {
+            _serveur.Demarrer(_config.Port);
+            _statut.Text = "En attente de FM27 (le plugin doit être installé)…";
+        }
+        catch (Exception e)
+        {
+            _statut.Text = $"Impossible d'écouter le port {_config.Port} : {e.Message}";
+        }
+    }
+
+    // --------------------------------------------------------- données du jeu
+
+    private void RecevoirDuJeu(MessageProtocole message, string ligne)
+    {
+        switch (message.Type)
+        {
+            case "debut":
+                var date = message.Date ?? DateTime.Today;
+                var profil = message.Adjoint ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, date);
+                NouveauMatchDuJeu(message.MatchId ?? $"fm-{DateTime.Now.Ticks}", profil, date);
+                _statut.Text = $"Match en cours. Adjoint : {profil.Nom}.";
+                break;
+
+            case "etat" when message.Etat != null:
+                if (_adjoint == null || message.Etat.MatchId != _matchId)
+                {
+                    var aujourdhui = message.Date ?? DateTime.Today;
+                    NouveauMatchDuJeu(message.Etat.MatchId,
+                        ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, aujourdhui), aujourdhui);
+                }
+                Traiter(message.Etat);
+                break;
+
+            case "fin":
+                _statut.Text = "Fin du match.";
+                _enregistrement?.Dispose();
+                _enregistrement = null;
+                break;
+        }
+
+        if (_config.EnregistrerMatchs && _enregistrement != null)
+            _enregistrement.WriteLine(ligne);
+    }
+
+    private void NouveauMatchDuJeu(string matchId, ProfilAdjoint profil, DateTime date)
+    {
+        _matchId = matchId;
+        _adjoint = NouvelAdjoint(profil, date, matchId);
+        _derniereMinute = -1;
+        _messages.Children.Clear();
+
+        _enregistrement?.Dispose();
+        _enregistrement = null;
+        if (_config.EnregistrerMatchs)
+        {
+            try
+            {
+                string dossier = Path.Combine(AppContext.BaseDirectory, "matchs");
+                Directory.CreateDirectory(dossier);
+                string nom = string.Concat(matchId.Where(c => char.IsLetterOrDigit(c) || c == '-'));
+                _enregistrement = new StreamWriter(Path.Combine(dossier, $"{DateTime.Now:yyyyMMdd-HHmmss}-{nom}.jsonl")) { AutoFlush = true };
+            }
+            catch (Exception)
+            {
+                _enregistrement = null;
+            }
+        }
+    }
+
+    private AdjointEnMatch NouvelAdjoint(ProfilAdjoint profil, DateTime date, string matchId) =>
+        new(profil, date, matchId, ReglagesAdjoint.Pour(_config.Sensibilite),
+            _config.Detection, _config.Diagnostic, _config.Fiabilite);
+
+    // ------------------------------------------------------------ l'adjoint
+
+    private void Traiter(EtatMatch etat)
+    {
+        if (_adjoint == null || etat.Minute <= _derniereMinute)
+            return; // le jeu peut renvoyer plusieurs fois la même minute
+        _derniereMinute = etat.Minute;
+
+        string minute = string.IsNullOrEmpty(etat.MinuteAffichee) ? etat.Minute.ToString() : etat.MinuteAffichee;
+        _tableau.Text = $"{minute}'   {etat.Nous.Nom} {etat.Nous.Score} - {etat.Adversaire.Score} {etat.Adversaire.Nom}";
+
+        var reaction = _adjoint.Minute(etat);
+        foreach (var message in reaction.Messages.Reverse())
+            _messages.Children.Insert(0, Carte(message));
+
+        if (reaction.MettreEnPause)
+            MettreEnPause();
+    }
+
+    private void MettreEnPause()
+    {
+        _banniere.IsVisible = true;
+        if (_config.Son)
+            PauseClavier.Bip();
+
+        if (_horlogeDemo != null)
+        {
+            _horlogeDemo.Stop();
+            return;
+        }
+
+        switch (_config.MethodePause)
+        {
+            case MethodePause.Plugin:
+                if (!_serveur.Envoyer(MessageProtocole.Pause))
+                    _statut.Text = "Impossible d'envoyer la pause au jeu.";
+                break;
+            case MethodePause.Clavier:
+                if (!PauseClavier.AppuyerSurEspace(_config.ProcessusJeu))
+                    _statut.Text = $"Fenêtre du jeu (« {_config.ProcessusJeu} ») introuvable pour la pause.";
+                break;
+        }
+    }
+
+    private void Reprendre()
+    {
+        _banniere.IsVisible = false;
+        if (_horlogeDemo != null)
+        {
+            _horlogeDemo.Start();
+            return;
+        }
+
+        switch (_config.MethodePause)
+        {
+            case MethodePause.Plugin:
+                _serveur.Envoyer(MessageProtocole.Reprise);
+                break;
+            case MethodePause.Clavier:
+                PauseClavier.AppuyerSurEspace(_config.ProcessusJeu);
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------- affichage
+
+    private Control Carte(MessageAdjoint message)
+    {
+        var couleur = message.Priorite switch
+        {
+            PrioriteMessage.Urgent => CouleurUrgent,
+            PrioriteMessage.Important => CouleurImportant,
+            _ => CouleurInfo,
+        };
+
+        var contenu = new StackPanel { Spacing = 4 };
+        contenu.Children.Add(new TextBlock
+        {
+            Text = $"{message.Minute}'  ·  {message.Titre}",
+            FontWeight = FontWeight.Bold,
+            Foreground = couleur,
+        });
+        contenu.Children.Add(new TextBlock { Text = message.Texte, TextWrapping = TextWrapping.Wrap });
+        foreach (var suggestion in message.Suggestions)
+            contenu.Children.Add(new TextBlock { Text = "→ " + suggestion, TextWrapping = TextWrapping.Wrap, Foreground = TexteDiscret });
+        if (_config.AfficherQualite)
+            contenu.Children.Add(new TextBlock { Text = $"[{message.Qualite}]", FontSize = 11, Foreground = TexteDiscret });
+
+        return new Border
+        {
+            Background = FondCarte,
+            BorderBrush = couleur,
+            BorderThickness = new Thickness(4, 0, 0, 0),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(10, 8),
+            Child = contenu,
+        };
+    }
+
+    private static TextBlock Etiquette(string texte) => new() { Text = texte, Foreground = TexteDiscret, FontSize = 12 };
+
+    private static Control Ancrer(Control controle, Dock cote)
+    {
+        DockPanel.SetDock(controle, cote);
+        return controle;
+    }
+}

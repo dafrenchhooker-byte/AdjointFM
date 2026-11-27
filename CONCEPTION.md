@@ -7,15 +7,20 @@ Il fonctionne uniquement avec un moteur de règles, sans IA en ligne.
 ## Architecture
 
 ```
-[FM27] ──► Plugin BepInEx (à venir)       ──► AdjointFM.Core
-           lit l'état du match,               - Adjoint : profil, fiabilité,
-           met le jeu en pause,                 connaissance de l'équipe   ✅
-           affiche les messages               - Détection : moments clés    ✅
-                                              - Diagnostics : où ça pêche   ✅
-                                              - Messages : textes selon la qualité (étape 4)
+[FM27] ── plugin BepInEx (plugin/) ──JSON sur 127.0.0.1──► Application AdjointFM (src/AdjointFM.Compagnon)
+          lit l'état du match              ◄── pause ───   fenêtre toujours au premier plan, mode démo
+          applique les pauses                               │
+                                                            ▼
+                                                  AdjointFM.Core (aucune dépendance à FM ni à Unity)
+                                                  - Adjoint : profil, fiabilité, connaissance de l'équipe ✅
+                                                  - Détection : moments clés                              ✅
+                                                  - Diagnostics : où ça pêche                             ✅
+                                                  - Messages : ce que dit l'adjoint                       ✅
+                                                  - Pilotage : quand parler, quand mettre en pause        ✅
 ```
 
-`AdjointFM.Core` ne dépend ni de Unity ni de FM : il se teste seul, avec le simulateur.
+L'adjoint tourne dans l'application, pas dans le jeu : le plugin reste léger (il lit et
+envoie), et tout se teste sans FM27 grâce au simulateur et au mode démo.
 
 ## Fiabilité de l'adjoint (fait)
 
@@ -80,15 +85,38 @@ les vrais problèmes des scénarios sont repérés dans 55 à 100 % des cas selo
 **À faire avec les vraies données de FM27 :** utiliser la note de match des joueurs (elle
 résume bien plus d'actions que les seuls duels et passes) et recalibrer tous les seuils.
 
+## Messages (fait)
+
+`RedacteurMessages` transforme un constat et la perception de l'adjoint en phrases :
+- **détail** selon la qualité (précis, vague, cause secondaire) ;
+- **ton** selon l'assurance (note effective) : « À mon avis… », « Je ne suis pas sûr, mais… » ;
+- **retard assumé** : « Je m'en rends compte un peu tard, mais… » ;
+- formulations variées, mais identiques pour un même match.
+
+## Pilotage en match (fait)
+
+`AdjointEnMatch` reçoit l'état du match chaque minute et renvoie les messages et la décision
+de pause :
+- remarques planifiées selon le retard de perception ; une bascule redevenue fausse est abandonnée ;
+- problèmes graves signalés spontanément, sans répétition (sauf aggravation) ;
+- pause selon la priorité et la sensibilité (Discret / Normal / Bavard), avec un délai entre
+  deux pauses et un maximum par mi-temps (l'urgent passe outre le délai).
+
+Dans le simulateur, un match équilibré donne en moyenne moins d'une pause.
+
 ## Feuille de route
 
 1. ✅ Profil de l'adjoint, fiabilité, connaissance de l'équipe, simulateur.
 2. ✅ Format de l'état du match et détection des moments clés (remplacement, formation,
    changement d'attitude déduit du comportement, indicateur de bascule).
 3. ✅ Diagnostics « où ça pêche » : symptôme → cause → suggestion, classés par gravité.
-4. Messages, avec un ton et un niveau de détail qui dépendent de la qualité de la perception.
-5. Gestion des pauses : priorités, délai minimum entre deux pauses, sensibilité.
-6. Plugin BepInEx : rétro-ingénierie de FM27, lecture des données, pause, affichage.
+4. ✅ Messages, avec un ton et un niveau de détail qui dépendent de la qualité de la perception.
+5. ✅ Gestion des pauses : priorités, délai minimum entre deux pauses, sensibilité.
+6. 🔶 Application (✅, mode démo inclus) et plugin BepInEx (squelette ✅, connexion ✅,
+   explorateur ✅). **Reste : `LecteurFM`** (lecture des données et pause dans FM27), à écrire
+   à partir de `BepInEx\AdjointFM-exploration.txt`. Voir `INSTALLATION.md`.
+7. Recalibrer les seuils avec les matchs enregistrés (dossier `matchs`), utiliser la note de
+   match des joueurs.
 
 ## Commandes
 

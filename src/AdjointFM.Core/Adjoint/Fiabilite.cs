@@ -65,9 +65,13 @@ public sealed record ReglagesFiabilite
     /// <summary>Retard d'une info parfaite (minutes de jeu).</summary>
     public int RetardParfaiteMax { get; init; } = 1;
 
-    /// <summary>Retard d'une info tardive : fourchette pour un adjoint élite puis pour un adjoint à 1.</summary>
-    public (int Min, int Max) RetardElite { get; init; } = (2, 4);
-    public (int Min, int Max) RetardFaible { get; init; } = (6, 12);
+    /// <summary>Retard d'une info tardive (minutes) : fourchette pour un adjoint élite (note 20)…</summary>
+    public int RetardEliteMin { get; init; } = 2;
+    public int RetardEliteMax { get; init; } = 4;
+
+    /// <summary>… et pour un adjoint très faible (note 1). Entre les deux, c'est proportionnel.</summary>
+    public int RetardFaibleMin { get; init; } = 6;
+    public int RetardFaibleMax { get; init; } = 12;
 
     public static ReglagesFiabilite ParDefaut { get; } = new();
 }
@@ -158,8 +162,8 @@ public sealed class ModeleFiabilite
     private int RetardTardif(double note, GenerateurDeterministe rng)
     {
         double x = (note - 1) / 19.0;
-        int min = (int)Math.Round(Lerp(_reglages.RetardFaible.Min, _reglages.RetardElite.Min, x));
-        int max = (int)Math.Round(Lerp(_reglages.RetardFaible.Max, _reglages.RetardElite.Max, x));
+        int min = (int)Math.Round(Lerp(_reglages.RetardFaibleMin, _reglages.RetardEliteMin, x));
+        int max = (int)Math.Round(Lerp(_reglages.RetardFaibleMax, _reglages.RetardEliteMax, x));
         return rng.Entier(min, Math.Max(min, max));
     }
 

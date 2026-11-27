@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Plugin BepInEx 6 (IL2CPP) chargé dans FM27. Il lit l'état du match et
+    l'envoie à l'application de l'adjoint ; il applique les pauses demandées.
+
+    À compiler sur le PC où FM27 et BepInEx sont installés (BepInEx doit avoir
+    été lancé une fois pour générer le dossier BepInEx\interop) :
+      dotnet build plugin\AdjointFM.Plugin -p:FMDir="C:\chemin\vers\le\dossier\de\FM27"
+  -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AdjointFM.Plugin</AssemblyName>
+    <RootNamespace>AdjointFM.Plugin</RootNamespace>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <FMDir Condition="'$(FMDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Football Manager 2027</FMDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(FMDir)\BepInEx\core\*.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\interop\*.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AdjointFM.Core\AdjointFM.Core.csproj" />
+    <Compile Include="..\..\src\AdjointFM.Protocole\*.cs" LinkBase="Protocole" />
+  </ItemGroup>
+
+  <!-- Copie le plugin et le cœur de l'adjoint dans BepInEx\plugins\AdjointFM -->
+  <Target Name="CopierDansLeJeu" AfterTargets="Build" Condition="Exists('$(FMDir)\BepInEx\plugins')">
+    <MakeDir Directories="$(FMDir)\BepInEx\plugins\AdjointFM" />
+    <Copy SourceFiles="$(TargetDir)AdjointFM.Plugin.dll;$(TargetDir)AdjointFM.Core.dll"
+          DestinationFolder="$(FMDir)\BepInEx\plugins\AdjointFM" />
+    <Message Importance="high" Text="Plugin copié dans $(FMDir)\BepInEx\plugins\AdjointFM" />
+  </Target>
+
+</Project>

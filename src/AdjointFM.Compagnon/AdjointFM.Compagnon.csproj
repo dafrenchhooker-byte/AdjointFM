@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Application de l'adjoint : une fenêtre toujours au premier plan, à côté de FM27.
+    Avalonia : se compile partout, s'exécute sur Windows (et aussi macOS/Linux).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>AdjointFM</AssemblyName>
+    <RootNamespace>AdjointFM.Compagnon</RootNamespace>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdjointFM.Core\AdjointFM.Core.csproj" />
+    <Compile Include="..\AdjointFM.Protocole\*.cs" LinkBase="Protocole" />
+  </ItemGroup>
+
+</Project>
