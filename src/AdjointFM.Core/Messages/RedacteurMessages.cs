@@ -149,6 +149,7 @@ public sealed class RedacteurMessages
             Suggestions = suggestions,
             DiagnosticId = diagnostic.Id,
             Accroche = !perception.Precise ? diagnostic.Vague
+                : diagnostic.Type == TypeProbleme.Opportunite ? $"{diagnostic.Cause} ({diagnostic.Symptome}.)"
                 : diagnostic.JoueurId != null && etat != null
                     ? Ponctuer(diagnostic.Cause) + (tendance != null ? " " + tendance : "")
                     : $"{Ponctuer(diagnostic.Symptome)} {Ponctuer(diagnostic.Cause)}",
@@ -680,6 +681,7 @@ public sealed class RedacteurMessages
         TypeProbleme.AdversaireFragile => "Il faut jouer sur lui",
         TypeProbleme.MatchPlie => "On peut faire tourner",
         TypeProbleme.MatchARenverser => "Il faut prendre des risques",
+        TypeProbleme.Opportunite => "Il y a quelque chose à tenter",
         _ => "Il faut réagir",
     };
 
@@ -712,6 +714,7 @@ public sealed class RedacteurMessages
         TypeProbleme.AdversaireFragile => "Un adversaire à exploiter",
         TypeProbleme.MatchPlie => "Gestion du match",
         TypeProbleme.MatchARenverser => "Il faut réagir",
+        TypeProbleme.Opportunite => "Banc de touche",
         _ => "Adjoint",
     };
 

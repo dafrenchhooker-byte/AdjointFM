@@ -18,6 +18,9 @@ public enum TypeProbleme
     AdversaireFragile,
     MatchPlie,
     MatchARenverser,
+
+    /// <summary>Le « ressenti » de l'adjoint : une faille ou une occasion, avec une consigne d'équipe.</summary>
+    Opportunite,
 }
 
 /// <summary>

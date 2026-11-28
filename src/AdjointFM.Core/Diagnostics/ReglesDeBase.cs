@@ -17,6 +17,7 @@ public static class ReglesDeBase
         new RegleAdversaireDangereux(),
         new RegleAdversaireFragile(),
         new RegleGestionDuScore(),
+        new RegleRessenti(),
         new RegleFatigue(),
         new RegleRisqueDeuxiemeJaune(),
         new RegleProfondeurExploitee(),
