@@ -1,113 +1,85 @@
 using FM.GamePlugin;
 using HarmonyLib;
-using SI.Bindable;
-using SI.Bindable.Reference.Core;
-using SI.Core;
-using SI.Interop;
 
 namespace AdjointFM.Plugin;
 
 /// <summary>
-/// Espion v7 : le « pont » entre l'interface et le moteur de FM27 (GameInteropSubsystem).
-/// Pour écrire une propriété (mentalité, cible du marquage, curseur…), l'interface :
-///   1. déclare une donnée (AddData / SetData : par exemple la tactique du match) ;
-///   2. crée des nœuds rattachés à des propriétés de cette donnée (AddNode / SetTarget) ;
-///   3. écrit la valeur (UpdateChannelData).
-/// L'espion garde en mémoire, sans rien écrire, qui est le parent de quel nœud et vers
-/// quelle donnée il pointe ; à chaque écriture de valeur, il note la chaîne complète
-/// (nœud → parents → données). C'est cette suite que l'adjoint pourra rejouer.
+/// Espion v7 (version sûre) : le « pont » entre l'interface et le moteur de FM27.
+/// L'interface n'envoie pas ses opérations une par une : elle les regroupe et les transmet
+/// par paquets à GamePlugin.PerformChannelActions (une liste d'actions : créer un nœud,
+/// lui donner une propriété, le relier à une donnée, écrire une valeur…).
+/// On n'observe QUE cette fonction (sa seule entrée est une liste, comme pour l'espion des
+/// consignes, qui fonctionne) : la première version, accrochée à six fonctions recevant des
+/// structures, faisait planter FM au démarrage.
+/// Quand un paquet contient une écriture de valeur, on note le paquet et la chaîne du nœud.
 /// Ne modifie rien.
 /// </summary>
 internal static class EspionPont
 {
-    /// <summary>Le pont du jeu (pour rejouer plus tard la même suite).</summary>
-    internal static GameInteropSubsystem? Pont { get; private set; }
-
-    private static readonly Dictionary<ulong, (ulong Parent, string Propriete)> Noeuds = new();
+    private static readonly Dictionary<ulong, ulong> Parents = new();
+    private static readonly Dictionary<ulong, ulong> Proprietes = new();
     private static readonly Dictionary<ulong, ulong> Cibles = new();
-    private static readonly Dictionary<ulong, string> Donnees = new();
-    private static int _ecritures;
+    private static int _paquetsNotes;
 
     public static void Installer(Harmony harmony)
     {
-        var type = typeof(GameInteropSubsystem);
-        void Patcher(string methode, string prefixe)
+        try
         {
-            try
-            {
-                harmony.Patch(AccessTools.Method(type, methode), prefix: new HarmonyMethod(typeof(EspionPont), prefixe));
-            }
-            catch (Exception e)
-            {
-                Plugin.Journal.LogWarning($"Espion v7 : {methode} non suivi ({e.Message}).");
-            }
+            var methode = AccessTools.Method(typeof(GamePlugin), nameof(GamePlugin.PerformChannelActions));
+            harmony.Patch(methode, prefix: new HarmonyMethod(typeof(EspionPont), nameof(AvantPaquet)));
+            Plugin.Journal.LogInfo("Espion v7 (pont du jeu) installé.");
         }
-        Patcher(nameof(GameInteropSubsystem.AddNode), nameof(AvantAddNode));
-        Patcher(nameof(GameInteropSubsystem.RemoveNode), nameof(AvantRemoveNode));
-        Patcher(nameof(GameInteropSubsystem.SetTarget), nameof(AvantSetTarget));
-        Patcher(nameof(GameInteropSubsystem.SetData), nameof(AvantSetData));
-        Patcher(nameof(GameInteropSubsystem.ReleaseData), nameof(AvantReleaseData));
-        Patcher(nameof(GameInteropSubsystem.UpdateChannelData), nameof(AvantUpdateChannelData));
-        Plugin.Journal.LogInfo("Espion v7 (pont du jeu) installé.");
+        catch (Exception e)
+        {
+            Plugin.Journal.LogWarning($"Espion v7 non installé : {e.Message}");
+        }
     }
 
-    // Les noms des paramètres sont ceux des méthodes du jeu.
-    private static void AvantAddNode(GameInteropSubsystem __instance, Bindings.Key key, Bindings.Key parentKey, PropertyID property)
+    // Le nom du paramètre est celui de la méthode du jeu : « actions » (le second est ignoré).
+    private static void AvantPaquet(Il2CppSystem.Collections.Generic.List<ChannelAction> actions)
     {
         try
         {
-            Pont ??= __instance;
-            Noeuds[key.m_key] = (parentKey.m_key, property.ToString());
-        }
-        catch (Exception) { }
-    }
-
-    private static void AvantRemoveNode(Bindings.Key key)
-    {
-        try { Noeuds.Remove(key.m_key); Cibles.Remove(key.m_key); } catch (Exception) { }
-    }
-
-    private static void AvantSetTarget(Bindings.Key key, Bindings.DataKey targetKey)
-    {
-        try { Cibles[key.m_key] = targetKey.m_key; } catch (Exception) { }
-    }
-
-    private static void AvantSetData(Bindings.DataKey key, TypedValue value)
-    {
-        try
-        {
-            // On ne garde que les références (tactique, joueur…), pas tout l'affichage.
-            if (value?.Get()?.TryCast<InteropReference>() is { } r)
-                Donnees[key.m_key] = EspionConsignes.DecrireReference(r);
-        }
-        catch (Exception) { }
-    }
-
-    private static void AvantReleaseData(Bindings.DataKey key)
-    {
-        try { Donnees.Remove(key.m_key); } catch (Exception) { }
-    }
-
-    private static void AvantUpdateChannelData(GameInteropSubsystem __instance, Bindings.Key key, TypedValue data)
-    {
-        try
-        {
-            Pont ??= __instance;
-            if (_ecritures++ > 400)
+            if (actions == null)
                 return;
-            var lignes = new List<string>
+            int n = actions.Count;
+            List<ulong>? ecritures = null;
+            for (int i = 0; i < n; i++)
             {
-                $"{System.DateTime.Now:HH:mm:ss} PONT écriture nœud {key.m_key} = {EspionConsignes.DecrireValeur(data)}",
-            };
-            ulong courant = key.m_key;
-            for (int i = 0; i < 12 && courant != 0; i++)
+                var a = actions[i];
+                switch (a.mode)
+                {
+                    case ChannelActionMode.AddNode: Parents[a.key] = a.additionalKey; break;
+                    case ChannelActionMode.SetPropertyID: Proprietes[a.key] = a.additionalKey; break;
+                    case ChannelActionMode.SetTarget: Cibles[a.key] = a.additionalKey; break;
+                    case ChannelActionMode.RemoveNode:
+                        Parents.Remove(a.key); Proprietes.Remove(a.key); Cibles.Remove(a.key);
+                        break;
+                    case ChannelActionMode.UpdateChannelData:
+                        (ecritures ??= new List<ulong>()).Add(a.key);
+                        break;
+                }
+            }
+            if (ecritures == null || _paquetsNotes++ > 300)
+                return;
+
+            var lignes = new List<string> { $"{System.DateTime.Now:HH:mm:ss} PONT paquet de {n} actions, écriture(s) sur {string.Join(", ", ecritures)}" };
+            for (int i = 0; i < n && i < 120; i++)
             {
-                string propriete = Noeuds.TryGetValue(courant, out var n) ? n.Propriete : "?";
-                string cible = Cibles.TryGetValue(courant, out var d)
-                    ? $" → donnée {d} = {(Donnees.TryGetValue(d, out var v) ? v : "?")}"
-                    : "";
-                lignes.Add($"    {new string(' ', i * 2)}nœud {courant} [{propriete}]{cible}");
-                courant = Noeuds.TryGetValue(courant, out var p) ? p.Parent : 0;
+                var a = actions[i];
+                lignes.Add($"    {i}: {a.mode} clé={a.key} autre={a.additionalKey}");
+            }
+            foreach (var cle in ecritures)
+            {
+                lignes.Add($"    chaîne du nœud {cle} :");
+                ulong courant = cle;
+                for (int i = 0; i < 12 && courant != 0; i++)
+                {
+                    string prop = Proprietes.TryGetValue(courant, out var p) ? p.ToString() : "?";
+                    string cible = Cibles.TryGetValue(courant, out var c) ? $" → donnée {c}" : "";
+                    lignes.Add($"      {new string(' ', i * 2)}nœud {courant} propriété {prop}{cible}");
+                    courant = Parents.TryGetValue(courant, out var parent) ? parent : 0;
+                }
             }
             EspionConsignes.EcrireLigne(string.Join("\n", lignes));
         }
