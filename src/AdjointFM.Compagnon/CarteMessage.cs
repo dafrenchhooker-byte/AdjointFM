@@ -329,6 +329,8 @@ public sealed class CarteMessage
             {
                 new TextBlock { Text = "CONSEIL", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = couleur },
                 new TextBlock { Text = conseil, FontSize = 14, TextWrapping = TextWrapping.Wrap },
+                // Tant que le bouton « Appliquer » n'existe pas, on le dit clairement.
+                new TextBlock { Text = "À faire toi-même dans FM (Tactique / consignes du joueur).", FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap },
             },
         },
     };
