@@ -17,7 +17,12 @@ switch (mode)
     case "calibration": Calibration(500); break;
     case "fiabilite": DemoFiabilite(); break;
     case "diagnostics": Diagnostics(args.Length > 1 ? int.Parse(args[1]) : 75); break;
-    default: MatchCommente(Scenarios.RemontadeAdverse, graine: 1); break;
+    default:
+        // « match 1 » : scénario n°1 de Scenarios.Tous (par défaut : la remontada).
+        var scenario = args.Length > 1 && int.TryParse(args[1], out int i) && i >= 0 && i < Scenarios.Tous.Count
+            ? Scenarios.Tous[i] : Scenarios.RemontadeAdverse;
+        MatchCommente(scenario, graine: 1);
+        break;
 }
 
 static ProfilAdjoint Adjoint(string nom, int note, DateTime arrivee, int matchs) => new()

@@ -107,10 +107,13 @@ public sealed class MoteurDiagnostic
         if (contexte.Minutes < _reglages.FenetreMinimum)
             return Array.Empty<Diagnostic>();
 
+        // Deux règles peuvent viser le même joueur pour le même problème : on garde la plus grave.
         return Regles
             .SelectMany(r => r.Evaluer(contexte))
             .OrderByDescending(d => d.Gravite)
             .ThenBy(d => d.Id, StringComparer.Ordinal)
+            .GroupBy(d => d.JoueurId == null ? d.Id : $"{d.Type}|{d.JoueurId}")
+            .Select(g => g.First())
             .ToList();
     }
 }

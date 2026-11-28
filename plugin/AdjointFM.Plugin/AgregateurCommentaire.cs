@@ -14,10 +14,15 @@ public sealed record EvenementBrut(int TimeSlice, string Nom, int[] Joueurs, boo
     public int Equipe(int i) => AJoueur(i) ? (i < Exterieur.Length && Exterieur[i] ? 1 : 0) : -1;
 }
 
+/// <summary>Un joueur de la feuille de match (lu dans la composition du jeu).</summary>
+/// <param name="Equipe">0 = domicile, 1 = extérieur.</param>
+/// <param name="Titulaire">Sur le terrain au coup d'envoi (sinon remplaçant).</param>
+public sealed record FicheEffectif(int Id, string Nom, int Numero, int Equipe, bool Gardien, bool Titulaire);
+
 /// <summary>
-/// Reconstitue les statistiques du match à partir du flux de commentaires de
-/// FM27 (le jeu y décrit chaque action : passes, tirs, duels, cartons, changements
-/// tactiques…). Ne dépend ni de Unity ni du jeu : testable seul.
+/// Reconstitue les statistiques du match, par équipe et par joueur, à partir du
+/// flux de commentaires de FM27 (le jeu y décrit chaque action). Ne dépend ni
+/// de Unity ni du jeu : testable seul.
 ///
 /// Approximations (à affiner avec de vrais matchs) :
 ///  - xG estimé selon le type de tir ;
@@ -27,41 +32,97 @@ public sealed record EvenementBrut(int TimeSlice, string Nom, int[] Joueurs, boo
 /// </summary>
 public sealed class AgregateurCommentaire
 {
+    /// <summary>Nombre d'événements pendant lesquels une passe peut encore devenir « clé » ou « décisive ».</summary>
+    private const int FenetrePasse = 6;
+
     private readonly Equipe[] _equipes = { new(), new() };
     private readonly Dictionary<int, Joueur> _joueurs = new();
     private readonly List<(int Equipe, EvenementMatch Brouillon)> _evenements = new();
     private (int Equipe, int JoueurId)? _dernierePasse;
+    private readonly (int JoueurId, int Numero)?[] _passeRecente = new (int, int)?[2];
+    private readonly (int JoueurId, int PasseurId, int Numero)?[] _dernierTir = new (int, int, int)?[2];
+    private int _numero;
 
     /// <summary>Événements non reconnus (pour améliorer la classification).</summary>
     public Dictionary<string, int> NonClasses { get; } = new();
 
     public int NombreTraites { get; private set; }
 
+    /// <summary>La feuille de match : noms, numéros, gardiens, titulaires.</summary>
+    public void DefinirEffectif(IEnumerable<FicheEffectif> effectif)
+    {
+        foreach (var f in effectif)
+        {
+            if (!_joueurs.TryGetValue(f.Id, out var j))
+                _joueurs[f.Id] = j = new Joueur(f.Id, f.Equipe);
+            j.Nom = f.Nom;
+            j.Numero = f.Numero;
+            j.Gardien = f.Gardien;
+            j.Equipe = f.Equipe;
+            if (f.Titulaire && j.Debut == null)
+                j.Debut = 0;
+        }
+    }
+
     public void Ajouter(EvenementBrut e, int minute)
     {
         NombreTraites++;
+        _numero++;
         string n = e.Nom;
         int equipe = e.Equipe(0);
         if (equipe >= 0)
             _equipes[equipe].Actions++;
+        if (e.AJoueur(0))
+            JoueurDe(e, 0, minute);
+
+        // Les commentaires « au passé » racontent une action déjà décrite (ralentis) : on les ignore.
+        if (n.EndsWith("PastTense", StringComparison.Ordinal))
+            return;
 
         // --- Tirs ---
         if (EstTir(n) && equipe >= 0)
         {
+            var tireur = JoueurDe(e, 0, minute);
+            tireur.Tirs++;
             _equipes[equipe].Tirs++;
             double xg = XgEstime(n);
             _equipes[equipe].Xg += xg;
             _equipes[equipe].XgParCouloir = _equipes[equipe].XgParCouloir.Plus(_equipes[equipe].DernierCouloir, xg);
+
+            // La passe juste avant, d'un coéquipier, est une passe clé.
+            int passeur = 0;
+            if (_passeRecente[equipe] is { } p && p.JoueurId != tireur.Id && _numero - p.Numero <= FenetrePasse)
+            {
+                passeur = p.JoueurId;
+                if (_joueurs.TryGetValue(passeur, out var jp)) jp.PassesCles++;
+            }
+            _passeRecente[equipe] = null;
+            _dernierTir[equipe] = (tireur.Id, passeur, _numero);
             return;
         }
         if (EstArret(n) && equipe >= 0)
         {
+            JoueurDe(e, 0, minute).Arrets++;
             _equipes[1 - equipe].TirsCadres++; // le gardien (joueur 1) arrête un tir de l'autre équipe
+            if (_dernierTir[1 - equipe] is { } t && _joueurs.TryGetValue(t.JoueurId, out var tireur))
+                tireur.TirsCadres++;
             return;
         }
         if (n == "EventGoalScored" && equipe >= 0)
         {
             _equipes[equipe].TirsCadres++;
+            var buteur = JoueurDe(e, 0, minute);
+            buteur.Buts++;
+            buteur.TirsCadres++;
+            if (_dernierTir[equipe] is { } t && t.JoueurId == buteur.Id && t.PasseurId > 0
+                && _joueurs.TryGetValue(t.PasseurId, out var passeur))
+                passeur.PassesDecisives++;
+            _evenements.Add((equipe, new EvenementMatch(minute, TypeEvenement.But, Camp.Nous, buteur.Id.ToString())));
+            return;
+        }
+        if (n == "EventOwnGoal" && equipe >= 0)
+        {
+            JoueurDe(e, 0, minute).Erreurs += 2;
             return;
         }
 
@@ -81,20 +142,23 @@ public sealed class AgregateurCommentaire
         {
             _equipes[equipe].PassesTentees++;
             _equipes[equipe].PassesReussies++; // corrigé si interceptée juste après
-            var j = JoueurDe(e, 0);
+            var j = JoueurDe(e, 0, minute);
             j.PassesTentees++;
             j.PassesReussies++;
-            _dernierePasse = (equipe, e.Joueurs[0]);
+            _dernierePasse = (equipe, j.Id);
+            _passeRecente[equipe] = (j.Id, _numero);
             if (n.Contains("Through") || n.StartsWith("EventPassToRunOnto", StringComparison.Ordinal))
                 _equipes[equipe].BallonsVersLaProfondeur++;
             return;
         }
         if (EstInterception(n) && equipe >= 0)
         {
+            JoueurDe(e, 0, minute).Interceptions++;
             if (_dernierePasse is { } p && p.Equipe != equipe)
             {
                 _equipes[p.Equipe].PassesReussies--;
                 if (_joueurs.TryGetValue(p.JoueurId, out var passeur)) passeur.PassesReussies--;
+                _passeRecente[p.Equipe] = null;
             }
             _dernierePasse = null;
             return;
@@ -121,7 +185,7 @@ public sealed class AgregateurCommentaire
         if (n is "EventFindsAGap" or "EventFindsAGapGreatFirstTouch" && equipe >= 0)
         {
             _equipes[equipe].ReceptionsEntreLignes++;
-            JoueurDe(e, 0).ReceptionsEntreLignes++;
+            JoueurDe(e, 0, minute).ReceptionsEntreLignes++;
             return;
         }
 
@@ -131,24 +195,40 @@ public sealed class AgregateurCommentaire
             _equipes[equipe].DuelsGagnes++;
             _equipes[0].DuelsDisputes++;
             _equipes[1].DuelsDisputes++;
-            var gagnant = JoueurDe(e, 0);
+            var gagnant = JoueurDe(e, 0, minute);
             gagnant.DuelsGagnes++;
             gagnant.DuelsDisputes++;
-            if (e.AJoueur(1) && e.Equipe(1) != equipe)
-                JoueurDe(e, 1).DuelsDisputes++;
+            if (EstDribble(n))
+                gagnant.DribblesReussis++;
+            if (e.AJoueur(1) && e.Equipe(1) != e.Equipe(0))
+                JoueurDe(e, 1, minute).DuelsDisputes++;
+            return;
+        }
+
+        // --- Erreurs et occasions manquées ---
+        if (EstOccasionManquee(n) && equipe >= 0)
+        {
+            JoueurDe(e, 0, minute).OccasionsManquees++;
+            return;
+        }
+        if (EstErreur(n) && equipe >= 0)
+        {
+            JoueurDe(e, 0, minute).Erreurs++;
             return;
         }
 
         // --- Cartons ---
         if (n == "EventYellowCard" && equipe >= 0)
         {
-            JoueurDe(e, 0).CartonJaune = true;
+            JoueurDe(e, 0, minute).CartonJaune = true;
             _evenements.Add((equipe, new EvenementMatch(minute, TypeEvenement.CartonJaune, Camp.Nous, e.Joueurs[0].ToString())));
             return;
         }
         if (n is "EventSecondYellowCard" or "EventSentOff" or "EventSentOffForProfessionalFoul" or "EventSentOffForDeliberateHandball" && equipe >= 0)
         {
-            JoueurDe(e, 0).EnJeu = false;
+            var exclu = JoueurDe(e, 0, minute);
+            exclu.CartonRouge = true;
+            exclu.Fin = minute;
             _evenements.Add((equipe, new EvenementMatch(minute, TypeEvenement.CartonRouge, Camp.Nous, e.Joueurs[0].ToString())));
             return;
         }
@@ -159,10 +239,13 @@ public sealed class AgregateurCommentaire
             for (int i = 0; i + 1 < e.Joueurs.Length; i += 2)
             {
                 if (!e.AJoueur(i) || !e.AJoueur(i + 1)) break;
-                JoueurDe(e, i).EnJeu = false;
-                JoueurDe(e, i + 1).EnJeu = true;
-                _evenements.Add((e.Equipe(i), new EvenementMatch(minute, TypeEvenement.Remplacement, Camp.Nous,
-                    e.Joueurs[i].ToString(), e.Joueurs[i + 1].ToString())));
+                var sortant = JoueurDe(e, i, minute);
+                var entrant = JoueurDe(e, i + 1, minute);
+                sortant.Fin = minute;
+                entrant.Debut = minute;
+                entrant.Fin = null;
+                _evenements.Add((sortant.Equipe, new EvenementMatch(minute, TypeEvenement.Remplacement, Camp.Nous,
+                    sortant.Id.ToString(), entrant.Id.ToString())));
             }
             return;
         }
@@ -187,9 +270,10 @@ public sealed class AgregateurCommentaire
             return;
         }
 
-        if (n.StartsWith("EventFoul", StringComparison.Ordinal) && equipe >= 0)
+        if ((n.StartsWith("EventFoul", StringComparison.Ordinal) || n == "EventHandBall") && equipe >= 0)
         {
             _equipes[equipe].Fautes++;
+            JoueurDe(e, 0, minute).Fautes++;
             return;
         }
 
@@ -207,13 +291,13 @@ public sealed class AgregateurCommentaire
             MatchId = matchId,
             Minute = minute,
             MinuteAffichee = minuteAffichee,
-            Nous = PhotoEquipe(nous, "Nous", nousExterieur ? butsExterieur : butsDomicile),
-            Adversaire = PhotoEquipe(adv, "Adversaire", nousExterieur ? butsDomicile : butsExterieur),
+            Nous = PhotoEquipe(nous, "Nous", nousExterieur ? butsExterieur : butsDomicile, minute),
+            Adversaire = PhotoEquipe(adv, "Adversaire", nousExterieur ? butsDomicile : butsExterieur, minute),
             Evenements = _evenements.Select(x => x.Brouillon with { Camp = CampDe(x.Equipe) }).ToArray(),
         };
     }
 
-    private EtatEquipe PhotoEquipe(int i, string nom, int score)
+    private EtatEquipe PhotoEquipe(int i, string nom, int score, int minute)
     {
         var e = _equipes[i];
         return new EtatEquipe
@@ -245,17 +329,25 @@ public sealed class AgregateurCommentaire
                 HauteurPressing = 45 + 6 * e.Attitude,
                 JoueursProjetes = 4 + 1.3 * e.Attitude,
             },
-            Joueurs = _joueurs.Values.Where(j => j.Equipe == i).Select(j => j.Photo()).ToArray(),
+            Joueurs = _joueurs.Values.Where(j => j.Equipe == i).Select(j => j.Photo(minute)).ToArray(),
         };
     }
 
-    private Joueur JoueurDe(EvenementBrut e, int i)
+    private Joueur JoueurDe(EvenementBrut e, int i, int minute)
     {
         int id = e.Joueurs[i];
         if (!_joueurs.TryGetValue(id, out var j))
             _joueurs[id] = j = new Joueur(id, Math.Max(0, e.Equipe(i)));
+        else if (e.Equipe(i) >= 0)
+            j.Equipe = e.Equipe(i); // l'événement fait foi pour l'équipe
+        // Un joueur qui agit est sur le terrain (s'il n'était pas dans la feuille de match).
+        if (j.Debut == null && !EstRemplacement(e.Nom))
+            j.Debut = minute;
         return j;
     }
+
+    private static bool EstRemplacement(string n) =>
+        n is "EventSubstitution" or "EventDoubleSubstitution" or "EventReplacingInjuredPlayer";
 
     // ------------------------------------------------------------ classement
 
@@ -304,6 +396,19 @@ public sealed class AgregateurCommentaire
             or "EventWinsJumpforball" or "EventWinsJumpforballNotWithHeight" or "EventWinsBallInAirAndClears"
             or "EventHoldOffOpponent" or "EventWinsJumpforballAgainstKeeper";
 
+    public static bool EstDribble(string n) =>
+        n is "EventTakeOnOpponent" or "EventRunPastOpponent" or "EventRunPastOpponentWithPace" or "EventTurnOpponent";
+
+    public static bool EstOccasionManquee(string n) =>
+        n is "EventMissedEasyChanceClose" or "EventMissedEasyChanceNotClose" or "EventMissedHatTrickEasyChance"
+            or "EventSoloGoalMissed" or "EventGreatGoalMissed" or "EventMissedPenalty" or "EventMissedHeader";
+
+    public static bool EstErreur(string n) =>
+        n is "EventLoseControlOfBall" or "EventLoseControlOfBallSnow" or "EventBadPassBackToKeeper"
+            or "EventBadPassLongBackToKeeper" or "EventBadHeaderBackToKeeper" or "EventPoorHeadClear"
+            or "EventBadPassInOwnArea" or "EventGiftCornerStraightToOpp" or "EventGoalieSpillsBall"
+            or "EventMissedInterception";
+
     // ---------------------------------------------------------------- états
 
     private sealed class Equipe
@@ -319,21 +424,41 @@ public sealed class AgregateurCommentaire
     {
         public Joueur(int id, int equipe) { Id = id; Equipe = equipe; }
         public int Id { get; }
-        public int Equipe { get; }
-        public bool EnJeu = true, CartonJaune;
+        public int Equipe;
+        public string Nom = "";
+        public int Numero;
+        public bool Gardien, CartonJaune, CartonRouge;
+        public int? Debut, Fin;
         public int DuelsGagnes, DuelsDisputes, PassesTentees, PassesReussies, ReceptionsEntreLignes;
+        public int Buts, Tirs, TirsCadres, PassesDecisives, PassesCles, DribblesReussis, Interceptions;
+        public int Fautes, OccasionsManquees, Erreurs, Arrets;
 
-        public EtatJoueur Photo() => new()
+        public EtatJoueur Photo(int minute) => new()
         {
             Id = Id.ToString(),
-            Nom = "", // le nom viendra des données du jeu (FM.UI) dans une prochaine version
-            EnJeu = EnJeu,
+            Nom = Nom,
+            Numero = Numero,
+            Poste = Gardien ? "GB" : "",
+            EnJeu = Debut != null && Fin == null,
+            MinutesJouees = Debut == null ? 0 : Math.Max(0, (Fin ?? minute) - Debut.Value),
             CartonJaune = CartonJaune,
+            CartonRouge = CartonRouge,
             DuelsGagnes = DuelsGagnes,
             DuelsDisputes = DuelsDisputes,
             PassesTentees = PassesTentees,
             PassesReussies = Math.Max(0, PassesReussies),
             ReceptionsEntreLignes = ReceptionsEntreLignes,
+            Buts = Buts,
+            Tirs = Tirs,
+            TirsCadres = TirsCadres,
+            PassesDecisives = PassesDecisives,
+            PassesCles = PassesCles,
+            DribblesReussis = DribblesReussis,
+            Interceptions = Interceptions,
+            Fautes = Fautes,
+            OccasionsManquees = OccasionsManquees,
+            Erreurs = Erreurs,
+            Arrets = Arrets,
         };
     }
 }

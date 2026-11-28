@@ -12,6 +12,12 @@ public enum TypeProbleme
     PressingInefficace,
     EspaceEntreLignes,
     DominationSterile,
+    JoueurEnForme,
+    FautesRepetees,
+    AdversaireDangereux,
+    AdversaireFragile,
+    MatchPlie,
+    MatchARenverser,
 }
 
 /// <summary>

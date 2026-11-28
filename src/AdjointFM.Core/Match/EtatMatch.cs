@@ -188,6 +188,32 @@ public sealed record EtatJoueur
     /// <summary>Note de match affichée par le jeu (0 si pas encore notée).</summary>
     public double Note { get; init; }
 
+    /// <summary>Numéro de maillot (0 si inconnu).</summary>
+    public int Numero { get; init; }
+
+    /// <summary>Minutes passées sur le terrain.</summary>
+    public int MinutesJouees { get; init; }
+
+    // --- Actions comptées pendant le match (lues dans le commentaire) ---
+    public int Buts { get; init; }
+    public int Tirs { get; init; }
+    public int TirsCadres { get; init; }
+    public int PassesDecisives { get; init; }
+
+    /// <summary>Passes suivies d'un tir de son équipe.</summary>
+    public int PassesCles { get; init; }
+
+    public int DribblesReussis { get; init; }
+    public int Interceptions { get; init; }
+    public int Fautes { get; init; }
+    public int OccasionsManquees { get; init; }
+
+    /// <summary>Ballons perdus bêtement : mauvais contrôle, passe en retrait ratée, dégagement raté…</summary>
+    public int Erreurs { get; init; }
+
+    public int Arrets { get; init; }
+    public bool CartonRouge { get; init; }
+
     /// <summary>Stats du joueur entre deux photos (condition, carton et note : valeurs actuelles).</summary>
     public EtatJoueur Moins(EtatJoueur? avant) => avant == null ? this : this with
     {
@@ -196,6 +222,18 @@ public sealed record EtatJoueur
         PassesReussies = PassesReussies - avant.PassesReussies,
         PassesTentees = PassesTentees - avant.PassesTentees,
         ReceptionsEntreLignes = ReceptionsEntreLignes - avant.ReceptionsEntreLignes,
+        MinutesJouees = MinutesJouees - avant.MinutesJouees,
+        Buts = Buts - avant.Buts,
+        Tirs = Tirs - avant.Tirs,
+        TirsCadres = TirsCadres - avant.TirsCadres,
+        PassesDecisives = PassesDecisives - avant.PassesDecisives,
+        PassesCles = PassesCles - avant.PassesCles,
+        DribblesReussis = DribblesReussis - avant.DribblesReussis,
+        Interceptions = Interceptions - avant.Interceptions,
+        Fautes = Fautes - avant.Fautes,
+        OccasionsManquees = OccasionsManquees - avant.OccasionsManquees,
+        Erreurs = Erreurs - avant.Erreurs,
+        Arrets = Arrets - avant.Arrets,
     };
 }
 

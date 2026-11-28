@@ -131,7 +131,7 @@ public class AdjointEnMatchTests
         var vagues = Graines(40)
             .SelectMany(g => Jouer(Scenarios.RemontadeAdverse, 6, g))
             .SelectMany(x => x.Reaction.Messages)
-            .Where(m => m.Qualite == QualitePerception.Vague)
+            .Where(m => m.Qualite == QualitePerception.Vague && !m.Id.StartsWith("bilan"))
             .ToList();
 
         Assert.NotEmpty(vagues);

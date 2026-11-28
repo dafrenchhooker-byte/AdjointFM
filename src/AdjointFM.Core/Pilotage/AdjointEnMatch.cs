@@ -3,6 +3,7 @@ using AdjointFM.Core.Detection;
 using AdjointFM.Core.Diagnostics;
 using AdjointFM.Core.Match;
 using AdjointFM.Core.Messages;
+using AdjointFM.Core.Suivi;
 
 namespace AdjointFM.Core.Pilotage;
 
@@ -42,10 +43,20 @@ public sealed record ReglagesAdjoint
     /// <summary>… et seulement s'il s'est aggravé d'au moins autant (« je vous l'ai déjà dit »).</summary>
     public double AggravationPourRepeter { get; init; } = 0.1;
 
+    /// <summary>Remarques sans pause (joueurs, gestion) : gravité minimum et délai entre deux.</summary>
+    public bool Remarques { get; init; } = true;
+    public double GraviteRemarque { get; init; } = 0.45;
+    public int DelaiEntreRemarques { get; init; } = 5;
+
+    /// <summary>Minutes où l'adjoint fait le point (sans pause).</summary>
+    public IReadOnlyList<int> MinutesBilans { get; init; } = new[] { 15, 30, 45, 60, 75 };
+
     public static ReglagesAdjoint Pour(Sensibilite s) => s switch
     {
-        Sensibilite.Discret => new ReglagesAdjoint { Sensibilite = s, DelaiEntrePauses = 10, PausesMaxParMiTemps = 2, GraviteSpontanee = 0.85 },
-        Sensibilite.Bavard => new ReglagesAdjoint { Sensibilite = s, DelaiEntrePauses = 4, PausesMaxParMiTemps = 5, GraviteSpontanee = 0.65 },
+        Sensibilite.Discret => new ReglagesAdjoint { Sensibilite = s, DelaiEntrePauses = 10, PausesMaxParMiTemps = 2, GraviteSpontanee = 0.85,
+                                                     DelaiEntreRemarques = 10, MinutesBilans = new[] { 30, 45, 75 } },
+        Sensibilite.Bavard => new ReglagesAdjoint { Sensibilite = s, DelaiEntrePauses = 4, PausesMaxParMiTemps = 5, GraviteSpontanee = 0.65,
+                                                    DelaiEntreRemarques = 3, GraviteRemarque = 0.4 },
         _ => new ReglagesAdjoint(),
     };
 }
@@ -74,6 +85,8 @@ public sealed class AdjointEnMatch
     private readonly List<(int Minute, Constat Constat, Perception Perception)> _enAttente = new();
     private readonly Dictionary<string, (int Minute, double Gravite)> _derniereMention = new();
     private int _dernierePause = int.MinValue / 2;
+    private int _derniereRemarque = int.MinValue / 2;
+    private int _prochainBilan;
     private readonly int[] _pausesParMiTemps = new int[2];
 
     public AdjointEnMatch(
@@ -83,8 +96,10 @@ public sealed class AdjointEnMatch
         ReglagesAdjoint? reglages = null,
         ReglagesDetection? detection = null,
         ReglagesDiagnostic? diagnostic = null,
-        ReglagesFiabilite? fiabilite = null)
+        ReglagesFiabilite? fiabilite = null,
+        MemoireJoueurs? memoire = null)
     {
+        Memoire = memoire;
         _adjoint = adjoint;
         _date = dateDuJour;
         _matchId = matchId;
@@ -95,6 +110,9 @@ public sealed class AdjointEnMatch
     }
 
     public MoteurDetection Detection { get; }
+
+    /// <summary>Mémoire des matchs précédents (facultative).</summary>
+    public MemoireJoueurs? Memoire { get; }
     public HistoriqueMatch Historique => Detection.Historique;
 
     /// <summary>Tous les messages déjà dits pendant ce match.</summary>
@@ -145,8 +163,35 @@ public sealed class AdjointEnMatch
                 _derniereMention[spontane.Id] = (t, spontane.Gravite);
                 var perception = _fiabilite.Tirer(_adjoint, spontane.Domaine, spontane.Difficulte, _date, Graine(spontane.Id, t.ToString()));
                 if (perception.Signale)
-                    messages.Add(_redacteur.RedigerDiagnostic(spontane, perception, _adjoint, t, Graine(spontane.Id, t.ToString(), "texte")));
+                    messages.Add(_redacteur.RedigerDiagnostic(spontane, perception, _adjoint, t, Graine(spontane.Id, t.ToString(), "texte"),
+                        Tendance(spontane.JoueurId)));
             }
+        }
+
+        // 4. Une remarque sans pause (un joueur qui brille ou qui coule, les fautes, la gestion du score).
+        if (_reglages.Remarques && messages.Count == 0 && t - _derniereRemarque >= _reglages.DelaiEntreRemarques)
+        {
+            var remarque = Diagnostics()
+                .Where(d => d.Gravite >= _reglages.GraviteRemarque && d.Gravite < _reglages.GraviteSpontanee)
+                .FirstOrDefault(d => !_derniereMention.TryGetValue(d.Id, out var derniere)
+                                     || (t - derniere.Minute >= 20 && d.Gravite >= derniere.Gravite + _reglages.AggravationPourRepeter));
+            if (remarque != null)
+            {
+                _derniereMention[remarque.Id] = (t, remarque.Gravite);
+                _derniereRemarque = t;
+                var perception = _fiabilite.Tirer(_adjoint, remarque.Domaine, remarque.Difficulte, _date, Graine(remarque.Id, t.ToString()));
+                if (perception.Signale)
+                    messages.Add(_redacteur.RedigerDiagnostic(remarque, perception, _adjoint, t, Graine(remarque.Id, t.ToString(), "texte"),
+                        Tendance(remarque.JoueurId)) with { Priorite = PrioriteMessage.Info });
+            }
+        }
+
+        // 5. Le point régulier de l'adjoint.
+        if (_prochainBilan < _reglages.MinutesBilans.Count && t >= _reglages.MinutesBilans[_prochainBilan])
+        {
+            _prochainBilan++;
+            var perception = _fiabilite.Tirer(_adjoint, Domaine.Joueurs, Difficulte.Moyen, _date, Graine("bilan", t.ToString()));
+            messages.Add(_redacteur.RedigerBilan(etat, Diagnostics(), perception, _adjoint, Memoire, Graine("bilan", t.ToString(), "texte")));
         }
 
         if (messages.Count == 0)
@@ -189,6 +234,9 @@ public sealed class AdjointEnMatch
         _pausesParMiTemps[miTemps]++;
         return true;
     }
+
+    private string? Tendance(string? joueurId) =>
+        joueurId == null ? null : Memoire?.Tendance(joueurId, _matchId);
 
     private ulong Graine(params string[] parties) =>
         GenerateurDeterministe.Graine(new[] { _matchId, _adjoint.Nom }.Concat(parties).ToArray());

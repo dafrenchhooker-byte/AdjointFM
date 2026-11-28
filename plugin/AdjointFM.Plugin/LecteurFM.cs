@@ -17,8 +17,9 @@ namespace AdjointFM.Plugin;
 ///  - TogglePlayPause(bool) : pause / reprise du match.
 /// Les statistiques sont reconstituées à partir des commentaires (AgregateurCommentaire).
 ///
-/// Pas encore lus (version 2, il faut FM.UI.dll intact) : noms et postes des
-/// joueurs, condition physique, notes, attributs de l'adjoint, date de la partie.
+/// Feuille de match : m_controller.Setup.Entities (nom, numéro, équipe, gardien).
+/// Pas encore lus : postes, condition physique, notes du jeu, attributs de
+/// l'adjoint, date de la partie.
 /// </summary>
 internal static class LecteurFM
 {
@@ -37,6 +38,7 @@ internal static class LecteurFM
         public int Minute = -1;
         public EtatMatch? Dernier;
         public StreamWriter? Journal;
+        public bool EffectifLu;
     }
 
     /// <summary>L'état du match en cours, ou null s'il n'y a pas d'écran de match.</summary>
@@ -67,6 +69,10 @@ internal static class LecteurFM
             or MatchPlaybackMode.ReplaySuperSlowMo or MatchPlaybackMode.ReplayStopped;
         if (ralenti || !ecran.IsInLiveMatchPlayback())
             return s.Dernier;
+
+        // La feuille de match (noms, numéros, gardiens), dès qu'elle est disponible.
+        if (!s.EffectifLu)
+            s.EffectifLu = LireEffectif(ecran, s.Agregateur);
 
         // Minute toujours croissante : +1 à chaque changement de l'horloge du jeu
         // (le temps additionnel et la reprise de la 2e mi-temps ne la font pas reculer).
@@ -109,8 +115,59 @@ internal static class LecteurFM
         return s.Dernier;
     }
 
-    /// <summary>Pas encore lu (version 2).</summary>
+    /// <summary>Pas encore lu (version suivante).</summary>
     public static ProfilAdjoint? LireAdjoint() => null;
+
+    /// <summary>
+    /// Lit la composition du match (m_controller.Setup.Entities) : nom affiché,
+    /// numéro, équipe, gardien, titulaire ou remplaçant. Renvoie false si elle
+    /// n'est pas encore prête (on réessaiera).
+    /// </summary>
+    private static bool LireEffectif(FMMatchUIComponent ecran, AgregateurCommentaire agregateur)
+    {
+        try
+        {
+            var entites = ecran.m_controller?.Setup?.Entities;
+            if (entites == null || entites.Length == 0)
+                return false;
+
+            var effectif = new List<FicheEffectif>();
+            for (int i = 0; i < entites.Length; i++)
+            {
+                var e = entites[i];
+                if (e.kind != SI.Match.EntityKind.Player || e.uniqueID <= 0)
+                    continue;
+                string nom = Texte(e.billboardName);
+                if (nom.Length == 0) nom = Texte(e.shirtName);
+                effectif.Add(new FicheEffectif(
+                    e.uniqueID, nom, e.shirtNumber, e.teamIndex == 1 ? 1 : 0,
+                    Gardien: e.isWearingGoalKeeperKit, Titulaire: !e.isWearingTracksuit));
+            }
+            if (effectif.Count == 0)
+                return false;
+            agregateur.DefinirEffectif(effectif);
+            Plugin.Journal.LogInfo($"Feuille de match lue : {effectif.Count} joueurs.");
+            return true;
+        }
+        catch (Exception e)
+        {
+            Plugin.Journal.LogWarning($"Feuille de match illisible : {e.Message}");
+            return true; // on n'insiste pas : l'adjoint fonctionnera sans les noms
+        }
+    }
+
+    private static string Texte(SI.Marshalling.BlittableString s)
+    {
+        try
+        {
+            string? t = s;
+            return t?.Trim() ?? "";
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
 
     /// <summary>Pas encore lu (version 2).</summary>
     public static DateTime? LireDateDuJeu() => null;

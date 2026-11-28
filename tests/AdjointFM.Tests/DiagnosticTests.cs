@@ -43,7 +43,8 @@ public class DiagnosticTests
     [Fact]
     public void Match_equilibre_peu_de_faux_problemes_a_la_40e()
     {
-        double part = Part(A(Scenarios.Equilibre, 40), d => d.Type != TypeProbleme.Fatigue);
+        // Les simples remarques (gravité < 0,6 : un joueur un peu en dessous…) ne comptent pas ici.
+        double part = Part(A(Scenarios.Equilibre, 40), d => d.Type != TypeProbleme.Fatigue && d.Gravite >= 0.6);
         Assert.True(part <= 0.2, $"Problème signalé dans {part:P0} des matchs équilibrés");
     }
 

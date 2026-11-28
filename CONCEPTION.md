@@ -128,6 +128,22 @@ Les événements postérieurs à l'instant affiché ne sont jamais lus (pas de t
 **Version 2 (il faut `FM.UI.dll` intact)** : noms, postes, condition et notes des joueurs,
 attributs de l'adjoint (`m_assistantCoachReference`), date de la partie.
 
+## Suivi des joueurs et mémoire (v0.3, fait)
+
+- **Feuille de match** : `m_controller.Setup.Entities` (`billboardName`, `shirtNumber`,
+  `teamIndex`, `uniqueID`, gardien, titulaire).
+- **Actions par joueur** depuis le commentaire : buts, tirs (cadrés), passes clés (passe juste
+  avant un tir) et décisives, dribbles, interceptions, duels, fautes, occasions manquées,
+  ballons perdus, arrêts, minutes jouées. Les commentaires « au passé » (ralentis) sont ignorés.
+- **Note maison** (`Evaluateur`, 3 à 10, 6,5 = moyen), expliquée par ses contributions.
+- **Nouvelles règles** : joueur en dessous du reste de l'équipe (même en gagnant), joueur en feu,
+  fautes à répétition, adversaire dangereux (production offensive), adversaire fragile ou averti,
+  match plié ou à renverser.
+- **Remarques sans pause** (au plus une toutes les 5 minutes) et **point régulier** à 15', 30',
+  mi-temps, 60', 75'.
+- **Mémoire** (`MemoireJoueurs`, sauvegardée dans `memoire.json`) : séries de matchs difficiles,
+  grande forme, buts récents, cartons, adversaires qui nous ont déjà fait mal.
+
 ## Feuille de route
 
 1. ✅ Profil de l'adjoint, fiabilité, connaissance de l'équipe, simulateur.
@@ -138,8 +154,9 @@ attributs de l'adjoint (`m_assistantCoachReference`), date de la partie.
 5. ✅ Gestion des pauses : priorités, délai minimum entre deux pauses, sensibilité.
 6. ✅ Application (mode démo inclus) et plugin BepInEx : lecture v1 de FM27 (horloge, score,
    événements, statistiques reconstituées, pause). À valider en jeu.
-7. 🔶 Lecture v2 : joueurs (noms, postes, condition, notes) et attributs de l'adjoint.
-8. Recalibrer les seuils avec les matchs enregistrés (dossier `matchs`), utiliser la note de
+7. ✅ Suivi des joueurs (noms, numéros, note maison), remarques, points réguliers, mémoire.
+8. 🔶 Postes, condition physique et notes officielles du jeu, attributs de l'adjoint (via les bindings).
+9. Recalibrer les seuils avec les matchs enregistrés (dossier `matchs`), utiliser la note de
    match des joueurs.
 
 ## Commandes

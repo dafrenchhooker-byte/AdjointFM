@@ -122,8 +122,13 @@ public static class GenerateurMatch
                         evenements.Add(new EvenementMatch(minute, TypeEvenement.Remplacement, a.Camp, idSortant, idEntrant));
                         break;
                     case Marquer a:
-                        Equipe(a.Camp).Score++;
-                        evenements.Add(new EvenementMatch(minute, TypeEvenement.But, a.Camp));
+                        var marqueur = Equipe(a.Camp);
+                        marqueur.Score++;
+                        var buteur = ChoisirPondere(marqueur, j => PoidsOffensif(j) * marqueur.Profil.Forme(j.PosteComplet), rng);
+                        if (buteur != null) { buteur.Buts++; buteur.Tirs++; buteur.TirsCadres++; }
+                        var decisif = ChoisirPondere(marqueur, j => j == buteur ? 0 : (PoidsOffensif(j) + 0.5) * marqueur.Profil.Forme(j.PosteComplet), rng);
+                        if (decisif != null) { decisif.PassesDecisives++; decisif.PassesCles++; }
+                        evenements.Add(new EvenementMatch(minute, TypeEvenement.But, a.Camp, buteur?.Id));
                         break;
                     case Avertir a:
                         var averti = Equipe(a.Camp).Joueur(a.Poste);
@@ -169,9 +174,31 @@ public static class GenerateurMatch
                 eq.Tirs++;
                 eq.Xg += xg;
                 eq.XgParCouloir = eq.XgParCouloir.Plus(Tirer(p.RepartitionAttaques, rng), xg);
-                if (rng.Suivant() < 0.35)
+                var tireur = ChoisirPondere(eq, j => PoidsOffensif(j) * p.Forme(j.PosteComplet), rng);
+                if (tireur != null) tireur.Tirs++;
+                if (rng.Suivant() < 0.35 * Math.Min(1.5, Math.Sqrt(tireur != null ? p.Forme(tireur.PosteComplet) : 1)))
+                {
                     eq.TirsCadres++;
+                    if (tireur != null) tireur.TirsCadres++;
+                }
+                else if (tireur != null && xg > 0.12 && rng.Suivant() < 0.35)
+                {
+                    tireur.OccasionsManquees++;
+                }
+                if (rng.Suivant() < 0.5)
+                {
+                    var passeur = ChoisirPondere(eq, j => j == tireur ? 0 : (PoidsOffensif(j) + 0.5) * p.Forme(j.PosteComplet), rng);
+                    if (passeur != null) passeur.PassesCles++;
+                }
             }
+
+            // Fautes, erreurs et interceptions : les joueurs en petite forme en font plus (fautes, erreurs).
+            if (rng.Suivant() < 0.22)
+                ChoisirPondere(eq, j => j.Poste == "GB" ? 0 : (2 - Math.Min(1.5, p.Forme(j.PosteComplet))), rng)?.AjouterFaute();
+            if (rng.Suivant() < 0.06)
+                ChoisirPondere(eq, j => j.Poste == "GB" ? 0 : 1 / Math.Max(0.2, p.Forme(j.PosteComplet)), rng)?.AjouterErreur();
+            if (rng.Suivant() < 0.25)
+                ChoisirPondere(eq, j => (PoidsDefensif(j)) * p.Forme(j.PosteComplet), rng)?.AjouterInterception();
 
             // Passes, réparties sur les joueurs de champ.
             int passes = Compter(p.PassesParMinute, rng);
@@ -248,8 +275,8 @@ public static class GenerateurMatch
             leurJoueur.DuelsDisputes++;
             nous.DuelsDisputes++;
             adv.DuelsDisputes++;
-            if (gagne) { notreJoueur.DuelsGagnes++; nous.DuelsGagnes++; }
-            else { leurJoueur.DuelsGagnes++; adv.DuelsGagnes++; }
+            if (gagne) { notreJoueur.DuelsGagnes++; nous.DuelsGagnes++; if (PoidsOffensif(notreJoueur) >= 2 && rng.Suivant() < 0.5) notreJoueur.Dribbles++; }
+            else { leurJoueur.DuelsGagnes++; adv.DuelsGagnes++; if (PoidsOffensif(leurJoueur) >= 2 && rng.Suivant() < 0.5) leurJoueur.Dribbles++; }
         }
     }
 
@@ -294,6 +321,30 @@ public static class GenerateurMatch
         if (t < poids.Gauche) return Couloir.Gauche;
         if (t < poids.Gauche + poids.Axe) return Couloir.Axe;
         return Couloir.Droite;
+    }
+
+    private static double PoidsOffensif(JoueurEnCours j) => j.Poste switch
+    {
+        "BU" => 3, "AD" or "AG" or "MO" => 2, "MC" => 1, "MDC" => 0.5, "GB" => 0, _ => 0.3,
+    };
+
+    private static double PoidsDefensif(JoueurEnCours j) => j.Poste switch
+    {
+        "DC" or "MDC" => 3, "DD" or "DG" => 2, "MC" => 1.5, "GB" => 0, _ => 0.5,
+    };
+
+    private static JoueurEnCours? ChoisirPondere(EquipeEnCours eq, Func<JoueurEnCours, double> poids, GenerateurDeterministe rng)
+    {
+        var candidats = eq.EnJeu.Select(j => (Joueur: j, Poids: Math.Max(0, poids(j)))).Where(x => x.Poids > 0).ToList();
+        double total = candidats.Sum(x => x.Poids);
+        if (total <= 0) return null;
+        double t = rng.Suivant() * total;
+        foreach (var (joueur, p) in candidats)
+        {
+            t -= p;
+            if (t <= 0) return joueur;
+        }
+        return candidats[candidats.Count - 1].Joueur;
     }
 
     /// <summary>Nombre d'occurrences pour un taux par minute (partie entière + reste au hasard).</summary>
@@ -342,6 +393,10 @@ public static class GenerateurMatch
         public int PassesReussies { get; set; }
         public int PassesTentees { get; set; }
         public int ReceptionsEntreLignes { get; set; }
+        public int Buts, Tirs, TirsCadres, PassesDecisives, PassesCles, Dribbles, Interceptions, Fautes, Erreurs, OccasionsManquees;
+        public void AjouterFaute() => Fautes++;
+        public void AjouterErreur() => Erreurs++;
+        public void AjouterInterception() => Interceptions++;
 
         public EtatJoueur Photo() => new()
         {
@@ -356,6 +411,16 @@ public static class GenerateurMatch
             PassesReussies = PassesReussies,
             PassesTentees = PassesTentees,
             ReceptionsEntreLignes = ReceptionsEntreLignes,
+            Buts = Buts,
+            Tirs = Tirs,
+            TirsCadres = TirsCadres,
+            PassesDecisives = PassesDecisives,
+            PassesCles = PassesCles,
+            DribblesReussis = Dribbles,
+            Interceptions = Interceptions,
+            Fautes = Fautes,
+            Erreurs = Erreurs,
+            OccasionsManquees = OccasionsManquees,
         };
     }
 

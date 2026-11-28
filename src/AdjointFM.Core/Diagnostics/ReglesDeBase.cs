@@ -11,6 +11,12 @@ public static class ReglesDeBase
     {
         new RegleFlancFaible(),
         new RegleJoueurEnDifficulte(),
+        new RegleJoueurEnDessous(),
+        new RegleJoueurEnForme(),
+        new RegleFautesRepetees(),
+        new RegleAdversaireDangereux(),
+        new RegleAdversaireFragile(),
+        new RegleGestionDuScore(),
         new RegleFatigue(),
         new RegleRisqueDeuxiemeJaune(),
         new RegleProfondeurExploitee(),
@@ -173,7 +179,7 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
 
             yield return new Diagnostic
             {
-                Id = $"joueur-{joueur.Id}",
+                Id = $"en-dessous-{joueur.Id}", // même identifiant que RegleJoueurEnDessous : on n'en parle qu'une fois
                 Type = TypeProbleme.JoueurEnDifficulte,
                 Minute = ctx.Actuel.Minute,
                 Domaine = Domaine.Joueurs,
@@ -231,12 +237,13 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
 {
     public IEnumerable<Diagnostic> Evaluer(ContexteDiagnostic ctx)
     {
-        foreach (var joueur in ctx.EnJeu(Camp.Nous).Where(j => j.CartonJaune && Postes.EstDefensif(j.Poste)))
+        foreach (var joueur in ctx.EnJeu(Camp.Nous).Where(j => j.CartonJaune && (Postes.EstDefensif(j.Poste) || j.Poste.Length == 0 || j.Fautes >= 2)))
         {
             var d = ctx.Delta(Camp.Nous, joueur);
-            if (d.DuelsDisputes < ctx.Reglages.JauneDuelsMinimum)
+            // Des fautes depuis le début du match, ou beaucoup de duels récents : il est sur le fil.
+            if (d.DuelsDisputes < ctx.Reglages.JauneDuelsMinimum && joueur.Fautes < 2)
                 continue;
-            int perdus = d.DuelsDisputes - d.DuelsGagnes;
+            int perdus = d.DuelsDisputes - d.DuelsGagnes + joueur.Fautes;
 
             yield return new Diagnostic
             {
@@ -247,10 +254,13 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
                 Difficulte = Difficulte.Moyen,
                 // Ce qui inquiète, c'est surtout de perdre ses duels (donc de devoir faire faute).
                 Gravite = ReglesDeBase.Borner(
-                    0.35 + 0.8 * Math.Max(0, (double)perdus / d.DuelsDisputes - 0.45)
+                    0.35 + 0.8 * Math.Max(0, (double)(d.DuelsDisputes - d.DuelsGagnes) / Math.Max(1, d.DuelsDisputes) - 0.45)
+                    + 0.08 * joueur.Fautes
                     + 0.01 * Math.Min(d.DuelsDisputes, 15) + (joueur.Condition < 0.7 ? 0.1 : 0), 0, 0.95),
-                Symptome = $"{joueur.Nom} ({joueur.Poste}) est averti et a disputé {d.DuelsDisputes} duels " +
-                           $"en {ctx.Minutes} min ({perdus} perdus)",
+                Symptome = joueur.Fautes >= 2
+                    ? $"{joueur.Nom} est averti et a déjà commis {joueur.Fautes} fautes"
+                    : $"{joueur.Nom}{(joueur.Poste.Length > 0 ? $" ({joueur.Poste})" : "")} est averti et a disputé {d.DuelsDisputes} duels " +
+                      $"en {ctx.Minutes} min ({d.DuelsDisputes - d.DuelsGagnes} perdus)",
                 Cause = "Il risque un deuxième carton jaune",
                 Suggestions = new[]
                 {

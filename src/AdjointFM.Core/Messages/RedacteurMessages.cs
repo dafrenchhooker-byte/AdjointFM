@@ -1,6 +1,8 @@
 using AdjointFM.Core.Adjoint;
 using AdjointFM.Core.Detection;
 using AdjointFM.Core.Diagnostics;
+using AdjointFM.Core.Match;
+using AdjointFM.Core.Suivi;
 
 namespace AdjointFM.Core.Messages;
 
@@ -38,10 +40,14 @@ public sealed class RedacteurMessages
         // L'explication « où ça pêche » accompagne les changements d'attitude et les bascules.
         Diagnostic? explication = null;
         var suggestions = new List<string>();
-        bool expliquer = constat.Type is TypeConstat.ChangementAttitudeAdverse or TypeConstat.Bascule;
+        // Quand c'est nous qui prenons le dessus, pas besoin d'expliquer « où ça pêche ».
+        bool expliquer = constat.Type == TypeConstat.ChangementAttitudeAdverse
+                         || (constat.Type == TypeConstat.Bascule && Sens(constat) != "nous");
         // Pour expliquer un changement de jeu, on ne garde que les causes de jeu :
         // la fatigue et les cartons ont leurs propres messages.
-        var problemes = diagnostics.Where(d => d.Type is not (TypeProbleme.Fatigue or TypeProbleme.RisqueDeuxiemeJaune)).ToList();
+        var problemes = diagnostics.Where(d => d.Type is TypeProbleme.FlancFaible or TypeProbleme.JoueurEnDifficulte
+            or TypeProbleme.ProfondeurExploitee or TypeProbleme.PressingInefficace or TypeProbleme.EspaceEntreLignes
+            or TypeProbleme.DominationSterile or TypeProbleme.AdversaireDangereux).ToList();
 
         if (expliquer && problemes.Count > 0)
         {
@@ -69,7 +75,7 @@ public sealed class RedacteurMessages
                     break;
             }
         }
-        else if (!expliquer)
+        else if (constat.Type != TypeConstat.Bascule)
         {
             suggestions.AddRange(SuggestionsDuConstat(constat, precis));
         }
@@ -99,7 +105,8 @@ public sealed class RedacteurMessages
         Perception perception,
         ProfilAdjoint adjoint,
         int minuteActuelle,
-        ulong graine)
+        ulong graine,
+        string? tendance = null)
     {
         var rng = new GenerateurDeterministe(graine);
         var priorite = diagnostic.Gravite >= 0.85 ? PrioriteMessage.Urgent
@@ -111,6 +118,8 @@ public sealed class RedacteurMessages
         if (perception.Precise)
         {
             texte = $"{Ponctuer(diagnostic.Symptome)} {Explication(diagnostic, AssurancePour(perception.NoteEffective), rng, avecSymptome: false)}";
+            if (tendance != null)
+                texte += " " + tendance; // la mémoire des matchs précédents
             suggestions = diagnostic.Suggestions.Take(2).ToList();
         }
         else
@@ -132,6 +141,96 @@ public sealed class RedacteurMessages
             DiagnosticId = diagnostic.Id,
         };
     }
+
+    /// <summary>Le point régulier de l'adjoint : score, physionomie, joueurs, conseil.</summary>
+    public MessageAdjoint RedigerBilan(
+        EtatMatch etat,
+        IReadOnlyList<Diagnostic> diagnostics,
+        Perception perception,
+        ProfilAdjoint adjoint,
+        MemoireJoueurs? memoire,
+        ulong graine)
+    {
+        var rng = new GenerateurDeterministe(graine);
+        int t = etat.Minute;
+        string minute = t == 45 ? "la mi-temps" : $"la {t}e";
+        string score = $"{etat.Nous.Score}-{etat.Adversaire.Score}";
+
+        var n = etat.Nous.Stats;
+        var a = etat.Adversaire.Stats;
+        double totalPossession = n.PossessionSecondes + a.PossessionSecondes;
+        double possession = totalPossession > 0 ? n.PossessionSecondes / totalPossession : 0.5;
+        // Possession, tirs et surtout tirs cadrés : qui fait vraiment le match ?
+        int avantage = (possession >= 0.55 ? 1 : possession <= 0.45 ? -1 : 0)
+                       + Math.Sign(n.Tirs - a.Tirs - 1) + Math.Sign(n.TirsCadres - a.TirsCadres - 1) * 2;
+        string physionomie =
+            avantage >= 3 ? "On maîtrise le match"
+            : avantage >= 1 ? "On a l'ascendant"
+            : avantage <= -3 ? "On subit"
+            : avantage <= -1 ? "Ils ont l'ascendant"
+            : "Match équilibré";
+
+        var nous = Evaluateur.Equipe(etat, Camp.Nous).Where(e => e.Fiable && e.Joueur.EnJeu).ToList();
+        var eux = Evaluateur.Equipe(etat, Camp.Adversaire).Where(e => e.Fiable && e.Joueur.EnJeu).ToList();
+        var conseil = diagnostics.FirstOrDefault(d => d.Gravite >= 0.45 && d.Type != TypeProbleme.JoueurEnForme && d.Suggestions.Count > 0);
+
+        var phrases = new List<string>();
+        var suggestions = new List<string>();
+        string? Memoire(EtatJoueur j) => memoire?.Tendance(j.Id, etat.MatchId);
+
+        if (perception.Precise)
+        {
+            phrases.Add($"Point à {minute} ({score}). {physionomie} : {Pct(possession)} de possession, " +
+                        $"{n.Tirs} tirs contre {a.Tirs} ({n.TirsCadres} cadrés contre {a.TirsCadres}).");
+            if (nous.Count >= 4)
+            {
+                double moyenne = nous.Average(e => e.Note);
+                var meilleur = nous.OrderByDescending(e => e.Note).First();
+                var moinsBon = nous.OrderBy(e => e.Note).First();
+                if (meilleur.Positifs.Count > 0 && meilleur.Note >= moyenne + 0.3)
+                    phrases.Add($"Chez nous, {meilleur.Joueur.Nom} est le meilleur ({meilleur.NoteTexte} : {meilleur.ResumePositifs(2)})."
+                                + (Memoire(meilleur.Joueur) is { } m1 ? " " + m1 : ""));
+                if (moinsBon.Negatifs.Count > 0 && moinsBon.Note <= moyenne - 0.5)
+                    phrases.Add($"{moinsBon.Joueur.Nom} est en dessous ({moinsBon.NoteTexte} : {moinsBon.ResumeNegatifs(2)})."
+                                + (Memoire(moinsBon.Joueur) is { } m2 ? " " + m2 : ""));
+            }
+            var danger = eux.OrderByDescending(e => Evaluateur.Menace(e.Joueur)).FirstOrDefault();
+            if (danger != null && Evaluateur.Menace(danger.Joueur) >= 1.0)
+                phrases.Add($"En face, {danger.Joueur.Nom} est le plus dangereux ({string.Join(", ", danger.Positifs.Where(c => !c.Libelle.Contains("duel") && !c.Libelle.Contains("interception")).Take(2))})."
+                            + (Memoire(danger.Joueur) is { } m3 ? " " + m3 : ""));
+            if (conseil != null)
+            {
+                string s = conseil.Suggestions[0];
+                phrases.Add($"Mon conseil : {char.ToLowerInvariant(s[0])}{s.Substring(1)}.");
+                suggestions.AddRange(conseil.Suggestions.Take(2));
+            }
+        }
+        else
+        {
+            phrases.Add($"Point à {minute} ({score}). {physionomie}.");
+            if (nous.Count >= 4 && nous.Min(e => e.Note) <= nous.Average(e => e.Note) - 0.5)
+                phrases.Add(Choisir(rng, "Un ou deux joueurs sont un ton en dessous.", "Tout le monde n'est pas au niveau."));
+            if (conseil != null && perception.Qualite != QualitePerception.CauseSecondaire)
+                phrases.Add(conseil.Vague);
+            else if (perception.Qualite == QualitePerception.CauseSecondaire && diagnostics.Count > 1)
+                phrases.Add(diagnostics[1].Vague);
+        }
+
+        return new MessageAdjoint
+        {
+            Id = $"bilan-{t}-{adjoint.Nom}",
+            Minute = t,
+            NomAdjoint = adjoint.Nom,
+            Qualite = perception.Qualite,
+            Priorite = PrioriteMessage.Info,
+            Titre = t == 45 ? "Le point à la mi-temps" : $"Le point à la {t}e",
+            Texte = string.Join(" ", phrases),
+            Suggestions = suggestions,
+            DiagnosticId = conseil?.Id,
+        };
+    }
+
+    private static string Pct(double v) => $"{Math.Round(v * 100):0} %";
 
     public static PrioriteMessage PrioritePour(Constat c) => c.Type switch
     {
@@ -245,6 +344,12 @@ public sealed class RedacteurMessages
         TypeProbleme.PressingInefficace => "On s'use pour rien, il faudrait lever le pied",
         TypeProbleme.EspaceEntreLignes => "Il faut être plus compacts",
         TypeProbleme.DominationSterile => "Il faut trouver autre chose devant",
+        TypeProbleme.JoueurEnForme => "Il faut continuer à le chercher",
+        TypeProbleme.FautesRepetees => "Il faut lever le pied",
+        TypeProbleme.AdversaireDangereux => "Il faut mieux le surveiller",
+        TypeProbleme.AdversaireFragile => "Il faut jouer sur lui",
+        TypeProbleme.MatchPlie => "On peut faire tourner",
+        TypeProbleme.MatchARenverser => "Il faut prendre des risques",
         _ => "Il faut réagir",
     };
 
@@ -267,6 +372,12 @@ public sealed class RedacteurMessages
         TypeProbleme.PressingInefficace => "Pressing inefficace",
         TypeProbleme.EspaceEntreLignes => "Espace entre nos lignes",
         TypeProbleme.DominationSterile => "Domination stérile",
+        TypeProbleme.JoueurEnForme => "Un joueur en feu",
+        TypeProbleme.FautesRepetees => "Trop de fautes",
+        TypeProbleme.AdversaireDangereux => "Adversaire dangereux",
+        TypeProbleme.AdversaireFragile => "Un adversaire à exploiter",
+        TypeProbleme.MatchPlie => "Gestion du match",
+        TypeProbleme.MatchARenverser => "Il faut réagir",
         _ => "Adjoint",
     };
 

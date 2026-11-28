@@ -144,9 +144,31 @@ public static class Scenarios
         ProfilNous = new ProfilJeu { FormeParPoste = Forme(("MC2", 0.25)) },
     };
 
+    /// <summary>On gagne largement, mais un de nos milieux passe complètement à côté.</summary>
+    public static ScenarioMatch LargeVictoire { get; } = new()
+    {
+        Nom = "Large victoire, un joueur à la ramasse",
+        Description = "On mène 3-0 à l'heure de jeu, Mercier (BU) est intenable, mais Lambert (MC) passe à côté. " +
+                      "En face, leur défenseur central Molina est averti.",
+        NomNous = "FC Nous",
+        NomAdversaire = "Atlético Rival",
+        ProfilNous = new ProfilJeu
+        {
+            PoidsPossession = 1.4, TirsParMinute = 0.18, ForceDuels = 1.15,
+            FormeParPoste = Forme(("MC2", 0.35), ("BU", 2.2)),
+        },
+        Actions = new ActionScenario[]
+        {
+            new Marquer(12, Camp.Nous),
+            new Marquer(34, Camp.Nous),
+            new Avertir(40, Camp.Adversaire, "DC2"),
+            new Marquer(58, Camp.Nous),
+        },
+    };
+
     public static IReadOnlyList<ScenarioMatch> Tous { get; } = new[]
     {
-        Equilibre, RemontadeAdverse, AdversaireRecule,
+        Equilibre, LargeVictoire, RemontadeAdverse, AdversaireRecule,
         PressingEpuisant, ProfondeurAdverse, EspaceEntreLignes, DominationSterile, JoueurDansLeDur,
     };
 }

@@ -3,6 +3,7 @@ using AdjointFM.Core.Match;
 using AdjointFM.Core.Messages;
 using AdjointFM.Core.Pilotage;
 using AdjointFM.Core.Simulation;
+using AdjointFM.Core.Suivi;
 using AdjointFM.Protocole;
 using Avalonia;
 using Avalonia.Controls;
@@ -46,6 +47,10 @@ public sealed class FenetreAdjoint : Window
     private DispatcherTimer? _horlogeDemo;
     private IEnumerator<EtatMatch>? _matchDemo;
     private StreamWriter? _enregistrement;
+    private readonly MemoireJoueurs _memoire = MemoireFichier.Charger();
+    private EtatMatch? _dernierEtat;
+    private DateTime _dateDuMatch = DateTime.Today;
+    private bool _matchDuJeu;
 
     public FenetreAdjoint(ConfigurationCompagnon config)
     {
@@ -171,7 +176,8 @@ public sealed class FenetreAdjoint : Window
 
         var date = DateTime.Today;
         _matchId = $"demo-{DateTime.Now.Ticks}";
-        _adjoint = NouvelAdjoint(ConfigurationCompagnon.ProfilUniforme($"Adjoint ({note})", note, date), date, _matchId);
+        _adjoint = NouvelAdjoint(ConfigurationCompagnon.ProfilUniforme($"Adjoint ({note})", note, date), date, _matchId, memoire: null);
+        _matchDuJeu = false;
         _derniereMinute = -1;
         _matchDemo = GenerateurMatch.Jouer(scenario, (ulong)DateTime.Now.Ticks, _matchId).GetEnumerator();
 
@@ -235,7 +241,8 @@ public sealed class FenetreAdjoint : Window
                 break;
 
             case "fin":
-                _statut.Text = "Fin du match.";
+                MemoriserLeMatch();
+                _statut.Text = $"Fin du match. Mémoire : {_memoire.Joueurs.Count} joueurs suivis.";
                 _enregistrement?.Dispose();
                 _enregistrement = null;
                 break;
@@ -247,8 +254,14 @@ public sealed class FenetreAdjoint : Window
 
     private void NouveauMatchDuJeu(string matchId, ProfilAdjoint profil, DateTime date)
     {
+        // Un match précédent sans « fin » (jeu fermé) mais presque terminé : on le garde quand même.
+        if (_dernierEtat != null && _dernierEtat.Minute >= 85)
+            MemoriserLeMatch();
         _matchId = matchId;
-        _adjoint = NouvelAdjoint(profil, date, matchId);
+        _dateDuMatch = date;
+        _matchDuJeu = true;
+        _dernierEtat = null;
+        _adjoint = NouvelAdjoint(profil, date, matchId, _memoire);
         _derniereMinute = -1;
         _messages.Children.Clear();
 
@@ -270,9 +283,19 @@ public sealed class FenetreAdjoint : Window
         }
     }
 
-    private AdjointEnMatch NouvelAdjoint(ProfilAdjoint profil, DateTime date, string matchId) =>
+    private AdjointEnMatch NouvelAdjoint(ProfilAdjoint profil, DateTime date, string matchId, MemoireJoueurs? memoire) =>
         new(profil, date, matchId, ReglagesAdjoint.Pour(_config.Sensibilite),
-            _config.Detection, _config.Diagnostic, _config.Fiabilite);
+            _config.Detection, _config.Diagnostic, _config.Fiabilite, memoire);
+
+    /// <summary>Garde les performances du match dans la mémoire de l'adjoint (matchs du jeu seulement).</summary>
+    private void MemoriserLeMatch()
+    {
+        if (!_matchDuJeu || _dernierEtat == null)
+            return;
+        _memoire.EnregistrerMatch(_dernierEtat, _dateDuMatch);
+        MemoireFichier.Sauvegarder(_memoire);
+        _dernierEtat = null;
+    }
 
     // ------------------------------------------------------------ l'adjoint
 
@@ -281,6 +304,7 @@ public sealed class FenetreAdjoint : Window
         if (_adjoint == null || etat.Minute <= _derniereMinute)
             return; // le jeu peut renvoyer plusieurs fois la même minute
         _derniereMinute = etat.Minute;
+        _dernierEtat = etat;
 
         string minute = string.IsNullOrEmpty(etat.MinuteAffichee) ? etat.Minute.ToString() : etat.MinuteAffichee;
         _tableau.Text = $"{minute}'   {etat.Nous.Nom} {etat.Nous.Score} - {etat.Adversaire.Score} {etat.Adversaire.Nom}";
