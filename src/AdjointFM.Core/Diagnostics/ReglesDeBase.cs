@@ -213,7 +213,7 @@ public sealed class RegleFatigue : IRegleDiagnostic
         {
             var suggestions = new List<string> { $"Remplacer {joueur.Nom}" };
             if (ctx.Actuel.Minute < 60)
-                suggestions.Add("Ou baisser l'intensité du pressing pour économiser l'équipe");
+                suggestions.Add($"Ou lui demander de presser moins souvent pour se ménager");
 
             yield return new Diagnostic
             {
@@ -229,6 +229,7 @@ public sealed class RegleFatigue : IRegleDiagnostic
                 Suggestions = suggestions,
                 Vague = $"{joueur.Nom} commence à tirer la langue.",
                 JoueurId = joueur.Id,
+                AAppliquer = ctx.Actuel.Minute < 60 ? AdjointFM.Core.Consignes.ConsignesJoueur.PresserMoins(joueur.Id, joueur.Nom) : null,
                 Details = ReglesDeBase.Details(("joueur", joueur.Nom), ("condition", ReglesDeBase.N(joueur.Condition))),
             };
         }
@@ -274,6 +275,7 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
                 },
                 Vague = $"Attention à {joueur.Nom}, il est sur le fil avec son carton.",
                 JoueurId = joueur.Id,
+                AAppliquer = AdjointFM.Core.Consignes.ConsignesJoueur.TaclerMoins(joueur.Id, joueur.Nom),
                 Details = ReglesDeBase.Details(("joueur", joueur.Nom), ("duels", d.DuelsDisputes), ("perdus", perdus)),
             };
         }

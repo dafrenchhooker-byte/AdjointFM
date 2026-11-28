@@ -97,6 +97,7 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                 {
                     "passe ratée" or "passes ratées" => AdjointFM.Core.Consignes.ConsignesJoueur.MoinsDeRisques(j.Id, j.Nom),
                     "ballon perdu" or "ballons perdus" => AdjointFM.Core.Consignes.ConsignesJoueur.DribblerMoins(j.Id, j.Nom),
+                    "faute" or "fautes" => AdjointFM.Core.Consignes.ConsignesJoueur.TaclerMoins(j.Id, j.Nom),
                     "occasion manquée" or "occasions manquées" when j.Tirs >= 4 => AdjointFM.Core.Consignes.ConsignesJoueur.TirerMoins(j.Id, j.Nom),
                     _ => null,
                 },
@@ -164,6 +165,7 @@ public sealed class RegleFautesRepetees : IRegleDiagnostic
                 Suggestions = new[] { $"Demander à {j.Nom} de lever le pied", $"Décaler {j.Nom} pour qu'il soit moins exposé" },
                 Vague = $"{j.Nom} fait trop de fautes, attention au carton.",
                 JoueurId = j.Id,
+                AAppliquer = AdjointFM.Core.Consignes.ConsignesJoueur.TaclerMoins(j.Id, j.Nom),
                 Details = ReglesDeBase.Details(("joueur", j.Nom), ("fautes", j.Fautes)),
             };
         }

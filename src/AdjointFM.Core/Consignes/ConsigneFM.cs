@@ -31,6 +31,17 @@ public static class ConsignesJoueur
 
     public static ConsigneFM TirerMoins(string joueurId, string nom) =>
         new($"{nom} : Tirer moins", "joueur", 6, -1, joueurId, EnPossession: true);
+
+    // « Sans le ballon » (captures du 28/11) : 11 Pressing (-1 = moins souvent), 12 Marquage
+    // (-1 = marquez de plus près), 13 Tacles (-1 = taclez moins), 14 Marquage individuel.
+    public static ConsigneFM PresserMoins(string joueurId, string nom) =>
+        new($"{nom} : Presser moins souvent", "joueur", 11, -1, joueurId, EnPossession: false);
+
+    public static ConsigneFM MarquerDePlusPres(string joueurId, string nom) =>
+        new($"{nom} : Marquer de plus près", "joueur", 12, -1, joueurId, EnPossession: false);
+
+    public static ConsigneFM TaclerMoins(string joueurId, string nom) =>
+        new($"{nom} : Taclez moins", "joueur", 13, -1, joueurId, EnPossession: false);
 }
 
 /// <summary>
