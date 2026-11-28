@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.6.1";
+    public const string Version = "0.7.0";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -30,6 +30,7 @@ public sealed class Plugin : BasePlugin
         // Pour la relancer après une mise à jour de FM27 :
         // Explorateur.LancerEnArrierePlan(Path.Combine(Paths.BepInExRootPath, "AdjointFM-exploration.txt"));
         AddComponent<ComportementAdjoint>();
+        EspionConsignes.Installer();
         Log.LogInfo($"AdjointFM {Version} chargé.");
     }
 }

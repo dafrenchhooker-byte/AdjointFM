@@ -26,6 +26,7 @@
     <Reference Include="$(FMDir)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\core\0Harmony.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\*.dll" Private="false" />
   </ItemGroup>
 
