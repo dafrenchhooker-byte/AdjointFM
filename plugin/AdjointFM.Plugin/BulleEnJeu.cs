@@ -12,6 +12,7 @@ namespace AdjointFM.Plugin;
 /// essai avec IMGUI a échoué : FM27 l'a retiré de sa version compilée). La bulle
 /// est ajoutée à la racine de l'interface de l'écran de match. À la moindre
 /// erreur, elle se désactive ; l'application AdjointFM continue d'afficher tout.
+/// Elle reste affichée jusqu'à un clic dessus (ou sur le message dans l'application).
 /// </summary>
 internal static class BulleEnJeu
 {
@@ -21,6 +22,9 @@ internal static class BulleEnJeu
     private static Bulle? _actuelle;
     private static float _finActuelle;
     private static bool _desactivee;
+
+    /// <summary>La bulle reste affichée jusqu'à un clic dessus (sinon : disparaît après quelques secondes).</summary>
+    public static bool JusquAuClic { get; set; } = true;
 
     private static VisualElement? _cadre, _bandeau, _suggestions;
     private static Label? _titre, _texte;
@@ -33,7 +37,7 @@ internal static class BulleEnJeu
         string texte = message.Texte!;
         var suggestions = message.Suggestions?.Take(2).ToArray() ?? Array.Empty<string>();
         float duree = Mathf.Clamp(6f + (texte.Length + suggestions.Sum(s => s.Length)) / 22f, 7f, 22f);
-        while (File.Count >= 3) File.Dequeue(); // on garde les plus récentes
+        while (File.Count >= 5) File.Dequeue(); // on garde les plus récentes
         File.Enqueue(new Bulle(message.Titre ?? "Adjoint", texte, suggestions, message.Priorite ?? "Info", duree));
     }
 
@@ -45,8 +49,17 @@ internal static class BulleEnJeu
         try
         {
             float maintenant = Time.unscaledTime;
-            if (_actuelle != null && maintenant <= _finActuelle)
-                return;
+            if (_actuelle != null)
+            {
+                bool clic = ClicSurLaBulle();
+                bool expiree = !JusquAuClic && maintenant > _finActuelle;
+                if (!clic && !expiree)
+                {
+                    if (_titre != null && File.Count > 0)
+                        _titre.text = $"{_actuelle.Titre}   (+{File.Count})";
+                    return;
+                }
+            }
 
             _actuelle = File.Count > 0 ? File.Dequeue() : null;
             if (_actuelle == null)
@@ -81,12 +94,14 @@ internal static class BulleEnJeu
         if (racine == null)
             return false;
 
-        _cadre = new VisualElement { name = "AdjointFM-bulle", pickingMode = PickingMode.Ignore };
+        // Position : la bulle capte les clics (pour la fermer) au lieu de les laisser passer au jeu.
+        _cadre = new VisualElement { name = "AdjointFM-bulle", pickingMode = PickingMode.Position };
         Style(_cadre, s =>
         {
             s.position = new StyleEnum<Position>(Position.Absolute);
+            // En haut à gauche, sous le bandeau du match (en bas, elle cachait l'effectif).
             s.left = new StyleLength(24f);
-            s.bottom = new StyleLength(150f);
+            s.top = new StyleLength(110f);
             s.width = new StyleLength(560f);
             s.flexDirection = new StyleEnum<FlexDirection>(FlexDirection.Row);
             s.backgroundColor = new StyleColor(new Color(0.09f, 0.10f, 0.12f, 0.93f));
@@ -151,8 +166,86 @@ internal static class BulleEnJeu
         _cadre.Add(_bandeau);
         _cadre.Add(colonne);
         racine.Add(_cadre);
+        _racine = racine;
+        CopierLaPolice(ecran);
         Plugin.Journal.LogInfo("Bulle de l'adjoint ajoutée à l'écran de match.");
         return true;
+    }
+
+    private static VisualElement? _racine;
+
+    /// <summary>Ferme la bulle affichée (depuis un clic dans le jeu ou dans l'application).</summary>
+    public static void Fermer() => _forcerFermeture = true;
+    private static bool _forcerFermeture;
+
+    /// <summary>
+    /// Les textes de FM reçoivent leur police par les styles du jeu ; notre bulle,
+    /// accrochée à la racine, n'en a pas (d'où un rond sans lettre). On copie la
+    /// police d'un vrai texte de l'écran de match. Elle est héritée par nos textes.
+    /// </summary>
+    private static void CopierLaPolice(FMMatchUIComponent ecran)
+    {
+        try
+        {
+            var modele = ChercherUnTexte(ecran.m_matchHeader, 0) ?? ChercherUnTexte(ecran.m_matchOverviewRoot, 0);
+            if (modele == null)
+            {
+                Plugin.Journal.LogWarning("Bulle : aucun texte du jeu trouvé pour copier la police.");
+                return;
+            }
+            var police = modele.resolvedStyle.unityFontDefinition;
+            Style(_cadre!, s => s.unityFontDefinition = new StyleFontDefinition(police));
+            var ancienne = modele.resolvedStyle.unityFont;
+            if (ancienne != null)
+                Style(_cadre!, s => s.unityFont = new StyleFont(ancienne));
+            Plugin.Journal.LogInfo("Bulle : police du jeu copiée.");
+        }
+        catch (Exception e)
+        {
+            Plugin.Journal.LogWarning($"Bulle : police non copiée ({e.Message}).");
+        }
+    }
+
+    private static Label? ChercherUnTexte(VisualElement? element, int profondeur)
+    {
+        if (element == null || profondeur > 25)
+            return null;
+        var label = element.TryCast<Label>();
+        if (label != null && !string.IsNullOrEmpty(label.text))
+            return label;
+        for (int i = 0; i < element.childCount; i++)
+        {
+            var trouve = ChercherUnTexte(element.ElementAt(i), profondeur + 1);
+            if (trouve != null)
+                return trouve;
+        }
+        return null;
+    }
+
+    /// <summary>Un clic gauche sur la bulle (lu avec l'Input System du jeu) ?</summary>
+    private static bool ClicSurLaBulle()
+    {
+        if (_forcerFermeture)
+        {
+            _forcerFermeture = false;
+            return true;
+        }
+        try
+        {
+            var souris = UnityEngine.InputSystem.Mouse.current;
+            if (souris == null || _cadre == null || _racine == null || !souris.leftButton.wasPressedThisFrame)
+                return false;
+            var ecranPos = souris.position.ReadValue();
+            // Coordonnées de l'écran (origine en bas) → coordonnées de l'interface (origine en haut, mise à l'échelle).
+            float echelle = Screen.width > 0 ? _racine.worldBound.width / Screen.width : 1f;
+            var p = new Vector2(ecranPos.x * echelle, (Screen.height - ecranPos.y) * echelle);
+            return _cadre.worldBound.Contains(p);
+        }
+        catch (Exception)
+        {
+            // Pas de souris lisible : la bulle se fermera au clic dans l'application.
+            return false;
+        }
     }
 
     private static void Remplir(Bulle b)

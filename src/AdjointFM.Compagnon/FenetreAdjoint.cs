@@ -111,6 +111,16 @@ public sealed class FenetreAdjoint : Window
             },
         };
 
+        var opacite = new Slider { Minimum = 0.3, Maximum = 1.0, Value = Math.Clamp(_config.Opacite, 0.3, 1.0) };
+        Opacity = opacite.Value;
+        opacite.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Slider.ValueProperty) return;
+            Opacity = opacite.Value;
+            _config.Opacite = Math.Round(opacite.Value, 2);
+            _config.Sauvegarder();
+        };
+
         var inverser = new Button { Content = "Inverser les équipes (si l'adjoint confond nous et eux)", HorizontalAlignment = HorizontalAlignment.Stretch };
         inverser.Click += (_, _) => InverserEquipes();
 
@@ -122,6 +132,7 @@ public sealed class FenetreAdjoint : Window
                 Etiquette("Source"), _choixSource,
                 _optionsDemo,
                 Etiquette("Sensibilité"), _choixSensibilite,
+                Etiquette("Transparence de la fenêtre"), opacite,
                 _boutonDemarrer,
                 inverser,
             },
@@ -431,6 +442,11 @@ public sealed class FenetreAdjoint : Window
         var ligne = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 12, 0) };
         ligne.Children.Add(Ancrer(Avatar(couleur), Dock.Left));
         ligne.Children.Add(_cartes.Construire(message, couleur, _config.AfficherQualite));
+        // Un clic sur le message ferme aussi la bulle affichée dans le jeu.
+        ligne.PointerPressed += (_, _) =>
+        {
+            if (_matchDuJeu) _serveur.Envoyer(new MessageProtocole { Type = "fermer-bulle" });
+        };
         return ligne;
     }
 

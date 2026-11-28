@@ -36,6 +36,9 @@ public sealed class ConfigurationCompagnon
 
     public bool Son { get; set; } = true;
 
+    /// <summary>Opacité de la fenêtre de l'adjoint (0,3 = très transparente, 1 = opaque).</summary>
+    public double Opacite { get; set; } = 0.95;
+
     /// <summary>Affiche aussi les messages dans une bulle directement dans FM27 (expérimental).</summary>
     public bool BulleEnJeu { get; set; } = true;
 
