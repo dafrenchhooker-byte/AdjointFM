@@ -21,6 +21,20 @@ public enum TypeProbleme
 
     /// <summary>Le « ressenti » de l'adjoint : une faille ou une occasion, avec une consigne d'équipe.</summary>
     Opportunite,
+
+    // Deuxième série d'analyses (ReglesAvancees).
+    Finition,
+    DefenseExposee,
+    BatailleDesDuels,
+    Indiscipline,
+    JeuImprecis,
+    EntameRatee,
+    MomentDuMatch,
+    Superiorite,
+    Inferiorite,
+    GardienDecisif,
+    JoueurAbsent,
+    ErreursIndividuelles,
 }
 
 /// <summary>

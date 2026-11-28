@@ -22,3 +22,26 @@ public class ConsignesTests
         Assert.Equal(CatalogueConsignes.Regroupement, relu!.Actions![0]);
     }
 }
+
+public class ReglesAvanceesTests
+{
+    [Fact]
+    public void La_deuxieme_serie_d_analyses_parle_dans_les_scenarios()
+    {
+        var moteur = new AdjointFM.Core.Diagnostics.MoteurDiagnostic();
+        var types = new HashSet<AdjointFM.Core.Diagnostics.TypeProbleme>();
+        foreach (var scenario in AdjointFM.Core.Simulation.Scenarios.Tous)
+            foreach (ulong graine in new ulong[] { 3, 17, 29 })
+            {
+                var historique = new AdjointFM.Core.Match.HistoriqueMatch();
+                foreach (var etat in AdjointFM.Core.Simulation.GenerateurMatch.Jouer(scenario, graine))
+                {
+                    historique.Ajouter(etat);
+                    foreach (var d in moteur.Analyser(historique))
+                        types.Add(d.Type);
+                }
+            }
+        var nouveaux = types.Where(t => t >= AdjointFM.Core.Diagnostics.TypeProbleme.Finition).ToList();
+        Assert.True(nouveaux.Count >= 4, $"Nouvelles analyses vues : {string.Join(", ", nouveaux)}");
+    }
+}

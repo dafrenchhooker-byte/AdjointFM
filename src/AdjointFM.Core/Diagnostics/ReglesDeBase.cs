@@ -7,7 +7,10 @@ namespace AdjointFM.Core.Diagnostics;
 /// <summary>Les règles fournies avec le mod. Chacune relie un symptôme à une cause et à des suggestions.</summary>
 public static class ReglesDeBase
 {
-    public static IReadOnlyList<IRegleDiagnostic> Toutes { get; } = new IRegleDiagnostic[]
+    /// <summary>Toutes les règles : les grandes tendances, puis la deuxième série (ReglesAvancees).</summary>
+    public static IReadOnlyList<IRegleDiagnostic> Toutes { get; } = Base().Concat(ReglesAvancees.Toutes).ToList();
+
+    private static IEnumerable<IRegleDiagnostic> Base() => new IRegleDiagnostic[]
     {
         new RegleFlancFaible(),
         new RegleJoueurEnDifficulte(),
@@ -314,6 +317,7 @@ public sealed class RegleProfondeurExploitee : IRegleDiagnostic
                 ? $"Notre ligne défensive est haute ({ligne:0} m) et ils exploitent l'espace derrière"
                 : "Ils trouvent la profondeur entre nos défenseurs",
             Suggestions = suggestions,
+                AAppliquer = AdjointFM.Core.Consignes.CatalogueConsignes.LigneResterPlusBas,
             Vague = "Ils nous prennent dans le dos.",
             Details = ReglesDeBase.Details(("ballons", n), ("hauteur_ligne_m", ReglesDeBase.N(ligne, "0"))),
         };

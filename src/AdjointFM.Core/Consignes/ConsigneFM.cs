@@ -35,6 +35,10 @@ public static class ConsignesJoueur
     public static ConsigneFM PlusDeRisques(string joueurId, string nom) =>
         new($"{nom} : Prendre plus de risques à la passe", "joueur", 8, +1, joueurId, EnPossession: true);
 
+    /// <summary>Groupe 4 (liberté de mouvement), un cran à gauche = « Décrochez ».</summary>
+    public static ConsigneFM Decrocher(string joueurId, string nom) =>
+        new($"{nom} : Décrocher pour toucher plus de ballons", "joueur", 4, -1, joueurId, EnPossession: true);
+
     public static ConsigneFM TirerMoins(string joueurId, string nom) =>
         new($"{nom} : Tirer moins", "joueur", 6, -1, joueurId, EnPossession: true);
 

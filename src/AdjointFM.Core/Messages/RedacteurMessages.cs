@@ -319,6 +319,10 @@ public sealed class RedacteurMessages
                 _ => diagnostics[0].Vague,
             },
             Conseil = suggestions.FirstOrDefault(),
+            // Un bouton « Appliquer » par joueur concerné (quand l'adjoint a vu juste).
+            Actions = perception.Precise
+                ? diagnostics.Where(d => d.AAppliquer != null).Select(d => d.AAppliquer!).Distinct().Take(3).ToList()
+                : Array.Empty<AdjointFM.Core.Consignes.ConsigneFM>(),
             Joueurs = diagnostics.SelectMany(d => Citer(etat, d.JoueurId, TonaliteDe(type), ""))
                 .Select(j => perception.Precise ? j : SansDetail(j)).ToList(),
         };
@@ -333,7 +337,7 @@ public sealed class RedacteurMessages
 
     private static Tonalite TonaliteDe(TypeProbleme t) => t switch
     {
-        TypeProbleme.JoueurEnForme => Tonalite.Bon,
+        TypeProbleme.JoueurEnForme or TypeProbleme.GardienDecisif => Tonalite.Bon,
         TypeProbleme.RisqueDeuxiemeJaune or TypeProbleme.FautesRepetees => Tonalite.Averti,
         TypeProbleme.AdversaireDangereux => Tonalite.Danger,
         TypeProbleme.Fatigue => Tonalite.Neutre,
@@ -697,6 +701,18 @@ public sealed class RedacteurMessages
         TypeProbleme.MatchPlie => "On peut faire tourner",
         TypeProbleme.MatchARenverser => "Il faut prendre des risques",
         TypeProbleme.Opportunite => "Il y a quelque chose à tenter",
+        TypeProbleme.Finition => "Il faut mieux finir nos actions",
+        TypeProbleme.DefenseExposee => "Il faut se protéger",
+        TypeProbleme.BatailleDesDuels => "Il faut remettre de l'impact",
+        TypeProbleme.Indiscipline => "Il faut se calmer",
+        TypeProbleme.JeuImprecis => "Il faut soigner nos passes",
+        TypeProbleme.EntameRatee => "Il faut entrer dans le match",
+        TypeProbleme.MomentDuMatch => "C'est un moment clé",
+        TypeProbleme.Superiorite => "Il faut en profiter",
+        TypeProbleme.Inferiorite => "Il faut s'organiser",
+        TypeProbleme.GardienDecisif => "On concède trop",
+        TypeProbleme.JoueurAbsent => "Il faut le remettre dans le match",
+        TypeProbleme.ErreursIndividuelles => "Il faut le rassurer",
         _ => "Il faut réagir",
     };
 
@@ -730,6 +746,18 @@ public sealed class RedacteurMessages
         TypeProbleme.MatchPlie => "Gestion du match",
         TypeProbleme.MatchARenverser => "Il faut réagir",
         TypeProbleme.Opportunite => "Banc de touche",
+        TypeProbleme.Finition => "Finition",
+        TypeProbleme.DefenseExposee => "On s'expose",
+        TypeProbleme.BatailleDesDuels => "Bataille des duels",
+        TypeProbleme.Indiscipline => "Trop de fautes",
+        TypeProbleme.JeuImprecis => "Trop de déchet",
+        TypeProbleme.EntameRatee => "Entame ratée",
+        TypeProbleme.MomentDuMatch => "Moment clé",
+        TypeProbleme.Superiorite => "Ils sont à dix",
+        TypeProbleme.Inferiorite => "On est à dix",
+        TypeProbleme.GardienDecisif => "Notre gardien nous sauve",
+        TypeProbleme.JoueurAbsent => "Joueur absent",
+        TypeProbleme.ErreursIndividuelles => "Joueur fébrile",
         _ => "Adjoint",
     };
 
