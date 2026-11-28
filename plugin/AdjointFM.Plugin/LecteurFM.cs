@@ -24,6 +24,10 @@ namespace AdjointFM.Plugin;
 internal static class LecteurFM
 {
     private static FMMatchUIComponent? _ecranDeMatch;
+
+    /// <summary>L'écran de match en cours (null hors match), pour la bulle.</summary>
+    public static FMMatchUIComponent? EcranActuel =>
+        _ecranDeMatch != null && !_ecranDeMatch.WasCollected ? _ecranDeMatch : null;
     private static string? _identifiantEcran;
     private static float _prochaineRecherche;
     private static Session? _session;
@@ -68,7 +72,7 @@ internal static class LecteurFM
         // Pendant un ralenti ou hors du direct (mi-temps, causerie…), on garde le dernier état.
         bool ralenti = frame.CurrentPlaybackMode is MatchPlaybackMode.Replay or MatchPlaybackMode.ReplaySlowMo
             or MatchPlaybackMode.ReplaySuperSlowMo or MatchPlaybackMode.ReplayStopped;
-        if (ralenti || !ecran.IsInLiveMatchPlayback())
+        if (ralenti || !EnDirect(ecran))
             return s.Dernier;
 
         // La feuille de match (noms, numéros, gardiens), dès qu'elle est disponible.
@@ -122,6 +126,22 @@ internal static class LecteurFM
         s.Dernier = s.Agregateur.Photo(matchId, Math.Max(0, s.Minute), horloge.ToString(),
             frame.HomeGoals, frame.AwayGoals, nousExterieur);
         return s.Dernier;
+    }
+
+    /// <summary>
+    /// Le match est-il en direct ? Pendant le chargement, le jeu lui-même lève une
+    /// erreur dans IsInLiveMatchPlayback : on considère alors que non.
+    /// </summary>
+    private static bool EnDirect(FMMatchUIComponent ecran)
+    {
+        try
+        {
+            return ecran.IsInLiveMatchPlayback();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>Pas encore lu (version suivante).</summary>

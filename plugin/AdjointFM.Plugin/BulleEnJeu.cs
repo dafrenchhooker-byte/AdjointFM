@@ -1,29 +1,29 @@
 using AdjointFM.Protocole;
+using FM.Match;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace AdjointFM.Plugin;
 
 /// <summary>
-/// La bulle de l'adjoint dessinée directement dans FM27 (IMGUI de Unity), en bas
-/// à gauche de l'écran. Expérimental : à la moindre erreur, elle se désactive et
-/// l'application AdjointFM reste là pour afficher les messages.
+/// La bulle de l'adjoint dessinée DANS FM27, en bas à gauche de l'écran de match.
 ///
-/// Photo de l'adjoint : déposer une image « adjoint.png » dans
-/// BepInEx\plugins\AdjointFM (sinon, un rond avec l'initiale).
+/// Elle utilise UI Toolkit, le système d'interface du jeu lui-même (le premier
+/// essai avec IMGUI a échoué : FM27 l'a retiré de sa version compilée). La bulle
+/// est ajoutée à la racine de l'interface de l'écran de match. À la moindre
+/// erreur, elle se désactive ; l'application AdjointFM continue d'afficher tout.
 /// </summary>
 internal static class BulleEnJeu
 {
     private sealed record Bulle(string Titre, string Texte, string[] Suggestions, string Priorite, float Duree);
 
     private static readonly Queue<Bulle> File = new();
-    private static readonly object Verrou = new();
     private static Bulle? _actuelle;
     private static float _finActuelle;
     private static bool _desactivee;
-    private static bool _stylesPrets;
 
-    private static GUIStyle? _styleTitre, _styleTexte, _styleSuggestion, _styleInitiale;
-    private static Texture2D? _fond, _info, _important, _urgent, _photo;
+    private static VisualElement? _cadre, _bandeau, _suggestions;
+    private static Label? _titre, _texte;
 
     /// <summary>Appelé depuis la boucle du jeu quand l'application envoie une bulle.</summary>
     public static void Afficher(MessageProtocole message)
@@ -33,74 +33,34 @@ internal static class BulleEnJeu
         string texte = message.Texte!;
         var suggestions = message.Suggestions?.Take(2).ToArray() ?? Array.Empty<string>();
         float duree = Mathf.Clamp(6f + (texte.Length + suggestions.Sum(s => s.Length)) / 22f, 7f, 22f);
-        lock (Verrou)
-        {
-            // Pas plus de 3 bulles en attente : on garde les plus récentes.
-            while (File.Count >= 3) File.Dequeue();
-            File.Enqueue(new Bulle(message.Titre ?? "Adjoint", texte, suggestions, message.Priorite ?? "Info", duree));
-        }
+        while (File.Count >= 3) File.Dequeue(); // on garde les plus récentes
+        File.Enqueue(new Bulle(message.Titre ?? "Adjoint", texte, suggestions, message.Priorite ?? "Info", duree));
     }
 
-    /// <summary>À appeler depuis OnGUI.</summary>
-    public static void Dessiner()
+    /// <summary>À appeler à chaque image (Update), avec l'écran de match s'il existe.</summary>
+    public static void Actualiser(FMMatchUIComponent? ecran)
     {
         if (_desactivee)
             return;
         try
         {
             float maintenant = Time.unscaledTime;
-            if (_actuelle == null || maintenant > _finActuelle)
-            {
-                lock (Verrou)
-                    _actuelle = File.Count > 0 ? File.Dequeue() : null;
-                if (_actuelle != null)
-                    _finActuelle = maintenant + _actuelle.Duree;
-            }
-            if (_actuelle == null)
+            if (_actuelle != null && maintenant <= _finActuelle)
                 return;
 
-            PreparerStyles();
-            var b = _actuelle;
-
-            float largeur = Mathf.Min(620f, Screen.width * 0.42f);
-            const float marge = 14f, avatar = 64f;
-            float largeurTexte = largeur - avatar - 3 * marge;
-
-            var titre = new GUIContent(b.Titre);
-            var texte = new GUIContent(b.Texte);
-            float hauteur = marge + 24f + _styleTexte!.CalcHeight(texte, largeurTexte) + 6f;
-            foreach (var s in b.Suggestions)
-                hauteur += _styleSuggestion!.CalcHeight(new GUIContent("→ " + s), largeurTexte) + 2f;
-            hauteur = Mathf.Max(hauteur + marge, avatar + 2 * marge);
-
-            float x = 24f, y = Screen.height - hauteur - 150f;
-            var cadre = new Rect(x, y, largeur, hauteur);
-
-            GUI.DrawTexture(cadre, _fond);
-            GUI.DrawTexture(new Rect(x, y, 6f, hauteur), CouleurDe(b.Priorite));
-
-            var rectAvatar = new Rect(x + marge + 4f, y + marge, avatar, avatar);
-            if (_photo != null)
-                GUI.DrawTexture(rectAvatar, _photo);
-            else
+            _actuelle = File.Count > 0 ? File.Dequeue() : null;
+            if (_actuelle == null)
             {
-                GUI.DrawTexture(rectAvatar, CouleurDe(b.Priorite));
-                GUI.Label(rectAvatar, "A", _styleInitiale);
+                if (_cadre != null) _cadre.style.display = new StyleEnum<DisplayStyle>(DisplayStyle.None);
+                return;
             }
-
-            float tx = x + avatar + 2 * marge + 4f, ty = y + marge;
-            GUI.Label(new Rect(tx, ty, largeurTexte, 24f), titre, _styleTitre);
-            ty += 24f;
-            float h = _styleTexte.CalcHeight(texte, largeurTexte);
-            GUI.Label(new Rect(tx, ty, largeurTexte, h), texte, _styleTexte);
-            ty += h + 6f;
-            foreach (var s in b.Suggestions)
+            if (ecran == null || !Preparer(ecran))
             {
-                var contenu = new GUIContent("→ " + s);
-                float hs = _styleSuggestion!.CalcHeight(contenu, largeurTexte);
-                GUI.Label(new Rect(tx, ty, largeurTexte, hs), contenu, _styleSuggestion);
-                ty += hs + 2f;
+                _actuelle = null; // pas d'écran de match : on n'affiche pas
+                return;
             }
+            _finActuelle = maintenant + _actuelle.Duree;
+            Remplir(_actuelle);
         }
         catch (Exception e)
         {
@@ -109,52 +69,133 @@ internal static class BulleEnJeu
         }
     }
 
-    private static Texture2D CouleurDe(string priorite) =>
-        priorite == "Urgent" ? _urgent! : priorite == "Important" ? _important! : _info!;
-
-    private static void PreparerStyles()
+    /// <summary>Crée la bulle et l'accroche à la racine de l'interface de l'écran de match.</summary>
+    private static bool Preparer(FMMatchUIComponent ecran)
     {
-        if (_stylesPrets)
-            return;
-        _fond = Uni(new Color(0.09f, 0.10f, 0.12f, 0.92f));
-        _info = Uni(new Color(0.30f, 0.55f, 0.96f, 1f));
-        _important = Uni(new Color(0.96f, 0.65f, 0.14f, 1f));
-        _urgent = Uni(new Color(0.90f, 0.28f, 0.30f, 1f));
+        if (_cadre != null && _cadre.panel != null)
+            return true;
 
-        _styleTitre = new GUIStyle { fontSize = 18, fontStyle = FontStyle.Bold, wordWrap = false };
-        _styleTitre.normal.textColor = Color.white;
-        _styleTexte = new GUIStyle { fontSize = 16, wordWrap = true, richText = false };
-        _styleTexte.normal.textColor = new Color(0.93f, 0.94f, 0.96f, 1f);
-        _styleSuggestion = new GUIStyle { fontSize = 14, wordWrap = true };
-        _styleSuggestion.normal.textColor = new Color(0.68f, 0.71f, 0.76f, 1f);
-        _styleInitiale = new GUIStyle { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        _styleInitiale.normal.textColor = Color.white;
+        VisualElement? racine = ecran.m_matchHeader?.panel?.visualTree
+                                ?? ecran.m_matchOverviewRoot?.panel?.visualTree
+                                ?? ecran.m_fullscreenMatchSimulationRoot?.panel?.visualTree;
+        if (racine == null)
+            return false;
 
-        _photo = ChargerPhoto();
-        _stylesPrets = true;
+        _cadre = new VisualElement { name = "AdjointFM-bulle", pickingMode = PickingMode.Ignore };
+        Style(_cadre, s =>
+        {
+            s.position = new StyleEnum<Position>(Position.Absolute);
+            s.left = new StyleLength(24f);
+            s.bottom = new StyleLength(150f);
+            s.width = new StyleLength(560f);
+            s.flexDirection = new StyleEnum<FlexDirection>(FlexDirection.Row);
+            s.backgroundColor = new StyleColor(new Color(0.09f, 0.10f, 0.12f, 0.93f));
+            s.borderTopLeftRadius = new StyleLength(14f);
+            s.borderTopRightRadius = new StyleLength(14f);
+            s.borderBottomRightRadius = new StyleLength(14f);
+            s.borderBottomLeftRadius = new StyleLength(4f);
+            s.paddingTop = new StyleLength(12f);
+            s.paddingBottom = new StyleLength(12f);
+            s.paddingLeft = new StyleLength(12f);
+            s.paddingRight = new StyleLength(16f);
+        });
+
+        // Le rond de l'adjoint (couleur selon l'importance du message).
+        _bandeau = new VisualElement { pickingMode = PickingMode.Ignore };
+        Style(_bandeau, s =>
+        {
+            s.width = new StyleLength(52f);
+            s.height = new StyleLength(52f);
+            s.flexShrink = new StyleFloat(0f);
+            s.borderTopLeftRadius = new StyleLength(26f);
+            s.borderTopRightRadius = new StyleLength(26f);
+            s.borderBottomLeftRadius = new StyleLength(26f);
+            s.borderBottomRightRadius = new StyleLength(26f);
+            s.marginRight = new StyleLength(12f);
+            s.justifyContent = new StyleEnum<Justify>(Justify.Center);
+            s.alignItems = new StyleEnum<Align>(Align.Center);
+        });
+        var initiale = new Label("A") { pickingMode = PickingMode.Ignore };
+        Style(initiale, s =>
+        {
+            s.fontSize = new StyleLength(24f);
+            s.color = new StyleColor(Color.white);
+            s.unityFontStyleAndWeight = new StyleEnum<FontStyle>(FontStyle.Bold);
+        });
+        _bandeau.Add(initiale);
+
+        var colonne = new VisualElement { pickingMode = PickingMode.Ignore };
+        Style(colonne, s => s.flexGrow = new StyleFloat(1f));
+        Style(colonne, s => s.flexShrink = new StyleFloat(1f));
+
+        _titre = new Label { pickingMode = PickingMode.Ignore };
+        Style(_titre, s =>
+        {
+            s.fontSize = new StyleLength(17f);
+            s.unityFontStyleAndWeight = new StyleEnum<FontStyle>(FontStyle.Bold);
+            s.marginBottom = new StyleLength(4f);
+        });
+        _texte = new Label { pickingMode = PickingMode.Ignore };
+        Style(_texte, s =>
+        {
+            s.fontSize = new StyleLength(15f);
+            s.color = new StyleColor(new Color(0.93f, 0.94f, 0.96f, 1f));
+            s.whiteSpace = new StyleEnum<WhiteSpace>(WhiteSpace.Normal);
+        });
+        _suggestions = new VisualElement { pickingMode = PickingMode.Ignore };
+        Style(_suggestions, s => s.marginTop = new StyleLength(6f));
+
+        colonne.Add(_titre);
+        colonne.Add(_texte);
+        colonne.Add(_suggestions);
+        _cadre.Add(_bandeau);
+        _cadre.Add(colonne);
+        racine.Add(_cadre);
+        Plugin.Journal.LogInfo("Bulle de l'adjoint ajoutée à l'écran de match.");
+        return true;
     }
 
-    private static Texture2D Uni(Color couleur)
+    private static void Remplir(Bulle b)
     {
-        var t = new Texture2D(1, 1);
-        t.SetPixel(0, 0, couleur);
-        t.Apply();
-        return t;
+        var couleur = b.Priorite == "Urgent" ? new Color(0.90f, 0.28f, 0.30f, 1f)
+            : b.Priorite == "Important" ? new Color(0.96f, 0.65f, 0.14f, 1f)
+            : new Color(0.30f, 0.55f, 0.96f, 1f);
+
+        _titre!.text = b.Titre;
+        Style(_titre, s => s.color = new StyleColor(couleur));
+        Style(_bandeau!, s => s.backgroundColor = new StyleColor(couleur));
+        _texte!.text = b.Texte;
+
+        _suggestions!.Clear();
+        foreach (var suggestion in b.Suggestions)
+        {
+            var ligne = new Label("→ " + suggestion) { pickingMode = PickingMode.Ignore };
+            Style(ligne, s =>
+            {
+                s.fontSize = new StyleLength(13f);
+                s.color = new StyleColor(new Color(0.68f, 0.71f, 0.76f, 1f));
+                s.whiteSpace = new StyleEnum<WhiteSpace>(WhiteSpace.Normal);
+            });
+            _suggestions.Add(ligne);
+        }
+
+        _cadre!.style.display = new StyleEnum<DisplayStyle>(DisplayStyle.Flex);
+        _cadre.BringToFront();
     }
 
-    private static Texture2D? ChargerPhoto()
+    /// <summary>
+    /// Applique un style ; si une propriété n'existe pas dans la version compilée du
+    /// jeu, on l'ignore (la bulle sera juste un peu moins jolie) au lieu de tout couper.
+    /// </summary>
+    private static void Style(VisualElement element, Action<IStyle> appliquer)
     {
         try
         {
-            string chemin = Path.Combine(Path.GetDirectoryName(typeof(BulleEnJeu).Assembly.Location) ?? "", "adjoint.png");
-            if (!System.IO.File.Exists(chemin))
-                return null;
-            var t = new Texture2D(2, 2);
-            return ImageConversion.LoadImage(t, System.IO.File.ReadAllBytes(chemin)) ? t : null;
+            appliquer(element.style);
         }
-        catch (Exception)
+        catch (Exception e)
         {
-            return null;
+            Plugin.Journal.LogDebug($"Style ignoré : {e.Message}");
         }
     }
 }
