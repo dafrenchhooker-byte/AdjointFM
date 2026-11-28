@@ -23,6 +23,7 @@ namespace AdjointFM.Plugin;
 internal static class LecteurFM
 {
     private static FMMatchUIComponent? _ecranDeMatch;
+    private static string? _identifiantEcran;
     private static float _prochaineRecherche;
     private static Session? _session;
 
@@ -187,10 +188,19 @@ internal static class LecteurFM
 
         var objet = UnityEngine.Object.FindFirstObjectByType(Il2CppType.Of<FMMatchUIComponent>());
         _ecranDeMatch = objet?.TryCast<FMMatchUIComponent>();
+        _identifiantEcran = null;
+        if (_ecranDeMatch != null)
+            Plugin.Journal.LogInfo("Écran de match trouvé.");
         return _ecranDeMatch;
     }
 
     private static string IdentifiantMatch(FMMatchUIComponent ecran)
+    {
+        // Calculé une fois par écran de match (un nouveau match = un nouvel écran).
+        return _identifiantEcran ??= CalculerIdentifiant(ecran);
+    }
+
+    private static string CalculerIdentifiant(FMMatchUIComponent ecran)
     {
         try
         {

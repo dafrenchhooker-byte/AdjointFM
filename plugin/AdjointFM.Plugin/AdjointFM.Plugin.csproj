@@ -20,7 +20,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="$(FMDir)\BepInEx\core\*.dll" Private="false" />
+    <!-- Seulement les DLL utiles de BepInEx\core (certaines, comme dobby.dll, ne sont pas des assemblages .NET). -->
+    <Reference Include="$(FMDir)\BepInEx\core\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\core\BepInEx.Unity.Common.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(FMDir)\BepInEx\core\Il2CppInterop.Common.dll" Private="false" />
     <Reference Include="$(FMDir)\BepInEx\interop\*.dll" Private="false" />
   </ItemGroup>
 

@@ -12,8 +12,7 @@ namespace AdjointFM.Plugin;
 
 /// <summary>
 /// Point d'entrée BepInEx. Au chargement :
-///  1. écrit la carte des classes du jeu (BepInEx\AdjointFM-exploration.txt) ;
-///  2. ajoute un composant qui, pendant les matchs, envoie l'état du match à
+/// ajoute un composant qui, pendant les matchs, envoie l'état du match à
 ///     l'application de l'adjoint et applique les pauses qu'elle demande.
 /// </summary>
 [BepInPlugin(Identifiant, "AdjointFM", Version)]
@@ -27,7 +26,9 @@ public sealed class Plugin : BasePlugin
     public override void Load()
     {
         Journal = Log;
-        Explorateur.LancerEnArrierePlan(Path.Combine(Paths.BepInExRootPath, "AdjointFM-exploration.txt"));
+        // L'exploration des classes du jeu n'est plus nécessaire (faite à partir du dossier interop).
+        // Pour la relancer après une mise à jour de FM27 :
+        // Explorateur.LancerEnArrierePlan(Path.Combine(Paths.BepInExRootPath, "AdjointFM-exploration.txt"));
         AddComponent<ComportementAdjoint>();
         Log.LogInfo($"AdjointFM {Version} chargé.");
     }
