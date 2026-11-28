@@ -121,7 +121,17 @@ public sealed class RegleJoueurEnForme : IRegleDiagnostic
             yield break;
 
         var j = meilleur.Joueur;
-        var suggestions = new List<string> { $"Chercher {j.Nom} encore plus souvent" };
+        // Ce qu'on peut lui demander dans FM pour profiter de sa forme.
+        AdjointFM.Core.Consignes.ConsigneFM? aAppliquer =
+            j.DribblesReussis >= 3 ? AdjointFM.Core.Consignes.ConsignesJoueur.DribblerPlus(j.Id, j.Nom)
+            : j.PassesCles >= 2 ? AdjointFM.Core.Consignes.ConsignesJoueur.PlusDeRisques(j.Id, j.Nom)
+            : null;
+        var suggestions = new List<string>
+        {
+            j.DribblesReussis >= 3 ? $"Laisser {j.Nom} provoquer : lui demander de dribbler plus"
+            : j.PassesCles >= 2 ? $"Laisser {j.Nom} tenter davantage la passe décisive"
+            : $"Chercher {j.Nom} encore plus souvent",
+        };
         if (j.CartonJaune) suggestions.Add($"Attention, {j.Nom} est averti : ne pas le mettre en danger");
         if (j.Condition < 0.7) suggestions.Add($"{j.Nom} commence à fatiguer ({ReglesDeBase.Pct(j.Condition)})");
 
@@ -138,6 +148,7 @@ public sealed class RegleJoueurEnForme : IRegleDiagnostic
             Suggestions = suggestions,
             Vague = $"{j.Nom} fait un gros match.",
             JoueurId = j.Id,
+            AAppliquer = aAppliquer,
             Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(meilleur.Note))),
         };
     }

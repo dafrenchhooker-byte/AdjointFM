@@ -29,6 +29,12 @@ public static class ConsignesJoueur
     public static ConsigneFM DribblerMoins(string joueurId, string nom) =>
         new($"{nom} : Dribbler moins", "joueur", 2, -1, joueurId, EnPossession: true);
 
+    public static ConsigneFM DribblerPlus(string joueurId, string nom) =>
+        new($"{nom} : Dribbler plus", "joueur", 2, +1, joueurId, EnPossession: true);
+
+    public static ConsigneFM PlusDeRisques(string joueurId, string nom) =>
+        new($"{nom} : Prendre plus de risques à la passe", "joueur", 8, +1, joueurId, EnPossession: true);
+
     public static ConsigneFM TirerMoins(string joueurId, string nom) =>
         new($"{nom} : Tirer moins", "joueur", 6, -1, joueurId, EnPossession: true);
 
