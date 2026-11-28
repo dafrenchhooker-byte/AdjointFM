@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AdjointFM.Core\AdjointFM.Core.csproj" />
     <Compile Include="..\..\src\AdjointFM.Protocole\*.cs" LinkBase="Protocole" />
+    <Compile Include="..\..\plugin\AdjointFM.Plugin\AgregateurCommentaire.cs" Link="Plugin\AgregateurCommentaire.cs" />
   </ItemGroup>
 
 </Project>

@@ -5,8 +5,7 @@ Il y a deux morceaux :
 | Morceau | Rôle | État |
 |---|---|---|
 | **L'application AdjointFM** (`AdjointFM.exe`) | La fenêtre de l'adjoint, toujours au premier plan, à côté du jeu | ✅ Prête : fonctionne en **mode démo** sans le jeu |
-| **Le plugin** (BepInEx, dans FM27) | Lit le match dans le jeu, l'envoie à l'application, applique les pauses | 🔶 Squelette prêt, **lecture des données à écrire** après l'exploration (étape B) |
-
+| **Le plugin** (BepInEx, dans FM27) | Lit le match dans le jeu, l'envoie à l'application, applique les pauses | 🔶 Version 1 écrite (horloge, score, événements, statistiques, pause), **à tester en jeu** |
 ---
 
 ## A. Tester l'adjoint tout de suite (sans le jeu)
@@ -51,14 +50,14 @@ Il faut le **.NET SDK 8** (gratuit, site de Microsoft) et le code du projet.
 dotnet build plugin/AdjointFM.Plugin -c Release -p:FMDir="C:\chemin\vers\le\dossier\du\jeu"
 ```
 
-Le plugin est copié tout seul dans `BepInEx\plugins\AdjointFM`. Relance FM27 : le plugin
-écrit **`BepInEx\AdjointFM-exploration.txt`**, la carte des classes du jeu (noms de classes
-uniquement, aucune donnée de ta partie).
+Le plugin est copié tout seul dans `BepInEx\plugins\AdjointFM`.
 
-**Envoie-moi ce fichier** (et `BepInEx\LogOutput.log`) dans la conversation : avec lui,
-j'écris la lecture du match (`plugin/AdjointFM.Plugin/LecteurFM.cs`).
+**Plus simple :** envoie-moi le dossier `BepInEx\core` (compressé en ZIP) et je te renvoie le
+plugin compilé, à déposer dans `BepInEx\plugins\AdjointFM`.
 
----
+Au lancement, le plugin écrit `BepInEx\AdjointFM-exploration.txt` (carte des classes du jeu) et,
+pendant chaque match, un journal des événements dans `BepInEx\AdjointFM-matchs`. Envoie-moi
+ces fichiers après un match de test : ils servent à affiner la lecture et les seuils.
 
 ## C. Jouer avec l'adjoint (après l'étape B)
 

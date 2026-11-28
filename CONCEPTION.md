@@ -104,6 +104,30 @@ de pause :
 
 Dans le simulateur, un match équilibré donne en moyenne moins d'une pause.
 
+## Lecture de FM27 (version 1, faite)
+
+Analyse des assemblages interop du jeu (Unity 6000.3, IL2CPP, Il2CppInterop 1.5.3) :
+
+| Besoin | Où dans FM27 |
+|---|---|
+| Écran de match | `FM.Match.FMMatchUIComponent` (trouvé avec `FindFirstObjectByType`) |
+| Horloge, score | `m_currentMatchFrame` : `ClockMinutes`, `HomeGoals`, `AwayGoals` |
+| Ralenti / direct | `CurrentPlaybackMode`, `IsInLiveMatchPlayback()` |
+| Événements | `m_currentMatchFrame.CommentaryEvents` (`MatchCommentaryEvent` : type, joueurs, équipe, instant) |
+| Domicile / extérieur | `m_matchUIState.m_humanFixtureTeam` |
+| Pause | `TogglePlayPause(bool play, bool fromTactics)` |
+| Identifiant du match | `m_controller.MatchInterface.GetMatchUniqueIds(...).matchUniqueId` |
+
+Les statistiques sont reconstituées depuis le commentaire (`AgregateurCommentaire`, testé sans
+le jeu) : tirs et xG estimé, tirs cadrés (arrêts et buts), entrées dans le dernier tiers par
+couloir (`EventInLeft/Central/RightAttack`), passes et interceptions, duels, ballons dans le
+dos, réceptions entre les lignes, cartons, remplacements, changement de système
+(`EventChangeFormation`) et d'attitude annoncés par le commentaire (`EventGoneAttackingStyle`…).
+Les événements postérieurs à l'instant affiché ne sont jamais lus (pas de triche).
+
+**Version 2 (il faut `FM.UI.dll` intact)** : noms, postes, condition et notes des joueurs,
+attributs de l'adjoint (`m_assistantCoachReference`), date de la partie.
+
 ## Feuille de route
 
 1. ✅ Profil de l'adjoint, fiabilité, connaissance de l'équipe, simulateur.
@@ -112,10 +136,10 @@ Dans le simulateur, un match équilibré donne en moyenne moins d'une pause.
 3. ✅ Diagnostics « où ça pêche » : symptôme → cause → suggestion, classés par gravité.
 4. ✅ Messages, avec un ton et un niveau de détail qui dépendent de la qualité de la perception.
 5. ✅ Gestion des pauses : priorités, délai minimum entre deux pauses, sensibilité.
-6. 🔶 Application (✅, mode démo inclus) et plugin BepInEx (squelette ✅, connexion ✅,
-   explorateur ✅). **Reste : `LecteurFM`** (lecture des données et pause dans FM27), à écrire
-   à partir de `BepInEx\AdjointFM-exploration.txt`. Voir `INSTALLATION.md`.
-7. Recalibrer les seuils avec les matchs enregistrés (dossier `matchs`), utiliser la note de
+6. ✅ Application (mode démo inclus) et plugin BepInEx : lecture v1 de FM27 (horloge, score,
+   événements, statistiques reconstituées, pause). À valider en jeu.
+7. 🔶 Lecture v2 : joueurs (noms, postes, condition, notes) et attributs de l'adjoint.
+8. Recalibrer les seuils avec les matchs enregistrés (dossier `matchs`), utiliser la note de
    match des joueurs.
 
 ## Commandes

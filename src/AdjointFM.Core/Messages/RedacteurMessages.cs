@@ -150,6 +150,10 @@ public sealed class RedacteurMessages
         switch (c.Type)
         {
             case TypeConstat.RemplacementAdverse:
+                if (D("entrants").Length == 0)
+                    return D("nombre") == "1"
+                        ? "Ils viennent de faire un changement."
+                        : $"Ils viennent de faire {D("nombre")} changements.";
                 return D("nombre") == "1"
                     ? Choisir(rng,
                         $"{D("entrants")} ({D("postes")}) vient d'entrer à la place de {D("sortants")}.",
@@ -157,6 +161,8 @@ public sealed class RedacteurMessages
                     : $"Ils font {D("nombre")} changements : {D("entrants")} entrent ({D("sortants")} sortent).";
 
             case TypeConstat.ChangementFormationAdverse:
+                if (D("nouvelle").StartsWith("#", StringComparison.Ordinal))
+                    return Choisir(rng, "Ils ont changé de système de jeu.", "Ils viennent de modifier leur dispositif.");
                 return Choisir(rng,
                     $"Ils sont passés de {D("ancienne")} à {D("nouvelle")}.",
                     $"Ils ont changé de système : {D("nouvelle")} au lieu de {D("ancienne")}.");
@@ -219,6 +225,7 @@ public sealed class RedacteurMessages
         switch (c.Type)
         {
             case TypeConstat.RemplacementAdverse when precis && c.Details.TryGetValue("postes", out var postes)
+                                                    && c.Details.TryGetValue("entrants", out var entrants) && entrants.Length > 0
                                                     && postes.Split(',').Any(p => p.Trim() is "AD" or "AG" or "MD" or "MG"):
                 yield return $"Surveiller {c.Details["entrants"]} : prévenir le latéral de son côté";
                 break;

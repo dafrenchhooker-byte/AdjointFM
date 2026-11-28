@@ -38,16 +38,22 @@ public sealed class DetecteurRemplacement : IDetecteur
             .ToList(); // évalué maintenant, avant la mise à jour de la minute traitée
         _derniereMinuteTraitee = actuel.Minute;
 
-        var joueurs = actuel.Adversaire.Joueurs.ToDictionary(j => j.Id);
-        string Nom(string? id) => id != null && joueurs.TryGetValue(id, out var j) ? j.Nom : id ?? "?";
-        string Poste(string? id) => id != null && joueurs.TryGetValue(id, out var j) ? j.Poste : "?";
+        var joueurs = new Dictionary<string, EtatJoueur>();
+        foreach (var j in actuel.Adversaire.Joueurs)
+            joueurs[j.Id] = j;
+        // Nom et poste peuvent être inconnus (première version du plugin) : on reste alors général.
+        string? Nom(string? id) => id != null && joueurs.TryGetValue(id, out var j) && j.Nom.Length > 0 ? j.Nom : null;
+        string? Poste(string? id) => id != null && joueurs.TryGetValue(id, out var j) && j.Poste.Length > 0 ? j.Poste : null;
 
         var constats = new List<Constat>();
         foreach (var groupe in nouveaux)
         {
             var changements = groupe.ToList();
-            string description = string.Join(", ", changements.Select(e =>
-                $"{Nom(e.JoueurEntrantId)} ({Poste(e.JoueurEntrantId)}) remplace {Nom(e.JoueurId)}"));
+            bool nomsConnus = changements.All(e => Nom(e.JoueurEntrantId) != null && Nom(e.JoueurId) != null);
+            string description = nomsConnus
+                ? string.Join(", ", changements.Select(e =>
+                    $"{Nom(e.JoueurEntrantId)}{(Poste(e.JoueurEntrantId) is { } p ? $" ({p})" : "")} remplace {Nom(e.JoueurId)}"))
+                : $"{changements.Count} changement(s)";
 
             constats.Add(new Constat
             {
@@ -62,9 +68,9 @@ public sealed class DetecteurRemplacement : IDetecteur
                 {
                     ["minute"] = groupe.Key.ToString(CultureInfo.InvariantCulture),
                     ["nombre"] = changements.Count.ToString(CultureInfo.InvariantCulture),
-                    ["entrants"] = string.Join(", ", changements.Select(e => Nom(e.JoueurEntrantId))),
-                    ["sortants"] = string.Join(", ", changements.Select(e => Nom(e.JoueurId))),
-                    ["postes"] = string.Join(", ", changements.Select(e => Poste(e.JoueurEntrantId))),
+                    ["entrants"] = nomsConnus ? string.Join(", ", changements.Select(e => Nom(e.JoueurEntrantId))) : "",
+                    ["sortants"] = nomsConnus ? string.Join(", ", changements.Select(e => Nom(e.JoueurId))) : "",
+                    ["postes"] = string.Join(", ", changements.Select(e => Poste(e.JoueurEntrantId)).Where(p => p != null)),
                 },
             });
         }
@@ -130,7 +136,10 @@ public sealed class DetecteurFormation : IDetecteur
                 Domaine = Domaine.Tactique,
                 Difficulte = Difficulte.Moyen,
                 Intensite = 0.6,
-                Resume = $"{_candidateDepuis}' — L'adversaire passe de {ancienne} à {formation}",
+                // « #n » : système dont le jeu ne donne pas le nom (lu dans le commentaire).
+                Resume = formation.StartsWith("#", StringComparison.Ordinal)
+                    ? $"{_candidateDepuis}' — L'adversaire change de système"
+                    : $"{_candidateDepuis}' — L'adversaire passe de {ancienne} à {formation}",
                 Details = new Dictionary<string, string>
                 {
                     ["ancienne"] = ancienne,

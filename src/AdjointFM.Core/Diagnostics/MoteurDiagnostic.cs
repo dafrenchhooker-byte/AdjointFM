@@ -47,7 +47,9 @@ public sealed class ContexteDiagnostic
         return joueur.Moins(debut.Equipe(camp).Joueurs.FirstOrDefault(j => j.Id == joueur.Id));
     }
 
-    public IEnumerable<EtatJoueur> EnJeu(Camp camp) => Actuel.Equipe(camp).Joueurs.Where(j => j.EnJeu);
+    /// <summary>Joueurs sur le terrain dont on connaît le nom (sinon, impossible d'en parler).</summary>
+    public IEnumerable<EtatJoueur> EnJeu(Camp camp) =>
+        Actuel.Equipe(camp).Joueurs.Where(j => j.EnJeu && !string.IsNullOrEmpty(j.Nom));
 
     public double Moyenne(Camp camp, Func<ComportementEquipe, double> mesure) =>
         _fenetre.Average(e => mesure(e.Equipe(camp).Comportement));
