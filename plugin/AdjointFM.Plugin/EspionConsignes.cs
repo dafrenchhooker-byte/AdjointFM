@@ -90,8 +90,7 @@ internal static class EspionConsignes
     private static readonly Dictionary<string, int> EcrituresParChemin = new();
     private static readonly string[] MotsTactique =
         { "tactic", "instruction", "mentalit", "shout", "tweak", "role", "duty", "formation", "pi_", "consign",
-          // v5 : condition physique et postes des joueurs.
-          "condition", "fitness", "energ", "stamina", "fatig", "physi", "sharp", "position", "poste" };
+        };
 
     /// <summary>v5 : fiches de joueurs du match déjà notées (une fois par joueur et par minute).</summary>
     private static readonly Dictionary<string, string> FichesJoueurs = new();
@@ -101,6 +100,15 @@ internal static class EspionConsignes
     {
         try
         {
+            // v6 : tout ce qui s'écrit dans la tactique (« …/Tactic/… »), quelles que soient les options,
+            // avec le nœud complet et ses voisins (pour le marquage individuel, les curseurs, la mentalité).
+            if (key.m_key != 0 && SousTactique(__instance, key.m_key))
+            {
+                string cheminV6 = Chemin(__instance, key.m_key);
+                if (cheminV6.Contains("/Tactic/") || cheminV6.EndsWith("/Tactic"))
+                    DetaillerTactique(__instance, key.m_key, cheminV6, value, flags);
+            }
+
             if (((int)flags & (int)Bindings.SetFlags.UpdateHandler) == 0)
                 return;
             // Avant tout filtre : qui joue à quel poste (pour les consignes individuelles).
@@ -112,7 +120,7 @@ internal static class EspionConsignes
 
             // v5 : toute fiche qui contient un joueur du match (MatchPlayerReference) est notée,
             // quel que soit son chemin : c'est là que se cachent sa condition et son poste.
-            NoterFicheJoueur(chemin, value);
+            // (v5 : fiches des joueurs, abandonné avec la condition physique.)
             if (!MotsTactique.Any(bas.Contains))
                 return;
             EcrituresParChemin.TryGetValue(chemin, out int deja);
@@ -125,6 +133,66 @@ internal static class EspionConsignes
         {
             // Jamais gêner le jeu.
         }
+    }
+
+    private static readonly Dictionary<string, int> DetailsParChemin = new();
+
+    /// <summary>Test rapide (sans construire de texte) : le nœud ou un de ses parents s'appelle « Tactic » ?</summary>
+    private static bool SousTactique(Bindings bindings, ulong cle)
+    {
+        try
+        {
+            var noeuds = bindings.m_nodes;
+            if (noeuds == null || !noeuds.TryGetValue(cle, out var noeud))
+                return false;
+            for (int i = 0; noeud != null && i < 3; i++, noeud = noeud.Parent)
+                if (noeud.m_name == "Tactic")
+                    return true;
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>v6 : le nœud écrit, sa propriété, la donnée parente (la tactique) et tous ses voisins.</summary>
+    private static void DetaillerTactique(Bindings bindings, ulong cle, string chemin, TypedValue value, Bindings.SetFlags flags)
+    {
+        try
+        {
+            DetailsParChemin.TryGetValue(chemin, out int deja);
+            if (deja >= 8)
+                return;
+            DetailsParChemin[chemin] = deja + 1;
+
+            var noeuds = bindings.m_nodes;
+            if (noeuds == null || !noeuds.ContainsKey(cle))
+                return;
+            var noeud = noeuds[cle];
+            var ligne = new StringBuilder();
+            ligne.Append($"{System.DateTime.Now:HH:mm:ss} V6 {chemin} [options {(int)flags}] (bindings {bindings.GetHashCode()})");
+            ligne.Append($"\n    valeur = {Valeur(value)}");
+            ligne.Append($"\n    propriété = {Texte(() => noeud.PropID.ToString())} | donnée = {Texte(() => noeud.DataKey.ToString())} | drapeaux = {Texte(() => noeud.Flags.ToString())}");
+            var parent = noeud.Parent;
+            if (parent != null)
+            {
+                ligne.Append($"\n    parent « {parent.Name} » = {Texte(() => Valeur(parent.Value))} | propriété = {Texte(() => parent.PropID.ToString())}");
+                int n = 0;
+                for (var voisin = parent.FirstChild; voisin != null && n < 40; voisin = voisin.NextSibling, n++)
+                    ligne.Append($"\n      · {voisin.Name} (propriété {Texte(() => voisin.PropID.ToString())}) = {Texte(() => Valeur(voisin.Value))}");
+            }
+            Ecrire(ligne.ToString());
+        }
+        catch (Exception e)
+        {
+            Ecrire($"V6 erreur : {e.Message}");
+        }
+    }
+
+    private static string Texte(Func<string> lire)
+    {
+        try { return lire(); } catch (Exception e) { return $"? ({e.Message})"; }
     }
 
     private static void NoterFicheJoueur(string chemin, TypedValue value)
