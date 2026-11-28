@@ -103,9 +103,13 @@ internal static class AppliquerConsignes
                     consigneJoueur[ChampPoste] = Nombre(poste);
                     consigneJoueur[ChampGroupe] = Nombre(consigne.Id);
                     consigneJoueur[ChampAvecBallon] = TypedValue.Create(consigne.EnPossession);
+                    // Même suite que l'écran Tactique : modifier, changer d'un cran, confirmer.
+                    Envoyer(InteropEventIDs.EventFmxMakingTacticalChanges, tactique, TypedValue.Null);
                     Envoyer(consigne.Valeur < 0 ? InteropEventIDs.EventFmxQuickChangePlayerInstructionDecrement
                                                 : InteropEventIDs.EventFmxQuickChangePlayerInstructionIncrement,
                         tactique, TypedValue.Create<DynamicReference>(consigneJoueur));
+                    Envoyer(InteropEventIDs.EventFmxConfirmTacticalChanges, tactique, TypedValue.Create(true));
+                    Envoyer(InteropEventIDs.EventFmxTacticsScreenClosed, tactique, TypedValue.Null);
                     Plugin.Journal.LogInfo($"Consigne appliquée : {consigne.Libelle} (poste {poste}, groupe {consigne.Id}, {consigne.Valeur:+0;-0}).");
                     return $"Envoyé à FM : {consigne.Libelle}. Vérifie dans ses consignes individuelles.";
                 default:

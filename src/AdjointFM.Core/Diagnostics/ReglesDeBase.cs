@@ -169,7 +169,7 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
             if (passes)
             {
                 symptomes.Add($"{d.PassesReussies} passes réussies sur {d.PassesTentees} ({ReglesDeBase.Pct(tauxPasses)})");
-                suggestions.Add($"Demander à {joueur.Nom} de jouer simple (passes plus courtes)");
+                suggestions.Add($"Demander à {joueur.Nom} de prendre moins de risques à la passe");
             }
             if (ctx.Actuel.Minute >= Joueurs.MinuteChangementMeforme)
                 suggestions.Add($"Envisager de remplacer {joueur.Nom}");
@@ -195,7 +195,7 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
                 Suggestions = suggestions,
                 Vague = $"{joueur.Nom} n'est pas dans son match.",
                 JoueurId = joueur.Id,
-                AAppliquer = passes ? AdjointFM.Core.Consignes.ConsignesJoueur.PassesPlusCourtes(joueur.Id, joueur.Nom) : null,
+                AAppliquer = passes ? AdjointFM.Core.Consignes.ConsignesJoueur.MoinsDeRisques(joueur.Id, joueur.Nom) : null,
                 Details = ReglesDeBase.Details(
                     ("joueur", joueur.Nom), ("taux_duels", ReglesDeBase.N(tauxDuels)), ("taux_passes", ReglesDeBase.N(tauxPasses))),
             };

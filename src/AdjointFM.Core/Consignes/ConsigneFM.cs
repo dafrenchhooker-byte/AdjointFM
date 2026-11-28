@@ -10,12 +10,27 @@ namespace AdjointFM.Core.Consignes;
 public sealed record ConsigneFM(string Libelle, string Genre, int Id, int Valeur,
     string? JoueurId = null, bool EnPossession = true);
 
-/// <summary>Les consignes individuelles relevées avec l'espion (fiche « Consignes du joueur »).</summary>
+/// <summary>
+/// Les consignes individuelles « Avec le ballon », relevées avec l'espion et les captures du 28/11
+/// (fiche d'un milieu axial). Groupe = numéro envoyé par FM ; -1 / +1 = un cran (bouton gauche / droit).
+///   0 Largeur du jeu offensif · 1 Direction des courses · 2 Fréquence des courses (dribbles, -1 = dribblez moins)
+///   3 Courses vers l'avant · 4 Liberté de mouvement · 6 Tirs (-1 = tirer moins)
+///   8 Risque des passes (-1 = prenez moins de risques) · 9 Stratégie du jeu de passes (-1 = plus direct)
+///   7 Stratégie des centres.
+/// </summary>
 public static class ConsignesJoueur
 {
-    /// <summary>Groupe 7 avec le ballon : longueur des passes (un cran vers « plus courtes »).</summary>
+    public static ConsigneFM MoinsDeRisques(string joueurId, string nom) =>
+        new($"{nom} : Prendre moins de risques à la passe", "joueur", 8, -1, joueurId, EnPossession: true);
+
     public static ConsigneFM PassesPlusCourtes(string joueurId, string nom) =>
-        new($"{nom} : Passes plus courtes", "joueur", 7, -1, joueurId, EnPossession: true);
+        new($"{nom} : Passes plus courtes", "joueur", 9, +1, joueurId, EnPossession: true);
+
+    public static ConsigneFM DribblerMoins(string joueurId, string nom) =>
+        new($"{nom} : Dribbler moins", "joueur", 2, -1, joueurId, EnPossession: true);
+
+    public static ConsigneFM TirerMoins(string joueurId, string nom) =>
+        new($"{nom} : Tirer moins", "joueur", 6, -1, joueurId, EnPossession: true);
 }
 
 /// <summary>

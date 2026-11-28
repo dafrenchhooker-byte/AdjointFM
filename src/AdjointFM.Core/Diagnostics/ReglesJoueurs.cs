@@ -57,7 +57,9 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
             switch (principal?.Libelle)
             {
                 case "passe ratée" or "passes ratées" or "ballon perdu" or "ballons perdus":
-                    suggestions.Add($"Demander à {j.Nom} de jouer simple, à une ou deux touches");
+                    suggestions.Add(principal?.Libelle is "ballon perdu" or "ballons perdus"
+                        ? $"Demander à {j.Nom} de moins dribbler et de jouer simple"
+                        : $"Demander à {j.Nom} de prendre moins de risques à la passe");
                     break;
                 case "duel perdu" or "duels perdus":
                     suggestions.Add($"Faire aider {j.Nom} par un coéquipier, ou lui demander de moins s'engager");
@@ -91,8 +93,13 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                 Suggestions = suggestions,
                 Vague = $"{j.Nom} n'est pas dans son match.",
                 JoueurId = j.Id,
-                AAppliquer = principal?.Libelle is "passe ratée" or "passes ratées" or "ballon perdu" or "ballons perdus"
-                    ? AdjointFM.Core.Consignes.ConsignesJoueur.PassesPlusCourtes(j.Id, j.Nom) : null,
+                AAppliquer = principal?.Libelle switch
+                {
+                    "passe ratée" or "passes ratées" => AdjointFM.Core.Consignes.ConsignesJoueur.MoinsDeRisques(j.Id, j.Nom),
+                    "ballon perdu" or "ballons perdus" => AdjointFM.Core.Consignes.ConsignesJoueur.DribblerMoins(j.Id, j.Nom),
+                    "occasion manquée" or "occasions manquées" when j.Tirs >= 4 => AdjointFM.Core.Consignes.ConsignesJoueur.TirerMoins(j.Id, j.Nom),
+                    _ => null,
+                },
                 Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(e.Note)), ("moyenne", Joueurs.N1(moyenne))),
             };
         }
