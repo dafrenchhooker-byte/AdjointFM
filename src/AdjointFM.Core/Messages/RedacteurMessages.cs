@@ -155,6 +155,8 @@ public sealed class RedacteurMessages
                     : $"{Ponctuer(diagnostic.Symptome)} {Ponctuer(diagnostic.Cause)}",
             Conseil = suggestions.FirstOrDefault(),
             Stats = perception.Precise ? diagnostic.Preuves : Array.Empty<StatComparee>(),
+            Actions = perception.Precise && diagnostic.AAppliquer != null
+                ? new[] { diagnostic.AAppliquer } : Array.Empty<AdjointFM.Core.Consignes.ConsigneFM>(),
             Joueurs = diagnostic.JoueurId != null
                 ? Citer(etat, diagnostic.JoueurId, TonaliteDe(diagnostic.Type), "")
                     .Select(j => perception.Precise ? j : SansDetail(j)).ToList()

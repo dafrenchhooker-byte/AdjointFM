@@ -1,0 +1,58 @@
+namespace AdjointFM.Core.Consignes;
+
+/// <summary>
+/// Une consigne que l'adjoint peut appliquer lui-même dans FM27 (bouton « Appliquer »).
+/// Genre « equipe » : consigne d'équipe = (numéro de la consigne, numéro du choix),
+/// exactement ce que l'interface de FM envoie (relevé avec l'espion).
+/// </summary>
+public sealed record ConsigneFM(string Libelle, string Genre, int Id, int Valeur);
+
+/// <summary>
+/// Les consignes d'équipe relevées avec l'espion (FM27, écran « Consignes d'équipe »).
+/// Seuls les boutons à choix (pas les curseurs, qui passent par un autre chemin) sont ici.
+/// Les numéros sont ceux de l'ordre « EventFmxSetTacticTeamInstruction ».
+/// </summary>
+public static class CatalogueConsignes
+{
+    public static readonly ConsigneFM PlusDeDiscipline = Equipe("Liberté créative : Plus de discipline", 5, 0);
+    public static readonly ConsigneFM PlusDExpression = Equipe("Liberté créative : Plus d'expression", 5, 1);
+    public static readonly ConsigneFM ObtenirCoupsFrancs = Equipe("Obtenir des coups de pied arrêtés", 6, 1);
+    public static readonly ConsigneFM CentrerDeLoin = Equipe("Patience : Centrer de loin", 18, 0);
+    public static readonly ConsigneFM JouerDansLaSurface = Equipe("Patience : Jouer le ballon dans la surface", 18, 1);
+    public static readonly ConsigneFM TirsDeLoinDissuader = Equipe("Tirs de loin : Dissuader", 27, 0);
+    public static readonly ConsigneFM TirsDeLoinEncourager = Equipe("Tirs de loin : Encourager", 27, 1);
+    public static readonly ConsigneFM PasserDansLesPieds = Equipe("Réception des passes : Passer dans les pieds", 20, 0);
+    public static readonly ConsigneFM PasserDansLesEspaces = Equipe("Réception des passes : Passer dans les espaces", 20, 1);
+    public static readonly ConsigneFM ResterEnPlace = Equipe("Transition offensive : Rester en place", 3, 0);
+    public static readonly ConsigneFM ContreAttaque = Equipe("Transition offensive : Contre-attaque", 3, 1);
+    public static readonly ConsigneFM SortiesCourtes = Equipe("Sorties de but : Courtes", 29, 0);
+    public static readonly ConsigneFM SortiesLongues = Equipe("Sorties de but : Longues", 29, 1);
+    public static readonly ConsigneFM RalentirLeRythme = Equipe("Relances GB : Ralentissez le rythme", 17, 0);
+    public static readonly ConsigneFM RelancesRapides = Equipe("Relances GB : Relances rapides", 17, 1);
+    public static readonly ConsigneFM DribblesDissuader = Equipe("Dribbles : Dissuader", 19, 0);
+    public static readonly ConsigneFM DribblesEncourager = Equipe("Dribbles : Encourager", 19, 1);
+
+    // Sans le ballon (relevé du 28/11, écran « Sans le ballon »).
+    public static readonly ConsigneFM LigneResterPlusHaut = Equipe("Ligne défensive : Rester plus haut", 15, 0);
+    public static readonly ConsigneFM LigneResterPlusBas = Equipe("Ligne défensive : Rester plus bas", 15, 1);
+    public static readonly ConsigneFM Regroupement = Equipe("Transition défensive : Regroupement", 11, 0);
+    public static readonly ConsigneFM ContrePressing = Equipe("Transition défensive : Contre-pressing", 11, 1);
+    public static readonly ConsigneFM NePasSeJeter = Equipe("En taclant : Ne pas se jeter", 12, 0);
+    public static readonly ConsigneFM SEngagerPlus = Equipe("En taclant : S'engager plus", 12, 1);
+    public static readonly ConsigneFM EmpecherDeCentrer = Equipe("Pressing sur centres : Empêcher de centrer", 22, 0);
+    public static readonly ConsigneFM LaisserCentrer = Equipe("Pressing sur centres : Laisser centrer", 22, 1);
+    public static readonly ConsigneFM AttirerVersLAxe = Equipe("Piège du pressing : Attirer vers l'axe", 23, 0);
+    public static readonly ConsigneFM PressingVersLesCotes = Equipe("Piège du pressing : Pressing vers les côtés", 23, 1);
+
+    public static IReadOnlyList<ConsigneFM> Toutes { get; } = new[]
+    {
+        PlusDeDiscipline, PlusDExpression, ObtenirCoupsFrancs, CentrerDeLoin, JouerDansLaSurface,
+        TirsDeLoinDissuader, TirsDeLoinEncourager, PasserDansLesPieds, PasserDansLesEspaces,
+        ResterEnPlace, ContreAttaque, SortiesCourtes, SortiesLongues, RalentirLeRythme, RelancesRapides,
+        DribblesDissuader, DribblesEncourager,
+        LigneResterPlusHaut, LigneResterPlusBas, Regroupement, ContrePressing, NePasSeJeter, SEngagerPlus,
+        EmpecherDeCentrer, LaisserCentrer, AttirerVersLAxe, PressingVersLesCotes,
+    };
+
+    private static ConsigneFM Equipe(string libelle, int id, int valeur) => new(libelle, "equipe", id, valeur);
+}

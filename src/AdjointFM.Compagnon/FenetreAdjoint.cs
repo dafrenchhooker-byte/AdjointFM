@@ -261,6 +261,10 @@ public sealed class FenetreAdjoint : Window
                 Traiter(message.Etat);
                 break;
 
+            case "resultat":
+                ResultatConsigne(message);
+                break;
+
             case "fin":
                 MemoriserLeMatch();
                 _statut.Text = $"Fin du match. Mémoire : {_memoire.Joueurs.Count} joueurs suivis.";
@@ -396,6 +400,7 @@ public sealed class FenetreAdjoint : Window
                     Texte = TexteCourt(message),
                     Priorite = message.Priorite.ToString(),
                     Suggestions = message.Conseil != null ? new[] { message.Conseil } : message.Suggestions.Take(1).ToArray(),
+                    Actions = message.Actions.Count > 0 ? message.Actions : null,
                 });
 
         if (reaction.MettreEnPause)
@@ -461,13 +466,39 @@ public sealed class FenetreAdjoint : Window
         var ligne = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 12, 0) };
         ligne.Children.Add(Ancrer(Avatar(couleur), Dock.Left));
         ligne.Children.Add(_cartes.Construire(message, couleur, _config.AfficherQualite,
-            fermer: () => _messages.Children.Remove(ligne)));
+            fermer: () => _messages.Children.Remove(ligne),
+            appliquer: Appliquer));
         // Un clic sur le message ferme aussi la bulle affichée dans le jeu.
         ligne.PointerPressed += (_, _) =>
         {
             if (_matchDuJeu) _serveur.Envoyer(new MessageProtocole { Type = "fermer-bulle" });
         };
         return ligne;
+    }
+
+    /// <summary>Les boutons « Appliquer » qui attendent la réponse du jeu, par consigne.</summary>
+    private readonly Dictionary<string, List<Action<string>>> _enAttente = new();
+
+    private void Appliquer(AdjointFM.Core.Consignes.ConsigneFM consigne, Action<string> resultat)
+    {
+        if (!_matchDuJeu || !_serveur.Envoyer(new MessageProtocole { Type = "appliquer", Actions = new[] { consigne } }))
+        {
+            resultat("Pas de match FM27 connecté : rien n'a été envoyé.");
+            return;
+        }
+        if (!_enAttente.TryGetValue(consigne.Libelle, out var liste))
+            _enAttente[consigne.Libelle] = liste = new List<Action<string>>();
+        liste.Add(resultat);
+    }
+
+    /// <summary>La réponse du plugin après une consigne (envoyée d'ici ou depuis la bulle du jeu).</summary>
+    private void ResultatConsigne(MessageProtocole message)
+    {
+        string texte = message.Texte ?? "";
+        _statut.Text = texte;
+        if (message.Titre != null && _enAttente.Remove(message.Titre, out var liste))
+            foreach (var rappel in liste)
+                rappel(texte);
     }
 
     private Bitmap? _photoAdjoint;

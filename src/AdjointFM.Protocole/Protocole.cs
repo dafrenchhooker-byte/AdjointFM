@@ -36,6 +36,13 @@ public sealed record MessageProtocole
     public string? Priorite { get; init; }
     public IReadOnlyList<string>? Suggestions { get; init; }
 
+    /// <summary>
+    /// Consignes applicables : avec « bulle » (bouton « Appliquer » dans le jeu),
+    /// ou avec « appliquer » (application → plugin : appliquer la première).
+    /// Le plugin répond « resultat » (Texte = ce qui s'est passé, Titre = libellé de la consigne).
+    /// </summary>
+    public IReadOnlyList<AdjointFM.Core.Consignes.ConsigneFM>? Actions { get; init; }
+
     public static MessageProtocole Pause { get; } = new() { Type = "pause" };
     public static MessageProtocole Reprise { get; } = new() { Type = "reprise" };
     public static MessageProtocole Inverser { get; } = new() { Type = "inverser" };

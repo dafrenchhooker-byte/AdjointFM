@@ -44,10 +44,11 @@ internal static class EspionConsignes
     }
 
     // Le nom du paramètre doit être celui de la méthode du jeu : « evt ».
-    private static void Avant(EventBase evt)
+    private static void Avant(EventSubsystem __instance, EventBase evt)
     {
         try
         {
+            AppliquerConsignes.Evenements ??= __instance;
             if (evt == null)
                 return;
             string type = evt.GetIl2CppType().Name;
@@ -59,6 +60,8 @@ internal static class EspionConsignes
             // v3 : les ordres envoyés au moteur du jeu passent par EventToPlugin (identifiant + cible + valeur).
             if (evt.TryCast<FM.GamePlugin.EventToPlugin>() is { } ordre)
             {
+                if (ordre.Target != null && ordre.Target.GetIl2CppType().Name == "MatchTacticReference")
+                    AppliquerConsignes.TactiqueVue = ordre.Target;
                 Ecrire($"{System.DateTime.Now:HH:mm:ss} ORDRE {ordre.ID} ({(uint)ordre.ID}) | Target={Reference(ordre.Target)} | Data={Valeur(ordre.DataToSend)}");
                 return;
             }

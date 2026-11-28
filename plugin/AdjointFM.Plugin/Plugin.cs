@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.7.5";
+    public const string Version = "0.8.0";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -50,6 +50,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
     {
         _client = new ClientCompagnon(ProtocoleJson.PortParDefaut);
         _client.Demarrer();
+        BulleEnJeu.QuandAppliquer = Appliquer;
     }
 
     private void Update()
@@ -65,6 +66,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
             else if (ordre.Type == "inverser") LecteurFM.InverserEquipes();
             else if (ordre.Type == "bulle") BulleEnJeu.Afficher(ordre);
             else if (ordre.Type == "fermer-bulle") BulleEnJeu.Fermer();
+            else if (ordre.Type == "appliquer" && ordre.Actions is { Count: > 0 } actions) Appliquer(actions[0]);
         }
 
         // La bulle de l'adjoint dans le jeu (affichage, durée).
@@ -115,6 +117,13 @@ public sealed class ComportementAdjoint : MonoBehaviour
             _derniereMinute = etat.Minute;
             _client.Envoyer(new MessageProtocole { Type = "etat", Etat = etat, Date = LecteurFM.LireDateDuJeu() });
         }
+    }
+
+    /// <summary>Bouton « Appliquer » (dans l'application ou dans la bulle) : on l'envoie à FM et on répond.</summary>
+    private void Appliquer(AdjointFM.Core.Consignes.ConsigneFM consigne)
+    {
+        string resultat = AppliquerConsignes.Appliquer(consigne);
+        _client?.Envoyer(new MessageProtocole { Type = "resultat", Titre = consigne.Libelle, Texte = resultat });
     }
 
     private void OnDestroy() => _client?.Dispose();

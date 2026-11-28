@@ -25,7 +25,9 @@ public sealed class CarteMessage
     public CarteMessage(Visages visages) => _visages = visages;
 
     /// <param name="fermer">Action de la petite croix (supprimer le message), ou null.</param>
-    public Control Construire(MessageAdjoint m, IBrush couleur, bool afficherQualite, Action? fermer = null)
+    /// <param name="appliquer">Bouton « Appliquer » : envoie la consigne au jeu, puis rappelle avec le résultat.</param>
+    public Control Construire(MessageAdjoint m, IBrush couleur, bool afficherQualite, Action? fermer = null,
+        Action<AdjointFM.Core.Consignes.ConsigneFM, Action<string>>? appliquer = null)
     {
         var contenu = new StackPanel { Spacing = 8 };
 
@@ -77,7 +79,9 @@ public sealed class CarteMessage
             if (m.ForcesNous.Count + m.FaiblessesNous.Count > 0)
                 vueNous.Children.Add(ForcesFaiblesses("Nous", m.ForcesNous, m.FaiblessesNous));
             if (m.Conseil != null)
-                vueNous.Children.Add(Conseil(m.Conseil, couleur));
+                vueNous.Children.Add(Conseil(m.Conseil, couleur, m.Actions.Count > 0));
+            foreach (var action in m.Actions)
+                vueNous.Children.Add(BoutonAppliquer(action, couleur, appliquer));
             foreach (var s in m.Suggestions.Where(s => s != m.Conseil).Take(2))
                 vueNous.Children.Add(Texte("→ " + s, 12, TexteDiscret));
             contenu.Children.Add(vueNous);
@@ -315,7 +319,39 @@ public sealed class CarteMessage
         return panneau;
     }
 
-    private static Control Conseil(string conseil, IBrush couleur) => new Border
+    /// <summary>Le bouton « Appliquer » d'une consigne, et la ligne qui dit ce que FM en a fait.</summary>
+    private static Control BoutonAppliquer(AdjointFM.Core.Consignes.ConsigneFM consigne, IBrush couleur,
+        Action<AdjointFM.Core.Consignes.ConsigneFM, Action<string>>? appliquer)
+    {
+        var bouton = new Button
+        {
+            Content = $"Appliquer : {consigne.Libelle}",
+            FontSize = 13,
+            FontWeight = FontWeight.SemiBold,
+            Background = couleur,
+            Foreground = Brushes.White,
+            Padding = new Thickness(12, 6),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            IsEnabled = appliquer != null,
+        };
+        ToolTip.SetTip(bouton, "L'adjoint change cette consigne d'équipe dans FM (comme si tu cliquais toi-même).");
+        var resultat = new TextBlock { FontSize = 12, Foreground = TexteDiscret, TextWrapping = TextWrapping.Wrap, IsVisible = false };
+        bouton.Click += (_, _) =>
+        {
+            bouton.IsEnabled = false;
+            bouton.Content = "Envoi à FM…";
+            appliquer?.Invoke(consigne, texte =>
+            {
+                resultat.Text = texte;
+                resultat.IsVisible = true;
+                bouton.Content = texte.StartsWith("Envoyé") ? $"✓ {consigne.Libelle}" : $"Réessayer : {consigne.Libelle}";
+                bouton.IsEnabled = !texte.StartsWith("Envoyé");
+            });
+        };
+        return new StackPanel { Spacing = 4, Children = { bouton, resultat } };
+    }
+
+    private static Control Conseil(string conseil, IBrush couleur, bool applicable = false) => new Border
     {
         Background = FondConseil,
         BorderBrush = couleur,
@@ -330,7 +366,12 @@ public sealed class CarteMessage
                 new TextBlock { Text = "CONSEIL", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = couleur },
                 new TextBlock { Text = conseil, FontSize = 14, TextWrapping = TextWrapping.Wrap },
                 // Tant que le bouton « Appliquer » n'existe pas, on le dit clairement.
-                new TextBlock { Text = "À faire toi-même dans FM (Tactique / consignes du joueur).", FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap },
+                new TextBlock
+                {
+                    Text = applicable ? "L'adjoint peut le faire pour toi : bouton ci-dessous."
+                                      : "À faire toi-même dans FM (Tactique / consignes du joueur).",
+                    FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap,
+                },
             },
         },
     };

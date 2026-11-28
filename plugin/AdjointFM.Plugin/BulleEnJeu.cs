@@ -16,7 +16,13 @@ namespace AdjointFM.Plugin;
 /// </summary>
 internal static class BulleEnJeu
 {
-    private sealed record Bulle(string Titre, string Texte, string[] Suggestions, string Priorite, float Duree);
+    private sealed record Bulle(string Titre, string Texte, string[] Suggestions, string Priorite, float Duree,
+        AdjointFM.Core.Consignes.ConsigneFM? Action);
+
+    /// <summary>Appelé quand on clique sur « Appliquer » dans la bulle.</summary>
+    public static Action<AdjointFM.Core.Consignes.ConsigneFM>? QuandAppliquer { get; set; }
+
+    private static Label? _bouton;
 
     private static readonly Queue<Bulle> File = new();
     private static Bulle? _actuelle;
@@ -38,7 +44,8 @@ internal static class BulleEnJeu
         var suggestions = message.Suggestions?.Take(2).ToArray() ?? Array.Empty<string>();
         float duree = Mathf.Clamp(6f + (texte.Length + suggestions.Sum(s => s.Length)) / 22f, 7f, 22f);
         while (File.Count >= 5) File.Dequeue(); // on garde les plus récentes
-        File.Enqueue(new Bulle(message.Titre ?? "Adjoint", texte, suggestions, message.Priorite ?? "Info", duree));
+        File.Enqueue(new Bulle(message.Titre ?? "Adjoint", texte, suggestions, message.Priorite ?? "Info", duree,
+            message.Actions?.FirstOrDefault()));
     }
 
     /// <summary>À appeler à chaque image (Update), avec l'écran de match s'il existe.</summary>
@@ -51,7 +58,13 @@ internal static class BulleEnJeu
             float maintenant = Time.unscaledTime;
             if (_actuelle != null)
             {
-                bool clic = ClicSurLaBulle();
+                bool clic = ClicSurLaBulle(out bool surLeBouton);
+                if (clic && surLeBouton && _actuelle.Action != null)
+                {
+                    var action = _actuelle.Action;
+                    try { QuandAppliquer?.Invoke(action); }
+                    catch (Exception e) { Plugin.Journal.LogWarning($"Bouton Appliquer : {e.Message}"); }
+                }
                 bool expiree = !JusquAuClic && maintenant > _finActuelle;
                 if (!clic && !expiree)
                 {
@@ -268,8 +281,9 @@ internal static class BulleEnJeu
     }
 
     /// <summary>Un clic gauche sur la bulle (lu avec l'Input System du jeu) ?</summary>
-    private static bool ClicSurLaBulle()
+    private static bool ClicSurLaBulle(out bool surLeBouton)
     {
+        surLeBouton = false;
         if (_forcerFermeture)
         {
             _forcerFermeture = false;
@@ -284,6 +298,7 @@ internal static class BulleEnJeu
             // Coordonnées de l'écran (origine en bas) → coordonnées de l'interface (origine en haut, mise à l'échelle).
             float echelle = Screen.width > 0 ? _racine.worldBound.width / Screen.width : 1f;
             var p = new Vector2(ecranPos.x * echelle, (Screen.height - ecranPos.y) * echelle);
+            surLeBouton = _bouton != null && _bouton.resolvedStyle.display != DisplayStyle.None && _bouton.worldBound.Contains(p);
             return _cadre.worldBound.Contains(p);
         }
         catch (Exception)
@@ -318,6 +333,39 @@ internal static class BulleEnJeu
             });
             _suggestions.Add(ligne);
         }
+
+        // Le bouton « Appliquer » (seulement si l'adjoint sait appliquer la consigne).
+        if (_bouton == null)
+        {
+            _bouton = new Label { pickingMode = PickingMode.Ignore };
+            if (_modele != null)
+                Style(_bouton, s => s.unityFontDefinition = new StyleFontDefinition(_modele.resolvedStyle.unityFontDefinition));
+            Style(_bouton, s =>
+            {
+                s.fontSize = new StyleLength(14f);
+                s.color = new StyleColor(Color.white);
+                s.marginTop = new StyleLength(8f);
+                s.paddingTop = new StyleLength(6f);
+                s.paddingBottom = new StyleLength(6f);
+                s.paddingLeft = new StyleLength(12f);
+                s.paddingRight = new StyleLength(12f);
+                s.alignSelf = new StyleEnum<Align>(Align.FlexStart);
+                s.borderTopLeftRadius = new StyleLength(6f);
+                s.borderTopRightRadius = new StyleLength(6f);
+                s.borderBottomLeftRadius = new StyleLength(6f);
+                s.borderBottomRightRadius = new StyleLength(6f);
+                s.whiteSpace = new StyleEnum<WhiteSpace>(WhiteSpace.Normal);
+            });
+        }
+        _suggestions.Add(_bouton);
+        if (b.Action != null)
+        {
+            _bouton.text = $"✔ Appliquer : {b.Action.Libelle}";
+            Style(_bouton, s => s.backgroundColor = new StyleColor(couleur));
+            Style(_bouton, s => s.display = new StyleEnum<DisplayStyle>(DisplayStyle.Flex));
+        }
+        else
+            Style(_bouton, s => s.display = new StyleEnum<DisplayStyle>(DisplayStyle.None));
 
         _cadre!.style.display = new StyleEnum<DisplayStyle>(DisplayStyle.Flex);
         _cadre.BringToFront();

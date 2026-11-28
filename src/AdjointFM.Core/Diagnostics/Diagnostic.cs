@@ -59,5 +59,8 @@ public sealed record Diagnostic
     public IReadOnlyDictionary<string, string> Details { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Quelques chiffres « pour convaincre » (nous / eux), affichés en barres sur la fiche.</summary>
+    /// <summary>Une consigne que le bouton « Appliquer » peut envoyer à FM (sinon : conseil à lire).</summary>
+    public AdjointFM.Core.Consignes.ConsigneFM? AAppliquer { get; init; }
+
     public IReadOnlyList<AdjointFM.Core.Messages.StatComparee> Preuves { get; init; } = Array.Empty<AdjointFM.Core.Messages.StatComparee>();
 }

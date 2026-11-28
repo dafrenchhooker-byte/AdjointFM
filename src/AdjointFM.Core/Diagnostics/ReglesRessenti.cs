@@ -1,4 +1,5 @@
 using AdjointFM.Core.Adjoint;
+using AdjointFM.Core.Consignes;
 using AdjointFM.Core.Match;
 using AdjointFM.Core.Messages;
 
@@ -22,7 +23,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
         double possession = ctx.PartPossessionNous();
         int ecart = ctx.Actuel.Nous.Score - ctx.Actuel.Adversaire.Score;
 
-        Diagnostic Idee(string id, string ressenti, string preuve, string consigne, double gravite, string? autre = null, params StatComparee[] preuves) => new()
+        Diagnostic Idee(string id, string ressenti, string preuve, string consigne, double gravite, string? autre = null, ConsigneFM? applicable = null, params StatComparee[] preuves) => new()
         {
             Id = $"ressenti-{id}",
             Type = TypeProbleme.Opportunite,
@@ -36,6 +37,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             Vague = ressenti,
             Details = ReglesDeBase.Details(("consigne", consigne)),
             Preuves = preuves,
+            AAppliquer = applicable,
         };
 
         // 1. Un couloir où ça passe bien chez nous : on insiste.
@@ -49,7 +51,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
                     yield return Idee($"couloir-{couloir}",
                         $"J'ai l'impression que ça passe facilement sur notre côté {nom}, on devrait insister.",
                         $"{ReglesDeBase.Pct(part)} de nos attaques passent par là depuis {ctx.Minutes} min",
-                        couloir == Couloir.Gauche ? "Concentrer le jeu à gauche" : "Concentrer le jeu à droite", 0.5, null,
+                        couloir == Couloir.Gauche ? "Concentrer le jeu à gauche" : "Concentrer le jeu à droite", 0.5, null, null,
                         new StatComparee($"Attaques côté {nom}", entrees[couloir], eux.EntreesParCouloir[couloir]),
                         new StatComparee($"xG côté {nom}", Math.Round(nous.XgParCouloir[couloir], 2), Math.Round(eux.XgParCouloir[couloir], 2)));
             }
@@ -62,7 +64,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             yield return Idee("bloc-bas",
                 "Ils se sont regroupés devant leur surface : il faut les étirer.",
                 ontRecule ? "Ils viennent de passer en mode prudent" : $"{ReglesDeBase.Pct(possession)} de possession mais très peu d'occasions",
-                "Exploiter la largeur", 0.5, "Tenter davantage de frappes de loin",
+                "Exploiter la largeur", 0.5, "Tenter davantage de frappes de loin", CatalogueConsignes.TirsDeLoinEncourager,
                 new StatComparee("Possession", possession, 1 - possession, Pourcentage: true),
                 new StatComparee("Tirs", nous.Tirs, eux.Tirs),
                 new StatComparee("Occasions franches", nous.OccasionsFranches, eux.OccasionsFranches));
@@ -72,7 +74,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             yield return Idee("contres",
                 "Ils nous font mal en contre-attaque, on se découvre trop.",
                 $"{eux.ContreAttaques} contres adverses en {ctx.Minutes} min",
-                "Prévenir les contres", 0.55, "Garder un milieu en couverture quand on attaque",
+                "Prévenir les contres", 0.55, "Garder un milieu en couverture quand on attaque", CatalogueConsignes.Regroupement,
                 new StatComparee("Contre-attaques", nous.ContreAttaques, eux.ContreAttaques),
                 new StatComparee("Occasions franches", nous.OccasionsFranches, eux.OccasionsFranches));
 
@@ -82,7 +84,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             yield return Idee("pressing-adverse",
                 "On a du mal à sortir le ballon, ils nous étouffent.",
                 $"{nous.PassesReussies} passes réussies sur {nous.PassesTentees} en {ctx.Minutes} min, et des phases sous pression",
-                "Jouer plus direct", 0.55, "Viser l'attaquant en pivot pour sauter le milieu",
+                "Jouer plus direct", 0.55, "Viser l'attaquant en pivot pour sauter le milieu", CatalogueConsignes.SortiesLongues,
                 new StatComparee("Passes réussies", Taux(nous), Taux(eux), Pourcentage: true),
                 new StatComparee("Phases sous pression", nous.PhasesSousPression, eux.PhasesSousPression));
 
@@ -91,7 +93,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             yield return Idee("presser",
                 "Ils sont fébriles à la relance, on peut les presser plus haut.",
                 $"Ils ne réussissent que {ReglesDeBase.Pct((double)eux.PassesReussies / eux.PassesTentees)} de leurs passes depuis {ctx.Minutes} min",
-                "Contre-pressing", 0.5, "Monter la ligne d'engagement",
+                "Contre-pressing", 0.5, "Monter la ligne d'engagement", CatalogueConsignes.ContrePressing,
                 new StatComparee("Passes réussies", Taux(nous), Taux(eux), Pourcentage: true),
                 new StatComparee("Pressings réussis", nous.PressingsReussis, eux.PressingsReussis));
 
@@ -100,7 +102,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             yield return Idee("profondeur",
                 "Leur défense laisse de l'espace dans son dos, il faut le chercher.",
                 $"{nous.PassesDansLeDos} ballons joués dans leur dos en {ctx.Minutes} min",
-                "Passes dans la profondeur", 0.5, null,
+                "Passes dans la profondeur", 0.5, null, CatalogueConsignes.PasserDansLesEspaces,
                 new StatComparee("Ballons dans le dos", nous.PassesDansLeDos, eux.PassesDansLeDos),
                 new StatComparee("Occasions franches", nous.OccasionsFranches, eux.OccasionsFranches));
 
@@ -109,7 +111,7 @@ public sealed class RegleRessenti : IRegleDiagnostic
             yield return Idee("patience",
                 "On se crée les bonnes occasions, le but va venir : surtout on ne change rien.",
                 $"{nous.OccasionsFranches} occasions franches en {ctx.Minutes} min",
-                "Garder la même approche", 0.45, "Demander plus de sang-froid à la finition",
+                "Garder la même approche", 0.45, "Demander plus de sang-froid à la finition", null,
                 new StatComparee("Occasions franches", nous.OccasionsFranches, eux.OccasionsFranches),
                 new StatComparee("Tirs cadrés", nous.TirsCadres, eux.TirsCadres));
     }

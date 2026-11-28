@@ -54,6 +54,9 @@ public sealed record MessageAdjoint
     /// <summary>Le conseil principal, mis en avant.</summary>
     public string? Conseil { get; init; }
 
+    /// <summary>Les consignes que l'adjoint peut appliquer lui-même dans FM (bouton « Appliquer »).</summary>
+    public IReadOnlyList<AdjointFM.Core.Consignes.ConsigneFM> Actions { get; init; } = Array.Empty<AdjointFM.Core.Consignes.ConsigneFM>();
+
     /// <summary>Les joueurs adverses (en forme, en dessous, avertis), pour la vue « eux ».</summary>
     public IReadOnlyList<JoueurCite> JoueursAdverses { get; init; } = Array.Empty<JoueurCite>();
 
