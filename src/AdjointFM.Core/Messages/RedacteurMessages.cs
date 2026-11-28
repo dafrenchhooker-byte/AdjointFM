@@ -565,9 +565,11 @@ public sealed class RedacteurMessages
                 break;
             case TypeConstat.CartonJaune when CampDe(c) == "nous" && c.Details.ContainsKey("joueur") && c.Details["joueur"].Length > 0:
                 yield return $"Demander à {c.Details["joueur"]} de lever le pied dans les duels";
-                if ((c.Details.TryGetValue("note", out var n) && double.TryParse(n.Replace(',', '.'),
+                if (c.Minute >= Joueurs.MinuteChangementAverti
+                    && (c.Details.TryGetValue("note", out var n) && double.TryParse(n.Replace(',', '.'),
                          System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var note) && note <= 6.4)
-                    || (c.Details.TryGetValue("fautes", out var f) && int.TryParse(f, out var nf) && nf >= 2))
+                    || c.Minute >= Joueurs.MinuteChangementAverti
+                    && c.Details.TryGetValue("fautes", out var f) && int.TryParse(f, out var nf) && nf >= 2)
                     yield return $"Le remplacer avant un deuxième carton : il n'est pas dans un bon jour";
                 break;
             case TypeConstat.CartonJaune when CampDe(c) == "adversaire":

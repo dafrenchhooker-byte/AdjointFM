@@ -441,7 +441,8 @@ public sealed class FenetreAdjoint : Window
         };
         var ligne = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 12, 0) };
         ligne.Children.Add(Ancrer(Avatar(couleur), Dock.Left));
-        ligne.Children.Add(_cartes.Construire(message, couleur, _config.AfficherQualite));
+        ligne.Children.Add(_cartes.Construire(message, couleur, _config.AfficherQualite,
+            fermer: () => _messages.Children.Remove(ligne)));
         // Un clic sur le message ferme aussi la bulle affichée dans le jeu.
         ligne.PointerPressed += (_, _) =>
         {

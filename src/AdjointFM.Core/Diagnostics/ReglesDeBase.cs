@@ -170,7 +170,8 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
                 symptomes.Add($"{d.PassesReussies} passes réussies sur {d.PassesTentees} ({ReglesDeBase.Pct(tauxPasses)})");
                 suggestions.Add($"Demander à {joueur.Nom} de jouer simple (passes plus courtes)");
             }
-            suggestions.Add($"Envisager de remplacer {joueur.Nom}");
+            if (ctx.Actuel.Minute >= Joueurs.MinuteChangementMeforme)
+                suggestions.Add($"Envisager de remplacer {joueur.Nom}");
 
             // Un joueur en difficulté est important, rarement urgent : plafond à 0,78.
             double gravite = 0.3
@@ -265,7 +266,9 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
                 Suggestions = new[]
                 {
                     $"Demander à {joueur.Nom} de lever le pied dans les duels",
-                    $"Remplacer {joueur.Nom} avant qu'il ne soit expulsé",
+                    ctx.Actuel.Minute >= Joueurs.MinuteChangementAverti
+                        ? $"Remplacer {joueur.Nom} avant qu'il ne soit expulsé"
+                        : $"Le décaler pour qu'il soit moins exposé aux duels",
                 },
                 Vague = "Attention aux cartons, on est sur le fil.",
                 JoueurId = joueur.Id,

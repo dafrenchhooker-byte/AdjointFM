@@ -24,17 +24,37 @@ public sealed class CarteMessage
 
     public CarteMessage(Visages visages) => _visages = visages;
 
-    public Control Construire(MessageAdjoint m, IBrush couleur, bool afficherQualite)
+    /// <param name="fermer">Action de la petite croix (supprimer le message), ou null.</param>
+    public Control Construire(MessageAdjoint m, IBrush couleur, bool afficherQualite, Action? fermer = null)
     {
         var contenu = new StackPanel { Spacing = 8 };
 
-        contenu.Children.Add(new TextBlock
+        var entete = new DockPanel();
+        if (fermer != null)
+        {
+            var croix = new Button
+            {
+                Content = "×",
+                FontSize = 16,
+                Padding = new Thickness(6, 0),
+                MinHeight = 0,
+                Background = Brushes.Transparent,
+                Foreground = TexteDiscret,
+                VerticalAlignment = VerticalAlignment.Top,
+            };
+            ToolTip.SetTip(croix, "Supprimer ce message");
+            croix.Click += (_, _) => fermer();
+            entete.Children.Add(Ancrer(croix, Dock.Right));
+        }
+        entete.Children.Add(new TextBlock
         {
             Text = $"{m.Titre}  ·  {m.Minute}'",
             FontWeight = FontWeight.Bold,
             Foreground = couleur,
             FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center,
         });
+        contenu.Children.Add(entete);
 
         bool structure = m.Verdict != null || m.Accroche != null || m.Stats.Count > 0 || m.Joueurs.Count > 0;
         if (!structure)

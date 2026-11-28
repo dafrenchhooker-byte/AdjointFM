@@ -191,15 +191,16 @@ public class MomentsFortsTests
         a.DefinirEffectif(new[] { new FicheEffectif(104, "Dupont", 3, 0, false, true) });
         var adjoint = Adjoint();
         var messages = new List<Messages.MessageAdjoint>();
-        for (int minute = 0; minute <= 30; minute++)
+        for (int minute = 0; minute <= 40; minute++)
         {
             a.Ajouter(E(minute % 3 == 0 ? "EventLoseControlOfBall" : "EventPassShortForward", 104), minute);
             if (minute is 8 or 15) a.Ajouter(E("EventFoulTrip", 104), minute);
-            if (minute == 25) a.Ajouter(E("EventYellowCard", 104), minute);
+            // Après la 30e : avant, l'adjoint ne propose pas encore de changement pour un averti.
+            if (minute == 35) a.Ajouter(E("EventYellowCard", 104), minute);
             messages.AddRange(adjoint.Minute(a.Photo("m", minute, minute.ToString(), 0, 0, false)).Messages);
         }
         var carton = Assert.Single(messages, m => m.Titre == "Carton jaune chez nous");
-        Assert.Equal(25, carton.Minute);
+        Assert.Equal(35, carton.Minute);
         Assert.Contains("Dupont vient de prendre un jaune", carton.Texte);
         Assert.Contains(carton.Suggestions, s => s.Contains("deuxième carton"));
         Assert.Equal(Messages.PrioriteMessage.Important, carton.Priorite);

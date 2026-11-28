@@ -5,12 +5,18 @@ using AdjointFM.Core.Suivi;
 namespace AdjointFM.Core.Diagnostics;
 
 /// <summary>Outils communs aux règles sur les joueurs.</summary>
-internal static class Joueurs
+public static class Joueurs
 {
     public static List<EvaluationJoueur> Fiables(ContexteDiagnostic ctx, Camp camp) =>
         Evaluateur.Equipe(ctx.Actuel, camp).Where(e => e.Fiable && e.Joueur.EnJeu).ToList();
 
     public static int Ecart(ContexteDiagnostic ctx) => ctx.Actuel.Nous.Score - ctx.Actuel.Adversaire.Score;
+
+    /// <summary>Avant cette minute, l'adjoint ne propose pas de sortir un joueur pour méforme.</summary>
+    public const int MinuteChangementMeforme = 55;
+
+    /// <summary>Avant cette minute, pas de changement proposé pour un joueur averti.</summary>
+    public const int MinuteChangementAverti = 30;
 
     public static string Avec(EtatJoueur j) => j.Numero > 0 ? $"{j.Nom} (n°{j.Numero})" : j.Nom;
 
@@ -63,9 +69,13 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                     suggestions.Add($"Le rassurer : il se crée des occasions, il faut rester patient");
                     break;
             }
-            suggestions.Add(ecart >= 2 && ctx.Actuel.Minute >= 55
-                ? $"Le match est maîtrisé : c'est le bon moment pour sortir {j.Nom}"
-                : $"Envisager de remplacer {j.Nom}");
+            // Pas de changement pour méforme avant l'heure de jeu : il a le temps de se reprendre.
+            if (ctx.Actuel.Minute >= Joueurs.MinuteChangementMeforme)
+                suggestions.Add(ecart >= 2
+                    ? $"Le match est maîtrisé : c'est le bon moment pour sortir {j.Nom}"
+                    : $"Envisager de remplacer {j.Nom}");
+            else if (suggestions.Count == 0)
+                suggestions.Add($"Lui parler : il a le temps de se reprendre");
 
             yield return new Diagnostic
             {
