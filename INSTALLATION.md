@@ -6,6 +6,7 @@ Il y a deux morceaux :
 |---|---|---|
 | **L'application AdjointFM** (`AdjointFM.exe`) | La fenêtre de l'adjoint, toujours au premier plan, à côté du jeu | ✅ Prête : fonctionne en **mode démo** sans le jeu |
 | **Le plugin** (BepInEx, dans FM27) | Lit le match dans le jeu, l'envoie à l'application, applique les pauses | 🔶 Version 1 écrite (horloge, score, événements, statistiques, pause), **à tester en jeu** |
+
 ---
 
 ## A. Tester l'adjoint tout de suite (sans le jeu)
