@@ -57,4 +57,7 @@ public sealed record Diagnostic
     public string? JoueurId { get; init; }
 
     public IReadOnlyDictionary<string, string> Details { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Quelques chiffres « pour convaincre » (nous / eux), affichés en barres sur la fiche.</summary>
+    public IReadOnlyList<AdjointFM.Core.Messages.StatComparee> Preuves { get; init; } = Array.Empty<AdjointFM.Core.Messages.StatComparee>();
 }

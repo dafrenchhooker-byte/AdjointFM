@@ -154,6 +154,7 @@ public sealed class RedacteurMessages
                     ? Ponctuer(diagnostic.Cause) + (tendance != null ? " " + tendance : "")
                     : $"{Ponctuer(diagnostic.Symptome)} {Ponctuer(diagnostic.Cause)}",
             Conseil = suggestions.FirstOrDefault(),
+            Stats = perception.Precise ? diagnostic.Preuves : Array.Empty<StatComparee>(),
             Joueurs = diagnostic.JoueurId != null
                 ? Citer(etat, diagnostic.JoueurId, TonaliteDe(diagnostic.Type), "")
                     .Select(j => perception.Precise ? j : SansDetail(j)).ToList()
