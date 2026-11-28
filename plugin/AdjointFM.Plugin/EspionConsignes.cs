@@ -35,6 +35,7 @@ internal static class EspionConsignes
             // viennent de l'interface (option UpdateHandler = « transmettre au jeu »).
             var ecriture = AccessTools.Method(typeof(Bindings), nameof(Bindings.SetInternal));
             harmony.Patch(ecriture, prefix: new HarmonyMethod(typeof(EspionConsignes), nameof(AvantEcriture)));
+            EspionPont.Installer(harmony);
             Plugin.Journal.LogInfo("Espion des consignes installé (BepInEx\\AdjointFM-espion.txt).");
         }
         catch (Exception e)
@@ -305,6 +306,10 @@ internal static class EspionConsignes
         }
         return "{" + string.Join("; ", morceaux) + "}";
     }
+
+    internal static string DecrireReference(InteropReference r) => Reference(r);
+    internal static string DecrireValeur(TypedValue? v) => Valeur(v);
+    internal static void EcrireLigne(string ligne) => Ecrire(ligne);
 
     private static void Ecrire(string ligne)
     {
