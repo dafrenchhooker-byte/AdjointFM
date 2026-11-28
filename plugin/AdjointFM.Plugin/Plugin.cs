@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.8.0";
+    public const string Version = "0.8.1";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -39,6 +39,7 @@ public sealed class Plugin : BasePlugin
 public sealed class ComportementAdjoint : MonoBehaviour
 {
     private ClientCompagnon? _client;
+    private static ClientCompagnon? _clientActuel;
     private float _prochaineLecture;
     private int _derniereMinute = -1;
     private string? _matchId;
@@ -50,6 +51,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
     {
         _client = new ClientCompagnon(ProtocoleJson.PortParDefaut);
         _client.Demarrer();
+        _clientActuel = _client;
         BulleEnJeu.QuandAppliquer = Appliquer;
     }
 
@@ -121,10 +123,10 @@ public sealed class ComportementAdjoint : MonoBehaviour
     }
 
     /// <summary>Bouton « Appliquer » (dans l'application ou dans la bulle) : on l'envoie à FM et on répond.</summary>
-    private void Appliquer(AdjointFM.Core.Consignes.ConsigneFM consigne)
+    private static void Appliquer(AdjointFM.Core.Consignes.ConsigneFM consigne)
     {
         string resultat = AppliquerConsignes.Appliquer(consigne);
-        _client?.Envoyer(new MessageProtocole { Type = "resultat", Titre = consigne.Libelle, Texte = resultat });
+        _clientActuel?.Envoyer(new MessageProtocole { Type = "resultat", Titre = consigne.Libelle, Texte = resultat });
     }
 
     private void OnDestroy() => _client?.Dispose();

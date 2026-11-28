@@ -429,11 +429,12 @@ public sealed class RegleDominationSterile : IRegleDiagnostic
             Cause = "On a le ballon mais on ne se crée rien : jeu trop lent ou trop prévisible",
             Suggestions = new[]
             {
-                "Jouer plus direct et accélérer le rythme",
+                "Jouer dans les espaces plutôt que dans les pieds, et accélérer le rythme",
                 "Chercher plus de centres et de frappes de loin",
                 "Faire entrer un joueur qui attaque la profondeur",
             },
             Vague = "On a le ballon mais on n'en fait rien.",
+            AAppliquer = AdjointFM.Core.Consignes.CatalogueConsignes.PasserDansLesEspaces,
             Details = ReglesDeBase.Details(("possession", ReglesDeBase.N(possession)), ("xg", ReglesDeBase.N(nous.Xg))),
         };
     }

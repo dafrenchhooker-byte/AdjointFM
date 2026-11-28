@@ -53,39 +53,42 @@ public static class ConsignesJoueur
 /// <summary>
 /// Les consignes d'équipe relevées avec l'espion (FM27, écran « Consignes d'équipe »).
 /// Seuls les boutons à choix (pas les curseurs, qui passent par un autre chemin) sont ici.
+/// Choix : 0 = bouton de gauche, 1 = Standard (aucun bouton), 2 = bouton de droite
+/// (vérifié avec l'espion le 28/11 : tous les boutons de gauche, puis tous ceux de droite).
 /// Les numéros sont ceux de l'ordre « EventFmxSetTacticTeamInstruction ».
 /// </summary>
 public static class CatalogueConsignes
 {
     public static readonly ConsigneFM PlusDeDiscipline = Equipe("Liberté créative : Plus de discipline", 5, 0);
-    public static readonly ConsigneFM PlusDExpression = Equipe("Liberté créative : Plus d'expression", 5, 1);
+    public static readonly ConsigneFM PlusDExpression = Equipe("Liberté créative : Plus d'expression", 5, 2);
     public static readonly ConsigneFM ObtenirCoupsFrancs = Equipe("Obtenir des coups de pied arrêtés", 6, 1);
     public static readonly ConsigneFM CentrerDeLoin = Equipe("Patience : Centrer de loin", 18, 0);
-    public static readonly ConsigneFM JouerDansLaSurface = Equipe("Patience : Jouer le ballon dans la surface", 18, 1);
+    public static readonly ConsigneFM JouerDansLaSurface = Equipe("Patience : Jouer le ballon dans la surface", 18, 2);
     public static readonly ConsigneFM TirsDeLoinDissuader = Equipe("Tirs de loin : Dissuader", 27, 0);
-    public static readonly ConsigneFM TirsDeLoinEncourager = Equipe("Tirs de loin : Encourager", 27, 1);
+    public static readonly ConsigneFM TirsDeLoinEncourager = Equipe("Tirs de loin : Encourager", 27, 2);
     public static readonly ConsigneFM PasserDansLesPieds = Equipe("Réception des passes : Passer dans les pieds", 20, 0);
-    public static readonly ConsigneFM PasserDansLesEspaces = Equipe("Réception des passes : Passer dans les espaces", 20, 1);
+    public static readonly ConsigneFM PasserDansLesEspaces = Equipe("Réception des passes : Passer dans les espaces", 20, 2);
     public static readonly ConsigneFM ResterEnPlace = Equipe("Transition offensive : Rester en place", 3, 0);
-    public static readonly ConsigneFM ContreAttaque = Equipe("Transition offensive : Contre-attaque", 3, 1);
+    public static readonly ConsigneFM ContreAttaque = Equipe("Transition offensive : Contre-attaque", 3, 2);
     public static readonly ConsigneFM SortiesCourtes = Equipe("Sorties de but : Courtes", 29, 0);
-    public static readonly ConsigneFM SortiesLongues = Equipe("Sorties de but : Longues", 29, 1);
+    public static readonly ConsigneFM SortiesLongues = Equipe("Sorties de but : Longues", 29, 2);
     public static readonly ConsigneFM RalentirLeRythme = Equipe("Relances GB : Ralentissez le rythme", 17, 0);
-    public static readonly ConsigneFM RelancesRapides = Equipe("Relances GB : Relances rapides", 17, 1);
+    public static readonly ConsigneFM RelancesRapides = Equipe("Relances GB : Relances rapides", 17, 2);
     public static readonly ConsigneFM DribblesDissuader = Equipe("Dribbles : Dissuader", 19, 0);
-    public static readonly ConsigneFM DribblesEncourager = Equipe("Dribbles : Encourager", 19, 1);
+    public static readonly ConsigneFM DribblesEncourager = Equipe("Dribbles : Encourager", 19, 2);
 
     // Sans le ballon (relevé du 28/11, écran « Sans le ballon »).
     public static readonly ConsigneFM LigneResterPlusHaut = Equipe("Ligne défensive : Rester plus haut", 15, 0);
-    public static readonly ConsigneFM LigneResterPlusBas = Equipe("Ligne défensive : Rester plus bas", 15, 1);
+    public static readonly ConsigneFM LigneResterPlusBas = Equipe("Ligne défensive : Rester plus bas", 15, 2);
     public static readonly ConsigneFM Regroupement = Equipe("Transition défensive : Regroupement", 11, 0);
-    public static readonly ConsigneFM ContrePressing = Equipe("Transition défensive : Contre-pressing", 11, 1);
+    public static readonly ConsigneFM ContrePressing = Equipe("Transition défensive : Contre-pressing", 11, 2);
     public static readonly ConsigneFM NePasSeJeter = Equipe("En taclant : Ne pas se jeter", 12, 0);
-    public static readonly ConsigneFM SEngagerPlus = Equipe("En taclant : S'engager plus", 12, 1);
+    public static readonly ConsigneFM SEngagerPlus = Equipe("En taclant : S'engager plus", 12, 2);
     public static readonly ConsigneFM EmpecherDeCentrer = Equipe("Pressing sur centres : Empêcher de centrer", 22, 0);
-    public static readonly ConsigneFM LaisserCentrer = Equipe("Pressing sur centres : Laisser centrer", 22, 1);
+    public static readonly ConsigneFM LaisserCentrer = Equipe("Pressing sur centres : Laisser centrer", 22, 2);
     public static readonly ConsigneFM AttirerVersLAxe = Equipe("Piège du pressing : Attirer vers l'axe", 23, 0);
-    public static readonly ConsigneFM PressingVersLesCotes = Equipe("Piège du pressing : Pressing vers les côtés", 23, 1);
+    // À confirmer : le dernier relevé a donné 0 au lieu de 2 (non utilisé par l'adjoint pour l'instant).
+    public static readonly ConsigneFM PressingVersLesCotes = Equipe("Piège du pressing : Pressing vers les côtés", 23, 2);
 
     public static IReadOnlyList<ConsigneFM> Toutes { get; } = new[]
     {
