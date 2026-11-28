@@ -126,7 +126,7 @@ public class AdjointEnMatchTests
     }
 
     [Fact]
-    public void Un_adjoint_vague_ne_cite_ni_nom_ni_chiffre()
+    public void Un_adjoint_vague_ne_donne_pas_de_chiffres()
     {
         var vagues = Graines(40)
             .SelectMany(g => Jouer(Scenarios.RemontadeAdverse, 6, g))
@@ -135,11 +135,11 @@ public class AdjointEnMatchTests
             .ToList();
 
         Assert.NotEmpty(vagues);
+        // Il peut nommer les joueurs (sinon on ne sait pas de qui il parle), mais sans chiffres ni notes.
         Assert.All(vagues, m =>
         {
-            Assert.DoesNotContain("Dupont", m.Texte);
-            Assert.DoesNotContain("Silva", m.Texte);
             Assert.False(m.Texte.Any(char.IsDigit), m.Texte);
+            Assert.All(m.Joueurs, j => Assert.Null(j.Note));
         });
     }
 }

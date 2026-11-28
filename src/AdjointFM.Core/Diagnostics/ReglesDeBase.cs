@@ -192,7 +192,7 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
                     ? $"{joueur.Nom} est dominé dans les duels"
                     : $"{joueur.Nom} est en difficulté balle au pied, sous pression",
                 Suggestions = suggestions,
-                Vague = $"Un de nos {Postes.Ligne(joueur.Poste)} n'est pas dans son match.",
+                Vague = $"{joueur.Nom} n'est pas dans son match.",
                 JoueurId = joueur.Id,
                 Details = ReglesDeBase.Details(
                     ("joueur", joueur.Nom), ("taux_duels", ReglesDeBase.N(tauxDuels)), ("taux_passes", ReglesDeBase.N(tauxPasses))),
@@ -225,7 +225,7 @@ public sealed class RegleFatigue : IRegleDiagnostic
                            (joueur.CartonJaune ? ", et il est averti" : ""),
                 Cause = "Il fatigue : risque de blessure et de baisse de niveau",
                 Suggestions = suggestions,
-                Vague = "Certains joueurs commencent à tirer la langue.",
+                Vague = $"{joueur.Nom} commence à tirer la langue.",
                 JoueurId = joueur.Id,
                 Details = ReglesDeBase.Details(("joueur", joueur.Nom), ("condition", ReglesDeBase.N(joueur.Condition))),
             };
@@ -270,7 +270,7 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
                         ? $"Remplacer {joueur.Nom} avant qu'il ne soit expulsé"
                         : $"Le décaler pour qu'il soit moins exposé aux duels",
                 },
-                Vague = "Attention aux cartons, on est sur le fil.",
+                Vague = $"Attention à {joueur.Nom}, il est sur le fil avec son carton.",
                 JoueurId = joueur.Id,
                 Details = ReglesDeBase.Details(("joueur", joueur.Nom), ("duels", d.DuelsDisputes), ("perdus", perdus)),
             };

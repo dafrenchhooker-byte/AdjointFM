@@ -153,8 +153,9 @@ public sealed class RedacteurMessages
                     ? Ponctuer(diagnostic.Cause) + (tendance != null ? " " + tendance : "")
                     : $"{Ponctuer(diagnostic.Symptome)} {Ponctuer(diagnostic.Cause)}",
             Conseil = suggestions.FirstOrDefault(),
-            Joueurs = perception.Precise && diagnostic.JoueurId != null
+            Joueurs = diagnostic.JoueurId != null
                 ? Citer(etat, diagnostic.JoueurId, TonaliteDe(diagnostic.Type), "")
+                    .Select(j => perception.Precise ? j : SansDetail(j)).ToList()
                 : Array.Empty<JoueurCite>(),
         };
     }
@@ -286,8 +287,9 @@ public sealed class RedacteurMessages
             }
             : type switch
             {
-                TypeProbleme.JoueurEnForme => "Plusieurs joueurs font un bon match.",
-                TypeProbleme.JoueurEnDifficulte => "Plusieurs joueurs ne sont pas dans leur match.",
+                // Vague = sans chiffres, mais toujours en disant de qui on parle.
+                TypeProbleme.JoueurEnForme => $"{string.Join(", ", diagnostics.Select(Joueur))} font un bon match.",
+                TypeProbleme.JoueurEnDifficulte => $"{string.Join(", ", diagnostics.Select(Joueur))} ne sont pas dans leur match.",
                 _ => diagnostics[0].Vague,
             };
 
@@ -313,15 +315,17 @@ public sealed class RedacteurMessages
                 _ => diagnostics[0].Vague,
             },
             Conseil = suggestions.FirstOrDefault(),
-            Joueurs = perception.Precise
-                ? diagnostics.SelectMany(d => Citer(etat, d.JoueurId, TonaliteDe(type), "")).ToList()
-                : Array.Empty<JoueurCite>(),
+            Joueurs = diagnostics.SelectMany(d => Citer(etat, d.JoueurId, TonaliteDe(type), ""))
+                .Select(j => perception.Precise ? j : SansDetail(j)).ToList(),
         };
     }
 
     private static string Pct(double v) => $"{Math.Round(v * 100):0} %";
 
     // ------------------------------------------------------- contenu structuré
+
+    /// <summary>Un adjoint « vague » sait de qui il parle, mais ne donne ni note ni chiffres.</summary>
+    private static JoueurCite SansDetail(JoueurCite j) => j with { Note = null, Details = Array.Empty<string>() };
 
     private static Tonalite TonaliteDe(TypeProbleme t) => t switch
     {

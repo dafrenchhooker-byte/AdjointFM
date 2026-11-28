@@ -88,13 +88,27 @@ internal static class BulleEnJeu
         if (_cadre != null && _cadre.panel != null)
             return true;
 
-        VisualElement? racine = ecran.m_matchHeader?.panel?.visualTree
-                                ?? ecran.m_matchOverviewRoot?.panel?.visualTree
-                                ?? ecran.m_fullscreenMatchSimulationRoot?.panel?.visualTree;
-        if (racine == null)
+        // On cherche un vrai texte de l'écran de match : il porte la police et le thème du jeu.
+        var arbre = ecran.m_matchHeader?.panel?.visualTree
+                    ?? ecran.m_matchOverviewRoot?.panel?.visualTree
+                    ?? ecran.m_fullscreenMatchSimulationRoot?.panel?.visualTree;
+        if (arbre == null)
             return false;
+        _modele = ChercherUnTexte(ecran.m_matchHeader, 0) ?? ChercherUnTexte(arbre, 0);
 
-        // Position : la bulle capte les clics (pour la fermer) au lieu de les laisser passer au jeu.
+        // La bulle va DANS le conteneur racine du document qui contient ce texte (c'est lui qui
+        // porte le thème, donc la police), et non au-dessus de lui (sinon : aucun texte affiché).
+        VisualElement racine = arbre;
+        if (_modele != null)
+        {
+            VisualElement courant = _modele;
+            while (courant.parent != null && courant.parent != arbre)
+                courant = courant.parent;
+            if (courant.parent == arbre)
+                racine = courant;
+        }
+        Plugin.Journal.LogInfo($"Bulle : texte modèle « {(_modele?.text ?? "aucun")} », accrochée à « {racine.name} » ({racine.GetType().Name}).");
+
         _cadre = new VisualElement { name = "AdjointFM-bulle", pickingMode = PickingMode.Position };
         Style(_cadre, s =>
         {
@@ -166,8 +180,8 @@ internal static class BulleEnJeu
         _cadre.Add(_bandeau);
         _cadre.Add(colonne);
         racine.Add(_cadre);
-        _racine = racine;
-        CopierLaPolice(ecran);
+        _racine = arbre;
+        CopierLaPolice(new VisualElement?[] { _cadre, _titre, _texte, initiale });
         Plugin.Journal.LogInfo("Bulle de l'adjoint ajoutée à l'écran de match.");
         return true;
     }
@@ -183,22 +197,30 @@ internal static class BulleEnJeu
     /// accrochée à la racine, n'en a pas (d'où un rond sans lettre). On copie la
     /// police d'un vrai texte de l'écran de match. Elle est héritée par nos textes.
     /// </summary>
-    private static void CopierLaPolice(FMMatchUIComponent ecran)
+    private static Label? _modele;
+
+    private static void CopierLaPolice(IEnumerable<VisualElement?> elements)
     {
+        if (_modele == null)
+        {
+            Plugin.Journal.LogWarning("Bulle : aucun texte du jeu trouvé pour copier la police.");
+            return;
+        }
         try
         {
-            var modele = ChercherUnTexte(ecran.m_matchHeader, 0) ?? ChercherUnTexte(ecran.m_matchOverviewRoot, 0);
-            if (modele == null)
+            var police = _modele.resolvedStyle.unityFontDefinition;
+            var ancienne = _modele.resolvedStyle.unityFont;
+            int ok = 0;
+            foreach (var e in elements.Where(x => x != null))
             {
-                Plugin.Journal.LogWarning("Bulle : aucun texte du jeu trouvé pour copier la police.");
-                return;
+                Style(e!, s => s.unityFontDefinition = new StyleFontDefinition(police));
+                if (ancienne != null)
+                    Style(e!, s => s.unityFont = new StyleFont(ancienne));
+                ok++;
             }
-            var police = modele.resolvedStyle.unityFontDefinition;
-            Style(_cadre!, s => s.unityFontDefinition = new StyleFontDefinition(police));
-            var ancienne = modele.resolvedStyle.unityFont;
-            if (ancienne != null)
-                Style(_cadre!, s => s.unityFont = new StyleFont(ancienne));
-            Plugin.Journal.LogInfo("Bulle : police du jeu copiée.");
+            Plugin.Journal.LogInfo($"Bulle : police du jeu copiée sur {ok} éléments " +
+                                   $"(police : {(police.fontAsset != null ? police.fontAsset.name : "?")}, " +
+                                   $"ancienne : {(ancienne != null ? ancienne.name : "aucune")}).");
         }
         catch (Exception e)
         {
@@ -263,6 +285,8 @@ internal static class BulleEnJeu
         foreach (var suggestion in b.Suggestions)
         {
             var ligne = new Label("→ " + suggestion) { pickingMode = PickingMode.Ignore };
+            if (_modele != null)
+                Style(ligne, s => s.unityFontDefinition = new StyleFontDefinition(_modele.resolvedStyle.unityFontDefinition));
             Style(ligne, s =>
             {
                 s.fontSize = new StyleLength(13f);
@@ -288,7 +312,7 @@ internal static class BulleEnJeu
         }
         catch (Exception e)
         {
-            Plugin.Journal.LogDebug($"Style ignoré : {e.Message}");
+            Plugin.Journal.LogWarning($"Bulle : style ignoré ({e.Message}).");
         }
     }
 }

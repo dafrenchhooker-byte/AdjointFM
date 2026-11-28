@@ -89,7 +89,7 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                            $"de moyenne pour l'équipe ({e.ResumeNegatifs()})",
                 Cause = cause,
                 Suggestions = suggestions,
-                Vague = $"Un de nos {Postes.Ligne(j.Poste)} n'est pas dans son match.",
+                Vague = $"{j.Nom} n'est pas dans son match.",
                 JoueurId = j.Id,
                 Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(e.Note)), ("moyenne", Joueurs.N1(moyenne))),
             };
@@ -126,7 +126,7 @@ public sealed class RegleJoueurEnForme : IRegleDiagnostic
             Symptome = $"{Joueurs.Avec(j)} fait un gros match : {Joueurs.N1(meilleur.Note)} ({meilleur.ResumePositifs()})",
             Cause = "C'est notre meilleur joueur en ce moment",
             Suggestions = suggestions,
-            Vague = "Un de nos joueurs fait un gros match.",
+            Vague = $"{j.Nom} fait un gros match.",
             JoueurId = j.Id,
             Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(meilleur.Note))),
         };
@@ -153,7 +153,7 @@ public sealed class RegleFautesRepetees : IRegleDiagnostic
                 Symptome = $"{Joueurs.Avec(j)} a déjà commis {j.Fautes} fautes",
                 Cause = "Il va finir par prendre un carton",
                 Suggestions = new[] { $"Demander à {j.Nom} de lever le pied", $"Le décaler pour qu'il soit moins exposé" },
-                Vague = "On commet trop de fautes, attention aux cartons.",
+                Vague = $"{j.Nom} fait trop de fautes, attention au carton.",
                 JoueurId = j.Id,
                 Details = ReglesDeBase.Details(("joueur", j.Nom), ("fautes", j.Fautes)),
             };
@@ -198,7 +198,7 @@ public sealed class RegleAdversaireDangereux : IRegleDiagnostic
                 $"Le marquer de près (consigne de marquage individuel sur {j.Nom})",
                 $"Le presser dès qu'il reçoit le ballon",
             },
-            Vague = "Il y a un joueur en face qui nous pose beaucoup de problèmes.",
+            Vague = $"{j.Nom} nous pose beaucoup de problèmes.",
             JoueurId = j.Id,
             Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(e.Note))),
         };
@@ -243,7 +243,7 @@ public sealed class RegleAdversaireFragile : IRegleDiagnostic
                 $"Le provoquer en un contre un, jouer sur lui",
                 $"Le presser quand il a le ballon",
             },
-            Vague = "Il y a un joueur en face qui est en difficulté, il faut en profiter.",
+            Vague = $"{j.Nom} est en difficulté en face, il faut en profiter.",
             JoueurId = j.Id,
             Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(cible.Note))),
         };
