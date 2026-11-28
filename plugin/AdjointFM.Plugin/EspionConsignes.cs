@@ -3,6 +3,7 @@ using BepInEx;
 using FM.UI;
 using HarmonyLib;
 using SI.Core;
+using SI.Bindable;
 using SI.Interop;
 
 namespace AdjointFM.Plugin;
@@ -28,6 +29,12 @@ internal static class EspionConsignes
             var harmony = new Harmony("fr.adjointfm.espion");
             var cible = AccessTools.Method(typeof(EventSubsystem), nameof(EventSubsystem.SendEvent));
             harmony.Patch(cible, prefix: new HarmonyMethod(typeof(EspionConsignes), nameof(Avant)));
+
+            // v2 : FM modifie la tactique en écrivant directement une valeur dans ses données
+            // (Bindings.SetInternal), pas par un événement. On note ces écritures quand elles
+            // viennent de l'interface (option UpdateHandler = « transmettre au jeu »).
+            var ecriture = AccessTools.Method(typeof(Bindings), nameof(Bindings.SetInternal));
+            harmony.Patch(ecriture, prefix: new HarmonyMethod(typeof(EspionConsignes), nameof(AvantEcriture)));
             Plugin.Journal.LogInfo("Espion des consignes installé (BepInEx\\AdjointFM-espion.txt).");
         }
         catch (Exception e)
@@ -67,6 +74,48 @@ internal static class EspionConsignes
         catch (Exception)
         {
             // L'espion ne doit jamais gêner le jeu.
+        }
+    }
+
+    private static int _ecrituresNotees;
+
+    // Noms des paramètres identiques à ceux du jeu : « key », « value », « flags ».
+    private static void AvantEcriture(Bindings __instance, ref Bindings.Key key, TypedValue value, Bindings.SetFlags flags)
+    {
+        try
+        {
+            if (((int)flags & (int)Bindings.SetFlags.UpdateHandler) == 0 || _ecrituresNotees > 3000)
+                return;
+            _ecrituresNotees++;
+            Ecrire($"{System.DateTime.Now:HH:mm:ss} ÉCRITURE {Chemin(__instance, key.m_key)} (clé {key.m_key}) = {Valeur(value)} [options {(int)flags}]");
+        }
+        catch (Exception)
+        {
+            // Jamais gêner le jeu.
+        }
+    }
+
+    /// <summary>Le chemin complet d'une donnée (« match/tactique/joueurs/3/consignes… »), via les parents.</summary>
+    private static string Chemin(Bindings bindings, ulong cle)
+    {
+        try
+        {
+            var noeuds = bindings.m_nodes;
+            if (noeuds == null || !noeuds.ContainsKey(cle))
+                return "?";
+            var morceaux = new List<string>();
+            var noeud = noeuds[cle];
+            for (int i = 0; noeud != null && i < 30; i++)
+            {
+                morceaux.Add(string.IsNullOrEmpty(noeud.Name) ? "·" : noeud.Name);
+                noeud = noeud.Parent;
+            }
+            morceaux.Reverse();
+            return string.Join("/", morceaux);
+        }
+        catch (Exception)
+        {
+            return "?";
         }
     }
 
