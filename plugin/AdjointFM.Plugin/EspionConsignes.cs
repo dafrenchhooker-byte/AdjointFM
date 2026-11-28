@@ -56,9 +56,16 @@ internal static class EspionConsignes
             if (TypesVus.Add(type))
                 Ecrire($"type vu : {type}");
 
+            // v3 : les ordres envoyés au moteur du jeu passent par EventToPlugin (identifiant + cible + valeur).
+            if (evt.TryCast<FM.GamePlugin.EventToPlugin>() is { } ordre)
+            {
+                Ecrire($"{System.DateTime.Now:HH:mm:ss} ORDRE {ordre.ID} ({(uint)ordre.ID}) | Target={Reference(ordre.Target)} | Data={Valeur(ordre.DataToSend)}");
+                return;
+            }
+
             bool interessant = type.Contains("Tactic") || type.Contains("Shout") || type.Contains("Instruction")
                                || type.Contains("Substitut") || type.Contains("Mentality") || type.Contains("Role")
-                               || type.Contains("Player");
+                               || type.Contains("Player") || type.Contains("Tweak");
             if (!interessant)
                 return;
 
@@ -77,17 +84,28 @@ internal static class EspionConsignes
         }
     }
 
-    private static int _ecrituresNotees;
+    private static readonly Dictionary<string, int> EcrituresParChemin = new();
+    private static readonly string[] MotsTactique =
+        { "tactic", "instruction", "mentalit", "shout", "tweak", "role", "duty", "formation", "pi_", "consign" };
 
     // Noms des paramètres identiques à ceux du jeu : « key », « value », « flags ».
     private static void AvantEcriture(Bindings __instance, ref Bindings.Key key, TypedValue value, Bindings.SetFlags flags)
     {
         try
         {
-            if (((int)flags & (int)Bindings.SetFlags.UpdateHandler) == 0 || _ecrituresNotees > 3000)
+            if (((int)flags & (int)Bindings.SetFlags.UpdateHandler) == 0)
                 return;
-            _ecrituresNotees++;
-            Ecrire($"{System.DateTime.Now:HH:mm:ss} ÉCRITURE {Chemin(__instance, key.m_key)} (clé {key.m_key}) = {Valeur(value)} [options {(int)flags}]");
+            // v3 : seulement ce qui touche à la tactique (le premier essai a été noyé sous l'affichage),
+            // et au plus 5 fois par chemin.
+            string chemin = Chemin(__instance, key.m_key);
+            string bas = chemin.ToLowerInvariant();
+            if (!MotsTactique.Any(bas.Contains))
+                return;
+            EcrituresParChemin.TryGetValue(chemin, out int deja);
+            if (deja >= 5)
+                return;
+            EcrituresParChemin[chemin] = deja + 1;
+            Ecrire($"{System.DateTime.Now:HH:mm:ss} ÉCRITURE {chemin} (clé {key.m_key}) = {Valeur(value)} [options {(int)flags}]");
         }
         catch (Exception)
         {
