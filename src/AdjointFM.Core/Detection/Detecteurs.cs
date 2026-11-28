@@ -167,6 +167,15 @@ public sealed class DetecteurAttitude : IDetecteur
     {
         int t = historique.Actuel.Minute;
 
+        // Si le commentaire du jeu a annoncé le changement, DetecteurEvenements s'en charge déjà :
+        // on repart de zéro pour ne pas le signaler une deuxième fois quelques minutes plus tard.
+        if (historique.Actuel.Evenements.Any(e => e.Type == TypeEvenement.ChangementAttitude
+                                                  && e.Camp == Camp.Adversaire && e.Minute >= t - 10))
+        {
+            _debutReferenceMinimum = t;
+            return Format.Aucun;
+        }
+
         var recent = historique.Entre(t - _r.AttitudeFenetreRecente + 1, t).ToList();
         if (recent.Count < _r.AttitudeFenetreRecente)
             return Format.Aucun;
@@ -406,6 +415,7 @@ public sealed class MoteurDetection
         Detecteurs = new IDetecteur[]
         {
             new DetecteurRemplacement(),
+            new DetecteurEvenements(),
             new DetecteurFormation(r),
             new DetecteurAttitude(r),
             Bascule,

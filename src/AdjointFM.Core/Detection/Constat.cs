@@ -8,6 +8,12 @@ public enum TypeConstat
     ChangementFormationAdverse,
     ChangementAttitudeAdverse,
     Bascule,
+
+    /// <summary>Le commentaire du jeu annonce que l'adversaire change d'attitude.</summary>
+    AttitudeAnnoncee,
+    CartonJaune,
+    CartonRouge,
+    But,
 }
 
 /// <summary>

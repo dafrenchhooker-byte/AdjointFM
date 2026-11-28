@@ -34,8 +34,8 @@ public sealed record EvaluationJoueur(
 public static class Evaluateur
 {
     /// <summary>En dessous, on ne juge pas (trop peu de temps ou d'actions).</summary>
-    public const int MinutesMinimum = 20;
-    public const int ActionsMinimum = 6;
+    public const int MinutesMinimum = 12;
+    public const int ActionsMinimum = 5;
 
     public static EvaluationJoueur Evaluer(EtatJoueur j, Camp camp)
     {

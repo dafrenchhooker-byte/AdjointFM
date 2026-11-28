@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.3.0";
+    public const string Version = "0.4.0";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -61,6 +61,8 @@ public sealed class ComportementAdjoint : MonoBehaviour
         {
             if (ordre.Type == "pause") LecteurFM.MettreEnPause(true);
             else if (ordre.Type == "reprise") LecteurFM.MettreEnPause(false);
+            else if (ordre.Type == "inverser") LecteurFM.InverserEquipes();
+            else if (ordre.Type == "bulle") BulleEnJeu.Afficher(ordre);
         }
 
         // Lecture du match 4 fois par seconde (temps réel, même si le jeu est en pause).
@@ -109,6 +111,9 @@ public sealed class ComportementAdjoint : MonoBehaviour
             _client.Envoyer(new MessageProtocole { Type = "etat", Etat = etat, Date = LecteurFM.LireDateDuJeu() });
         }
     }
+
+    // La bulle de l'adjoint dans le jeu (expérimental).
+    private void OnGUI() => BulleEnJeu.Dessiner();
 
     private void OnDestroy() => _client?.Dispose();
 }

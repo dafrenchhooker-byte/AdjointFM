@@ -43,6 +43,31 @@ public sealed class AgregateurCommentaire
     private readonly (int JoueurId, int PasseurId, int Numero)?[] _dernierTir = new (int, int, int)?[2];
     private int _numero;
 
+    private readonly int[] _butsLus = new int[2];
+
+    /// <summary>
+    /// true si le jeu code les équipes à l'inverse de ce qu'on suppose (domicile/extérieur).
+    /// Corrigé automatiquement à chaque but (VerifierAvecLeScore) ou à la main depuis l'application.
+    /// </summary>
+    public bool EquipesInversees { get; set; }
+
+    /// <summary>
+    /// Compare les buts lus dans le commentaire au score officiel du jeu. S'ils
+    /// correspondent à l'envers, les équipes sont inversées. Renvoie true si
+    /// l'inversion vient de changer.
+    /// </summary>
+    public bool VerifierAvecLeScore(int butsDomicile, int butsExterieur)
+    {
+        if (butsDomicile == butsExterieur || _butsLus[0] + _butsLus[1] != butsDomicile + butsExterieur)
+            return false;
+        bool inverse = _butsLus[0] == butsExterieur && _butsLus[1] == butsDomicile;
+        bool normal = _butsLus[0] == butsDomicile && _butsLus[1] == butsExterieur;
+        if (!(inverse || normal) || inverse == EquipesInversees)
+            return false;
+        EquipesInversees = inverse;
+        return true;
+    }
+
     /// <summary>Événements non reconnus (pour améliorer la classification).</summary>
     public Dictionary<string, int> NonClasses { get; } = new();
 
@@ -110,6 +135,7 @@ public sealed class AgregateurCommentaire
         }
         if (n == "EventGoalScored" && equipe >= 0)
         {
+            _butsLus[equipe]++;
             _equipes[equipe].TirsCadres++;
             var buteur = JoueurDe(e, 0, minute);
             buteur.Buts++;
@@ -122,6 +148,7 @@ public sealed class AgregateurCommentaire
         }
         if (n == "EventOwnGoal" && equipe >= 0)
         {
+            _butsLus[1 - equipe]++;
             JoueurDe(e, 0, minute).Erreurs += 2;
             return;
         }
@@ -266,6 +293,9 @@ public sealed class AgregateurCommentaire
         };
         if (attitude.HasValue && equipe >= 0)
         {
+            if (_equipes[equipe].Attitude != attitude.Value)
+                _evenements.Add((equipe, new EvenementMatch(minute, TypeEvenement.ChangementAttitude, Camp.Nous,
+                    Valeur: attitude.Value)));
             _equipes[equipe].Attitude = attitude.Value;
             return;
         }
@@ -283,7 +313,8 @@ public sealed class AgregateurCommentaire
     /// <summary>Photo de l'état du match, vue depuis notre équipe.</summary>
     public EtatMatch Photo(string matchId, int minute, string minuteAffichee, int butsDomicile, int butsExterieur, bool nousExterieur)
     {
-        int nous = nousExterieur ? 1 : 0, adv = 1 - nous;
+        // Index interne de notre équipe (corrigé si le jeu code les équipes à l'envers).
+        int nous = nousExterieur ^ EquipesInversees ? 1 : 0, adv = 1 - nous;
         Camp CampDe(int equipe) => equipe == nous ? Camp.Nous : Camp.Adversaire;
 
         return new EtatMatch

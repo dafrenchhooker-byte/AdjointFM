@@ -2,6 +2,7 @@ using AdjointFM.Core.Adjoint;
 using AdjointFM.Core.Diagnostics;
 using AdjointFM.Core.Match;
 using AdjointFM.Core.Messages;
+using Messages = AdjointFM.Core.Messages;
 using AdjointFM.Core.Pilotage;
 using AdjointFM.Core.Simulation;
 using AdjointFM.Core.Suivi;
@@ -151,5 +152,71 @@ public class SuiviJoueursTests
         Assert.Equal("C'est son 3e match difficile de suite.", memoire.Tendance("8", "m3"));
         Assert.StartsWith("Il nous avait déjà fait mal la dernière fois (2 buts", memoire.Tendance("77", "m3"));
         Assert.Null(memoire.Tendance("inconnu", "m3"));
+    }
+}
+
+public class MomentsFortsTests
+{
+    private static EvenementBrut E(string nom, params int[] joueurs) =>
+        new(0, nom, joueurs, joueurs.Select(j => j >= 200).ToArray());
+
+    private static AdjointEnMatch Adjoint() => new(new ProfilAdjoint
+    {
+        Nom = "A", TacticalKnowledge = 20, JudgingPlayerAbility = 20, CoachingTactical = 20, CoachingTechnical = 20,
+        CoachingMental = 20, ManManagement = 20, CoachingFitness = 20,
+        DateArrivee = new DateTime(2025, 1, 1), MatchsEnsemble = 90,
+    }, new DateTime(2027, 1, 1), "m-moments");
+
+    [Fact]
+    public void Attitude_annoncee_par_le_commentaire_signalee_tout_de_suite()
+    {
+        var a = new AgregateurCommentaire();
+        var adjoint = Adjoint();
+        var messages = new List<(int Minute, string Titre)>();
+        for (int minute = 0; minute <= 20; minute++)
+        {
+            if (minute == 11) a.Ajouter(E("EventSittingBack", 205), minute);
+            a.Ajouter(E("EventPassShortForward", 105), minute);
+            var r = adjoint.Minute(a.Photo("m", minute, minute.ToString(), 0, 0, nousExterieur: false));
+            messages.AddRange(r.Messages.Select(m => (minute, m.Titre)));
+        }
+        var annonce = Assert.Single(messages, m => m.Titre == "L'adversaire change d'attitude");
+        Assert.InRange(annonce.Minute, 11, 12);
+    }
+
+    [Fact]
+    public void Carton_jaune_d_un_joueur_en_difficulte_signale_avec_sa_note()
+    {
+        var a = new AgregateurCommentaire();
+        a.DefinirEffectif(new[] { new FicheEffectif(104, "Dupont", 3, 0, false, true) });
+        var adjoint = Adjoint();
+        var messages = new List<Messages.MessageAdjoint>();
+        for (int minute = 0; minute <= 30; minute++)
+        {
+            a.Ajouter(E(minute % 3 == 0 ? "EventLoseControlOfBall" : "EventPassShortForward", 104), minute);
+            if (minute is 8 or 15) a.Ajouter(E("EventFoulTrip", 104), minute);
+            if (minute == 25) a.Ajouter(E("EventYellowCard", 104), minute);
+            messages.AddRange(adjoint.Minute(a.Photo("m", minute, minute.ToString(), 0, 0, false)).Messages);
+        }
+        var carton = Assert.Single(messages, m => m.Titre == "Carton jaune chez nous");
+        Assert.Equal(25, carton.Minute);
+        Assert.Contains("Dupont vient de prendre un jaune", carton.Texte);
+        Assert.Contains(carton.Suggestions, s => s.Contains("deuxième carton"));
+        Assert.Equal(Messages.PrioriteMessage.Important, carton.Priorite);
+    }
+
+    [Fact]
+    public void Equipes_inversees_corrigees_grace_au_score()
+    {
+        var a = new AgregateurCommentaire();
+        // Le commentaire attribue le but à « l'extérieur » alors que le jeu affiche 1-0 pour le domicile.
+        a.Ajouter(E("EventShotLowDrive", 205), 10);
+        a.Ajouter(E("EventGoalScored", 205), 10);
+        Assert.True(a.VerifierAvecLeScore(1, 0));
+        Assert.True(a.EquipesInversees);
+        var etat = a.Photo("m", 10, "10", 1, 0, nousExterieur: false);
+        Assert.Equal(1, etat.Nous.Stats.Tirs);
+        Assert.Equal(1, etat.Nous.Score);
+        Assert.False(a.VerifierAvecLeScore(1, 0)); // déjà corrigé
     }
 }

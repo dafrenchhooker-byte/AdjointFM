@@ -39,6 +39,7 @@ internal static class LecteurFM
         public EtatMatch? Dernier;
         public StreamWriter? Journal;
         public bool EffectifLu;
+        public bool CoteAnnonce;
     }
 
     /// <summary>L'état du match en cours, ou null s'il n'y a pas d'écran de match.</summary>
@@ -110,6 +111,14 @@ internal static class LecteurFM
         }
 
         bool nousExterieur = ecran.m_matchUIState?.m_humanFixtureTeam?.Value == FixtureTeam.Away;
+        if (s.Minute == 0 && !s.CoteAnnonce)
+        {
+            s.CoteAnnonce = true;
+            Plugin.Journal.LogInfo($"On joue {(nousExterieur ? "à l'extérieur" : "à domicile")}.");
+        }
+        if (s.Agregateur.VerifierAvecLeScore(frame.HomeGoals, frame.AwayGoals))
+            Plugin.Journal.LogWarning($"Équipes {(s.Agregateur.EquipesInversees ? "inversées" : "remises à l'endroit")} " +
+                                      "d'après le score (le commentaire codait domicile/extérieur à l'envers).");
         s.Dernier = s.Agregateur.Photo(matchId, Math.Max(0, s.Minute), horloge.ToString(),
             frame.HomeGoals, frame.AwayGoals, nousExterieur);
         return s.Dernier;
@@ -171,6 +180,15 @@ internal static class LecteurFM
 
     /// <summary>Pas encore lu (version 2).</summary>
     public static DateTime? LireDateDuJeu() => null;
+
+    /// <summary>Correction manuelle depuis l'application : on échange nous et l'adversaire.</summary>
+    public static void InverserEquipes()
+    {
+        if (_session == null)
+            return;
+        _session.Agregateur.EquipesInversees = !_session.Agregateur.EquipesInversees;
+        Plugin.Journal.LogWarning($"Équipes inversées à la main ({_session.Agregateur.EquipesInversees}).");
+    }
 
     /// <summary>Met le match en pause (true) ou le relance (false), comme le bouton du jeu.</summary>
     public static bool MettreEnPause(bool pause)

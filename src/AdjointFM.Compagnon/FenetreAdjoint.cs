@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 namespace AdjointFM.Compagnon;
@@ -51,6 +52,7 @@ public sealed class FenetreAdjoint : Window
     private EtatMatch? _dernierEtat;
     private DateTime _dateDuMatch = DateTime.Today;
     private bool _matchDuJeu;
+    private ProfilAdjoint? _profilActuel;
 
     public FenetreAdjoint(ConfigurationCompagnon config)
     {
@@ -105,6 +107,9 @@ public sealed class FenetreAdjoint : Window
             },
         };
 
+        var inverser = new Button { Content = "Inverser les équipes (si l'adjoint confond nous et eux)", HorizontalAlignment = HorizontalAlignment.Stretch };
+        inverser.Click += (_, _) => InverserEquipes();
+
         var reglages = new StackPanel
         {
             Spacing = 6,
@@ -114,6 +119,7 @@ public sealed class FenetreAdjoint : Window
                 _optionsDemo,
                 Etiquette("Sensibilité"), _choixSensibilite,
                 _boutonDemarrer,
+                inverser,
             },
         };
 
@@ -261,6 +267,7 @@ public sealed class FenetreAdjoint : Window
         _dateDuMatch = date;
         _matchDuJeu = true;
         _dernierEtat = null;
+        _profilActuel = profil;
         _adjoint = NouvelAdjoint(profil, date, matchId, _memoire);
         _derniereMinute = -1;
         _messages.Children.Clear();
@@ -281,6 +288,24 @@ public sealed class FenetreAdjoint : Window
                 _enregistrement = null;
             }
         }
+    }
+
+    /// <summary>
+    /// L'adjoint confond les deux équipes : on demande au plugin d'échanger, et
+    /// l'adjoint repart de zéro pour ce match (son historique était à l'envers).
+    /// </summary>
+    private void InverserEquipes()
+    {
+        if (!_matchDuJeu || _adjoint == null || _matchId == null)
+        {
+            _statut.Text = "L'inversion ne sert que pendant un match de FM27.";
+            return;
+        }
+        _serveur.Envoyer(MessageProtocole.Inverser);
+        var profil = _profilActuel ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, _dateDuMatch);
+        _adjoint = NouvelAdjoint(profil, _dateDuMatch, _matchId, _memoire);
+        _derniereMinute = -1;
+        _statut.Text = "Équipes inversées : l'adjoint reprend son analyse.";
     }
 
     private AdjointEnMatch NouvelAdjoint(ProfilAdjoint profil, DateTime date, string matchId, MemoireJoueurs? memoire) =>
@@ -312,6 +337,18 @@ public sealed class FenetreAdjoint : Window
         var reaction = _adjoint.Minute(etat);
         foreach (var message in reaction.Messages.Reverse())
             _messages.Children.Insert(0, Carte(message));
+
+        // La même bulle dans le jeu (si le plugin le permet).
+        if (_matchDuJeu && _config.BulleEnJeu)
+            foreach (var message in reaction.Messages)
+                _serveur.Envoyer(new MessageProtocole
+                {
+                    Type = "bulle",
+                    Titre = $"{message.Titre} · {message.Minute}'",
+                    Texte = message.Texte,
+                    Priorite = message.Priorite.ToString(),
+                    Suggestions = message.Suggestions,
+                });
 
         if (reaction.MettreEnPause)
             MettreEnPause();
@@ -364,6 +401,7 @@ public sealed class FenetreAdjoint : Window
 
     // ------------------------------------------------------------- affichage
 
+    /// <summary>Une bulle de l'adjoint : sa photo à gauche, le message à droite.</summary>
     private Control Carte(MessageAdjoint message)
     {
         var couleur = message.Priorite switch
@@ -376,7 +414,7 @@ public sealed class FenetreAdjoint : Window
         var contenu = new StackPanel { Spacing = 4 };
         contenu.Children.Add(new TextBlock
         {
-            Text = $"{message.Minute}'  ·  {message.Titre}",
+            Text = $"{message.Titre}  ·  {message.Minute}'",
             FontWeight = FontWeight.Bold,
             Foreground = couleur,
         });
@@ -386,15 +424,66 @@ public sealed class FenetreAdjoint : Window
         if (_config.AfficherQualite)
             contenu.Children.Add(new TextBlock { Text = $"[{message.Qualite}]", FontSize = 11, Foreground = TexteDiscret });
 
-        return new Border
+        var bulle = new Border
         {
             Background = FondCarte,
             BorderBrush = couleur,
-            BorderThickness = new Thickness(4, 0, 0, 0),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(10, 8),
+            BorderThickness = new Thickness(0, 0, 0, 3),
+            CornerRadius = new CornerRadius(14, 14, 14, 4),
+            Padding = new Thickness(12, 9),
             Child = contenu,
         };
+
+        var ligne = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 12, 0) };
+        ligne.Children.Add(Ancrer(Avatar(couleur), Dock.Left));
+        ligne.Children.Add(bulle);
+        return ligne;
+    }
+
+    private Bitmap? _photoAdjoint;
+    private bool _photoCherchee;
+
+    /// <summary>La photo de l'adjoint (« adjoint.png » à côté de l'application), sinon un rond avec l'initiale.</summary>
+    private Control Avatar(IBrush couleur)
+    {
+        if (!_photoCherchee)
+        {
+            _photoCherchee = true;
+            try
+            {
+                string chemin = Path.Combine(AppContext.BaseDirectory, "adjoint.png");
+                if (File.Exists(chemin))
+                    _photoAdjoint = new Bitmap(chemin);
+            }
+            catch (Exception)
+            {
+                _photoAdjoint = null;
+            }
+        }
+
+        var rond = new Border
+        {
+            Width = 46,
+            Height = 46,
+            CornerRadius = new CornerRadius(23),
+            Margin = new Thickness(0, 2, 10, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            ClipToBounds = true,
+        };
+        if (_photoAdjoint != null)
+        {
+            rond.Background = new ImageBrush(_photoAdjoint) { Stretch = Stretch.UniformToFill };
+        }
+        else
+        {
+            rond.Background = couleur;
+            rond.Child = new TextBlock
+            {
+                Text = "A", FontSize = 22, FontWeight = FontWeight.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
+        }
+        return rond;
     }
 
     private static TextBlock Etiquette(string texte) => new() { Text = texte, Foreground = TexteDiscret, FontSize = 12 };

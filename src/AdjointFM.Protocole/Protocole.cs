@@ -13,7 +13,8 @@ public sealed record MessageProtocole
 {
     /// <summary>
     /// Plugin → application : « debut » (nouveau match), « etat » (une minute de jeu), « fin ».
-    /// Application → plugin : « pause », « reprise ».
+    /// Application → plugin : « pause », « reprise », « inverser » (échanger nous et l'adversaire),
+    /// « bulle » (afficher un message de l'adjoint dans le jeu).
     /// </summary>
     public string Type { get; init; } = "";
 
@@ -27,11 +28,17 @@ public sealed record MessageProtocole
 
     public EtatMatch? Etat { get; init; }
 
-    /// <summary>Texte libre (version du plugin, message d'erreur…).</summary>
+    /// <summary>Texte libre (version du plugin, message d'erreur, texte de la bulle…).</summary>
     public string? Texte { get; init; }
+
+    /// <summary>Pour une bulle : titre, priorité (« Info », « Important », « Urgent »), suggestions.</summary>
+    public string? Titre { get; init; }
+    public string? Priorite { get; init; }
+    public IReadOnlyList<string>? Suggestions { get; init; }
 
     public static MessageProtocole Pause { get; } = new() { Type = "pause" };
     public static MessageProtocole Reprise { get; } = new() { Type = "reprise" };
+    public static MessageProtocole Inverser { get; } = new() { Type = "inverser" };
 }
 
 public static class ProtocoleJson

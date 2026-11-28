@@ -36,6 +36,9 @@ public sealed class ConfigurationCompagnon
 
     public bool Son { get; set; } = true;
 
+    /// <summary>Affiche aussi les messages dans une bulle directement dans FM27 (expérimental).</summary>
+    public bool BulleEnJeu { get; set; } = true;
+
     /// <summary>Affiche la qualité réelle de l'info (pour tester ; casse l'immersion).</summary>
     public bool AfficherQualite { get; set; }
 

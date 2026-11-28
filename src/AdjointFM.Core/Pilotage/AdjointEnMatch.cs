@@ -46,7 +46,7 @@ public sealed record ReglagesAdjoint
     /// <summary>Remarques sans pause (joueurs, gestion) : gravité minimum et délai entre deux.</summary>
     public bool Remarques { get; init; } = true;
     public double GraviteRemarque { get; init; } = 0.45;
-    public int DelaiEntreRemarques { get; init; } = 5;
+    public int DelaiEntreRemarques { get; init; } = 3;
 
     /// <summary>Minutes où l'adjoint fait le point (sans pause).</summary>
     public IReadOnlyList<int> MinutesBilans { get; init; } = new[] { 15, 30, 45, 60, 75 };
@@ -168,21 +168,33 @@ public sealed class AdjointEnMatch
             }
         }
 
-        // 4. Une remarque sans pause (un joueur qui brille ou qui coule, les fautes, la gestion du score).
+        // 4. Une remarque sans pause (joueurs qui brillent ou qui coulent, fautes, gestion du score).
+        //    Si plusieurs joueurs sont dans la même situation, un seul message les regroupe.
         if (_reglages.Remarques && messages.Count == 0 && t - _derniereRemarque >= _reglages.DelaiEntreRemarques)
         {
-            var remarque = Diagnostics()
-                .Where(d => d.Gravite >= _reglages.GraviteRemarque && d.Gravite < _reglages.GraviteSpontanee)
-                .FirstOrDefault(d => !_derniereMention.TryGetValue(d.Id, out var derniere)
-                                     || (t - derniere.Minute >= 20 && d.Gravite >= derniere.Gravite + _reglages.AggravationPourRepeter));
-            if (remarque != null)
+            bool Nouvelle(Diagnostic d) => !_derniereMention.TryGetValue(d.Id, out var derniere)
+                                           || (t - derniere.Minute >= 20 && d.Gravite >= derniere.Gravite + _reglages.AggravationPourRepeter);
+            var candidates = Diagnostics()
+                .Where(d => d.Gravite >= _reglages.GraviteRemarque && d.Gravite < _reglages.GraviteSpontanee && Nouvelle(d))
+                .ToList();
+            var premiere = candidates.FirstOrDefault();
+            if (premiere != null)
             {
-                _derniereMention[remarque.Id] = (t, remarque.Gravite);
+                var groupe = candidates.Where(d => d.Type == premiere.Type && d.JoueurId != null).ToList();
+                var concernes = groupe.Count >= 2 && premiere.JoueurId != null ? groupe : new List<Diagnostic> { premiere };
+                foreach (var d in concernes)
+                    _derniereMention[d.Id] = (t, d.Gravite);
                 _derniereRemarque = t;
-                var perception = _fiabilite.Tirer(_adjoint, remarque.Domaine, remarque.Difficulte, _date, Graine(remarque.Id, t.ToString()));
+
+                var perception = _fiabilite.Tirer(_adjoint, premiere.Domaine, premiere.Difficulte, _date, Graine(premiere.Id, t.ToString()));
                 if (perception.Signale)
-                    messages.Add(_redacteur.RedigerDiagnostic(remarque, perception, _adjoint, t, Graine(remarque.Id, t.ToString(), "texte"),
-                        Tendance(remarque.JoueurId)) with { Priorite = PrioriteMessage.Info });
+                {
+                    var graine = Graine(premiere.Id, t.ToString(), "texte");
+                    messages.Add(concernes.Count >= 2
+                        ? _redacteur.RedigerGroupe(premiere.Type, concernes, perception, _adjoint, t, graine)
+                        : _redacteur.RedigerDiagnostic(premiere, perception, _adjoint, t, graine, Tendance(premiere.JoueurId))
+                            with { Priorite = PrioriteMessage.Info });
+                }
             }
         }
 

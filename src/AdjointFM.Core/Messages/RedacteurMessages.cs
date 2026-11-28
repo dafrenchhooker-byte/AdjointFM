@@ -42,7 +42,8 @@ public sealed class RedacteurMessages
         var suggestions = new List<string>();
         // Quand c'est nous qui prenons le dessus, pas besoin d'expliquer « où ça pêche ».
         bool expliquer = constat.Type == TypeConstat.ChangementAttitudeAdverse
-                         || (constat.Type == TypeConstat.Bascule && Sens(constat) != "nous");
+                         || (constat.Type == TypeConstat.Bascule && Sens(constat) != "nous")
+                         || (constat.Type == TypeConstat.But && CampDe(constat) == "adversaire");
         // Pour expliquer un changement de jeu, on ne garde que les causes de jeu :
         // la fatigue et les cartons ont leurs propres messages.
         var problemes = diagnostics.Where(d => d.Type is TypeProbleme.FlancFaible or TypeProbleme.JoueurEnDifficulte
@@ -185,14 +186,24 @@ public sealed class RedacteurMessages
             if (nous.Count >= 4)
             {
                 double moyenne = nous.Average(e => e.Note);
-                var meilleur = nous.OrderByDescending(e => e.Note).First();
-                var moinsBon = nous.OrderBy(e => e.Note).First();
-                if (meilleur.Positifs.Count > 0 && meilleur.Note >= moyenne + 0.3)
-                    phrases.Add($"Chez nous, {meilleur.Joueur.Nom} est le meilleur ({meilleur.NoteTexte} : {meilleur.ResumePositifs(2)})."
-                                + (Memoire(meilleur.Joueur) is { } m1 ? " " + m1 : ""));
-                if (moinsBon.Negatifs.Count > 0 && moinsBon.Note <= moyenne - 0.5)
-                    phrases.Add($"{moinsBon.Joueur.Nom} est en dessous ({moinsBon.NoteTexte} : {moinsBon.ResumeNegatifs(2)})."
-                                + (Memoire(moinsBon.Joueur) is { } m2 ? " " + m2 : ""));
+                // Jusqu'à trois joueurs au-dessus du lot, et trois en dessous.
+                var bons = nous.Where(e => e.Positifs.Count > 0 && e.Note >= moyenne + 0.4)
+                    .OrderByDescending(e => e.Note).Take(3).ToList();
+                var faibles = nous.Where(e => e.Negatifs.Count > 0 && e.Note <= moyenne - 0.5)
+                    .OrderBy(e => e.Note).Take(3).ToList();
+                if (bons.Count == 1)
+                    phrases.Add($"Chez nous, {bons[0].Joueur.Nom} est le meilleur ({bons[0].NoteTexte} : {bons[0].ResumePositifs(2)})."
+                                + (Memoire(bons[0].Joueur) is { } m1 ? " " + m1 : ""));
+                else if (bons.Count > 1)
+                    phrases.Add("En forme : " + string.Join(", ", bons.Select(e => $"{e.Joueur.Nom} ({e.NoteTexte}, {e.ResumePositifs(1)})")) + ".");
+                if (faibles.Count == 1)
+                    phrases.Add($"{faibles[0].Joueur.Nom} est en dessous ({faibles[0].NoteTexte} : {faibles[0].ResumeNegatifs(2)})."
+                                + (Memoire(faibles[0].Joueur) is { } m2 ? " " + m2 : ""));
+                else if (faibles.Count > 1)
+                    phrases.Add("En dessous : " + string.Join(", ", faibles.Select(e => $"{e.Joueur.Nom} ({e.NoteTexte}, {e.ResumeNegatifs(1)})")) + ".");
+                var avertis = nous.Where(e => e.Joueur.CartonJaune).Select(e => $"{e.Joueur.Nom} ({e.NoteTexte})").ToList();
+                if (avertis.Count > 0)
+                    phrases.Add($"Averti{(avertis.Count > 1 ? "s" : "")} : {string.Join(", ", avertis)}.");
             }
             var danger = eux.OrderByDescending(e => Evaluateur.Menace(e.Joueur)).FirstOrDefault();
             if (danger != null && Evaluateur.Menace(danger.Joueur) >= 1.0)
@@ -230,6 +241,52 @@ public sealed class RedacteurMessages
         };
     }
 
+    /// <summary>Plusieurs joueurs dans la même situation : un seul message.</summary>
+    public MessageAdjoint RedigerGroupe(
+        TypeProbleme type,
+        IReadOnlyList<Diagnostic> diagnostics,
+        Perception perception,
+        ProfilAdjoint adjoint,
+        int minuteActuelle,
+        ulong graine)
+    {
+        var rng = new GenerateurDeterministe(graine);
+        string Joueur(Diagnostic d) => d.Details.TryGetValue("joueur", out var j) ? j : "?";
+        string Note(Diagnostic d) => d.Details.TryGetValue("note", out var n) ? $" ({n})" : "";
+        string liste = string.Join(", ", diagnostics.Select(d => Joueur(d) + Note(d)));
+
+        string texte = perception.Precise
+            ? type switch
+            {
+                TypeProbleme.JoueurEnForme => $"Plusieurs joueurs font un gros match : {liste}.",
+                TypeProbleme.JoueurEnDifficulte => $"Plusieurs joueurs sont en dessous : {liste}.",
+                TypeProbleme.FautesRepetees => $"Attention aux fautes : {liste}.",
+                _ => $"{TitrePour(type)} : {liste}.",
+            }
+            : type switch
+            {
+                TypeProbleme.JoueurEnForme => "Plusieurs joueurs font un bon match.",
+                TypeProbleme.JoueurEnDifficulte => "Plusieurs joueurs ne sont pas dans leur match.",
+                _ => diagnostics[0].Vague,
+            };
+
+        var suggestions = perception.Precise
+            ? diagnostics.Select(d => d.Suggestions.FirstOrDefault()).Where(x => x != null).Select(x => x!).Distinct().Take(3).ToList()
+            : new List<string> { ConseilVague(type) };
+
+        return new MessageAdjoint
+        {
+            Id = $"groupe-{type}-{minuteActuelle}-{adjoint.Nom}",
+            Minute = minuteActuelle,
+            NomAdjoint = adjoint.Nom,
+            Qualite = perception.Qualite,
+            Priorite = PrioriteMessage.Info,
+            Titre = type == TypeProbleme.JoueurEnForme ? "Ceux qui brillent" : type == TypeProbleme.JoueurEnDifficulte ? "Ceux qui sont en dessous" : TitrePour(type),
+            Texte = Choisir(rng, "", "Pour info : ") + texte,
+            Suggestions = suggestions,
+        };
+    }
+
     private static string Pct(double v) => $"{Math.Round(v * 100):0} %";
 
     public static PrioriteMessage PrioritePour(Constat c) => c.Type switch
@@ -238,6 +295,12 @@ public sealed class RedacteurMessages
         TypeConstat.ChangementFormationAdverse => PrioriteMessage.Important,
         TypeConstat.ChangementAttitudeAdverse => c.Intensite >= 0.8 ? PrioriteMessage.Urgent : PrioriteMessage.Important,
         TypeConstat.Bascule => Sens(c) == "nous" ? PrioriteMessage.Important : PrioriteMessage.Urgent,
+        TypeConstat.AttitudeAnnoncee => PrioriteMessage.Important,
+        // Un averti qui n'est pas dans son match mérite qu'on s'arrête.
+        TypeConstat.CartonJaune => CampDe(c) == "nous" && SuggestionsDuConstat(c, true).Count() >= 2
+            ? PrioriteMessage.Important : PrioriteMessage.Info,
+        TypeConstat.CartonRouge => PrioriteMessage.Urgent,
+        TypeConstat.But => CampDe(c) == "nous" ? PrioriteMessage.Info : PrioriteMessage.Important,
         _ => PrioriteMessage.Info,
     };
 
@@ -287,10 +350,46 @@ public sealed class RedacteurMessages
                         $"Le match est en train de basculer pour eux : {tirs} sur les {D("fenetre_minutes")} dernières minutes, on n'a plus que {D("possession_pct")} % du ballon.",
                         $"On subit : {tirs} sur les {D("fenetre_minutes")} dernières minutes et seulement {D("possession_pct")} % de possession.");
 
+            case TypeConstat.AttitudeAnnoncee:
+                return Sens(c) switch
+                {
+                    "defensif" => Choisir(rng,
+                        "Ils viennent de passer en mode prudent : ils vont reculer et défendre.",
+                        "Ils jouent plus prudemment maintenant, ils vont fermer les espaces."),
+                    "offensif" => Choisir(rng,
+                        "Ils passent en mode offensif : ils vont se découvrir.",
+                        "Ils viennent de lâcher les chevaux, ils vont attaquer davantage."),
+                    _ => "Ils reviennent à une attitude normale.",
+                };
+
+            case TypeConstat.CartonJaune:
+                if (CampDe(c) == "adversaire")
+                    return D("joueur").Length > 0
+                        ? $"{D("joueur")} vient de prendre un jaune chez eux : il ne peut plus aller au duel franchement."
+                        : "Un de leurs joueurs vient de prendre un jaune.";
+                if (D("joueur").Length == 0)
+                    return "On vient de prendre un carton jaune.";
+                string etat = c.Details.TryGetValue("note", out var note) ? $" Il est à {note}" : "";
+                if (int.TryParse(D("fautes"), out int fautes) && fautes >= 2)
+                    etat += etat.Length > 0 ? $" avec {fautes} fautes" : $" Il en est à {fautes} fautes";
+                return $"{D("joueur")} vient de prendre un jaune.{(etat.Length > 0 ? etat + "." : "")}";
+
+            case TypeConstat.CartonRouge:
+                return CampDe(c) == "nous"
+                    ? $"On est à dix{(D("joueur").Length > 0 ? $" après l'expulsion de {D("joueur")}" : "")}. Il faut se réorganiser."
+                    : "Ils sont à dix ! C'est le moment de pousser.";
+
+            case TypeConstat.But:
+                return CampDe(c) == "nous"
+                    ? (D("joueur").Length > 0 ? $"But de {D("joueur")} !" : "But !")
+                    : "But encaissé.";
+
             default:
                 return c.Resume;
         }
     }
+
+    private static string? CampDe(Constat c) => c.Details.TryGetValue("camp", out var s) ? s : null;
 
     private static string FaitVague(Constat c, GenerateurDeterministe rng) => c.Type switch
     {
@@ -303,6 +402,10 @@ public sealed class RedacteurMessages
         TypeConstat.Bascule => Sens(c) == "nous"
             ? Choisir(rng, "On est mieux dans le match.", "Ça tourne pour nous.")
             : Choisir(rng, "Le match est en train de nous échapper.", "On est en difficulté, là."),
+        TypeConstat.AttitudeAnnoncee => Sens(c) == "defensif" ? "On dirait qu'ils reculent." : "Ils ont l'air de vouloir attaquer.",
+        TypeConstat.CartonJaune => CampDe(c) == "nous" ? "Attention, on a un joueur averti." : "Ils ont un joueur averti.",
+        TypeConstat.CartonRouge => CampDe(c) == "nous" ? "On est à dix." : "Ils sont à dix.",
+        TypeConstat.But => CampDe(c) == "nous" ? "But !" : "But encaissé.",
         _ => "Il se passe quelque chose.",
     };
 
@@ -330,6 +433,32 @@ public sealed class RedacteurMessages
                 break;
             case TypeConstat.ChangementFormationAdverse:
                 yield return "Vérifier que notre organisation tient face à leur nouveau système";
+                break;
+            case TypeConstat.AttitudeAnnoncee when Sens(c) == "defensif":
+                yield return "Faire circuler plus vite et chercher les côtés pour les étirer";
+                yield return "Monter d'un cran notre bloc : ils ne viendront plus nous presser";
+                break;
+            case TypeConstat.AttitudeAnnoncee when Sens(c) == "offensif":
+                yield return "Profiter des espaces dans leur dos en contre-attaque";
+                yield return "Garder deux joueurs devant pour les punir";
+                break;
+            case TypeConstat.CartonJaune when CampDe(c) == "nous" && c.Details.ContainsKey("joueur") && c.Details["joueur"].Length > 0:
+                yield return $"Demander à {c.Details["joueur"]} de lever le pied dans les duels";
+                if ((c.Details.TryGetValue("note", out var n) && double.TryParse(n.Replace(',', '.'),
+                         System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var note) && note <= 6.4)
+                    || (c.Details.TryGetValue("fautes", out var f) && int.TryParse(f, out var nf) && nf >= 2))
+                    yield return $"Le remplacer avant un deuxième carton : il n'est pas dans un bon jour";
+                break;
+            case TypeConstat.CartonJaune when CampDe(c) == "adversaire":
+                yield return "Le provoquer en un contre un, jouer sur son côté";
+                break;
+            case TypeConstat.CartonRouge when CampDe(c) == "nous":
+                yield return "Resserrer le bloc et sacrifier un attaquant";
+                yield return "Passer en attitude plus prudente";
+                break;
+            case TypeConstat.CartonRouge:
+                yield return "Faire tourner le ballon et étirer leur défense";
+                yield return "Passer en attitude plus offensive";
                 break;
         }
     }
@@ -359,6 +488,10 @@ public sealed class RedacteurMessages
         TypeConstat.ChangementFormationAdverse => "Nouveau système adverse",
         TypeConstat.ChangementAttitudeAdverse => "L'adversaire change d'attitude",
         TypeConstat.Bascule => Sens(c) == "nous" ? "On prend le dessus" : "Le match bascule",
+        TypeConstat.AttitudeAnnoncee => "L'adversaire change d'attitude",
+        TypeConstat.CartonJaune => CampDe(c) == "nous" ? "Carton jaune chez nous" : "Carton jaune chez eux",
+        TypeConstat.CartonRouge => CampDe(c) == "nous" ? "Expulsion chez nous" : "Expulsion chez eux",
+        TypeConstat.But => CampDe(c) == "nous" ? "But !" : "But encaissé",
         _ => "Adjoint",
     };
 
