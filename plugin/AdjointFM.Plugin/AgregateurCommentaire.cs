@@ -12,6 +12,12 @@ public sealed record EvenementBrut(int TimeSlice, string Nom, int[] Joueurs, boo
 
     /// <summary>Équipe du joueur i : 0 = domicile, 1 = extérieur, -1 = inconnue.</summary>
     public int Equipe(int i) => AJoueur(i) ? (i < Exterieur.Length && Exterieur[i] ? 1 : 0) : -1;
+
+    /// <summary>
+    /// Équipe concernée par un événement d'équipe sans joueur (« doit résister à la pression »,
+    /// « contre-attaque »…) : le jeu la code dans le premier emplacement.
+    /// </summary>
+    public int EquipeDeLEvenement => Exterieur.Length > 0 && Exterieur[0] ? 1 : 0;
 }
 
 /// <summary>Un joueur de la feuille de match (lu dans la composition du jeu).</summary>
@@ -104,6 +110,29 @@ public sealed class AgregateurCommentaire
         if (n.EndsWith("PastTense", StringComparison.Ordinal))
             return;
 
+        // --- Qualité des occasions, telle que le jeu la juge (après le tir) ---
+        if (n is "EventSilentClearCutChance" or "EventSilentHalfChance")
+        {
+            int eq = equipe >= 0 ? equipe : e.EquipeDeLEvenement;
+            bool franche = n == "EventSilentClearCutChance";
+            if (franche) _equipes[eq].OccasionsFranches++; else _equipes[eq].DemiOccasions++;
+            // Le xG du dernier tir est corrigé : une occasion franche vaut bien plus qu'un tir quelconque.
+            double bonus = franche ? 0.25 : 0.05;
+            _equipes[eq].Xg += bonus;
+            _equipes[eq].XgParCouloir = _equipes[eq].XgParCouloir.Plus(_equipes[eq].DernierCouloir, bonus);
+            return;
+        }
+        if (n == "EventTeamOnCounter")
+        {
+            _equipes[e.EquipeDeLEvenement].ContreAttaques++;
+            return;
+        }
+        if (n == "EventTeamHavingToWithstandPressure")
+        {
+            _equipes[e.EquipeDeLEvenement].SousPression++;
+            return;
+        }
+
         // --- Tirs ---
         if (EstTir(n) && equipe >= 0)
         {
@@ -163,6 +192,13 @@ public sealed class AgregateurCommentaire
         }
         if (n.StartsWith("EventIn", StringComparison.Ordinal) && (n.EndsWith("Defence") || n.EndsWith("Midfield")))
             return;
+        // Centres, ballons dans la surface, débordements, corners : l'équipe est dans le dernier tiers.
+        // (Les vrais « EventIn…Attack » sont rares dans le commentaire.) Pas de « return » : un centre est aussi une passe.
+        if (EntreeDernierTiers(n) is { } couloirEntree && equipe >= 0)
+        {
+            _equipes[equipe].DernierCouloir = couloirEntree;
+            _equipes[equipe].Entrees = _equipes[equipe].Entrees.Plus(couloirEntree, 1);
+        }
 
         // --- Passes ---
         if (EstPasse(n) && equipe >= 0)
@@ -260,14 +296,15 @@ public sealed class AgregateurCommentaire
             return;
         }
 
-        // --- Remplacements (joueur 1 sort, joueur 2 entre ; par paires si double) ---
+        // --- Remplacements (dans FM27 : joueur 1 ENTRE, joueur 2 SORT ; par paires si double).
+        //     Vérifié sur un vrai match : le buteur de la 50e apparaissait en 2e position à la 68e. ---
         if (n is "EventSubstitution" or "EventDoubleSubstitution" or "EventReplacingInjuredPlayer" && equipe >= 0)
         {
             for (int i = 0; i + 1 < e.Joueurs.Length; i += 2)
             {
                 if (!e.AJoueur(i) || !e.AJoueur(i + 1)) break;
-                var sortant = JoueurDe(e, i, minute);
-                var entrant = JoueurDe(e, i + 1, minute);
+                var entrant = JoueurDe(e, i, minute);
+                var sortant = JoueurDe(e, i + 1, minute);
                 sortant.Fin = minute;
                 entrant.Debut = minute;
                 entrant.Fin = null;
@@ -304,6 +341,28 @@ public sealed class AgregateurCommentaire
         {
             _equipes[equipe].Fautes++;
             JoueurDe(e, 0, minute).Fautes++;
+            return;
+        }
+
+        if (EstRecuperation(n) && equipe >= 0)
+        {
+            JoueurDe(e, 0, minute).Interceptions++;
+            return;
+        }
+        if (n == "EventFailedTackleAfterFallingForSkillMove" && equipe >= 0)
+        {
+            // Le joueur 1 s'est fait éliminer par le joueur 2.
+            JoueurDe(e, 0, minute).DuelsDisputes++;
+            _equipes[0].DuelsDisputes++;
+            _equipes[1].DuelsDisputes++;
+            if (e.AJoueur(1) && e.Equipe(1) != equipe)
+            {
+                var dribbleur = JoueurDe(e, 1, minute);
+                dribbleur.DuelsGagnes++;
+                dribbleur.DuelsDisputes++;
+                dribbleur.DribblesReussis++;
+                _equipes[e.Equipe(1)].DuelsGagnes++;
+            }
             return;
         }
 
@@ -347,8 +406,12 @@ public sealed class AgregateurCommentaire
                 XgParCouloir = e.XgParCouloir,
                 DuelsGagnes = e.DuelsGagnes,
                 DuelsDisputes = e.DuelsDisputes,
-                // Approximation : une action ≈ une seconde de possession.
-                PossessionSecondes = e.Actions,
+                // Approximation : la possession suit le nombre de passes tentées.
+                PossessionSecondes = e.PassesTentees + 0.1 * e.Actions,
+                OccasionsFranches = e.OccasionsFranches,
+                DemiOccasions = e.DemiOccasions,
+                ContreAttaques = e.ContreAttaques,
+                PhasesSousPression = e.SousPression,
                 PassesTentees = e.PassesTentees,
                 PassesReussies = Math.Max(0, e.PassesReussies),
                 PassesDansLeDos = e.PassesDansLeDos,
@@ -407,7 +470,7 @@ public sealed class AgregateurCommentaire
     public static bool EstArret(string n) =>
         n.StartsWith("EventGoodSave", StringComparison.Ordinal) || n.StartsWith("EventGreatSave", StringComparison.Ordinal) ||
         n is "EventGoalkeeperParry" or "EventGoalkeeperHeld" or "EventGoalkeeperBlock" or "EventGoalkeeperPunch"
-            or "EventGoalkeeperTippedWide" or "EventSavesPenalty" or "EventSaveSecondAttempt";
+            or "EventGoalkeeperTippedWide" or "EventGoalkeeperTippedOver" or "EventSavesPenalty" or "EventSaveSecondAttempt";
 
     public static bool EstPasse(string n) =>
         (n.StartsWith("EventPass", StringComparison.Ordinal) && !n.StartsWith("EventPassBackToKeeper", StringComparison.Ordinal)
@@ -416,7 +479,8 @@ public sealed class AgregateurCommentaire
         || n.StartsWith("EventCross", StringComparison.Ordinal) && n != "EventCrossesHalfwayLine"
         || n.StartsWith("EventHeadedPass", StringComparison.Ordinal)
         || n.StartsWith("EventAttemptPass", StringComparison.Ordinal)
-        || n is "EventOneTwoPass" or "EventSquarePassInArea";
+        || n is "EventOneTwoPass" or "EventSquarePassInArea" or "EventHeaderPass" or "EventGoalkeeperThrowPass"
+            or "EventPassIt" or "EventCrossIt";
 
     public static bool EstInterception(string n) =>
         n is "EventGoodIntercept" or "EventInterceptThroughBall" or "EventScatterIntercept" or "EventSemiIntercept";
@@ -425,10 +489,35 @@ public sealed class AgregateurCommentaire
         n is "EventPerfectSlideTackle" or "EventPerfectBlockTackle" or "EventWinsBlockTackle" or "EventSavingTackle"
             or "EventTakeOnOpponent" or "EventRunPastOpponent" or "EventRunPastOpponentWithPace" or "EventTurnOpponent"
             or "EventWinsJumpforball" or "EventWinsJumpforballNotWithHeight" or "EventWinsBallInAirAndClears"
-            or "EventHoldOffOpponent" or "EventWinsJumpforballAgainstKeeper";
+            or "EventHoldOffOpponent" or "EventWinsJumpforballAgainstKeeper" or "EventWinsJumpforballWithHeight"
+            or "EventKeyChallenge" or "EventCreateSpaceWithSkillMove"
+            || n.StartsWith("EventPlayBallAheadAndRunOntoWithSkillMove", StringComparison.Ordinal);
 
     public static bool EstDribble(string n) =>
-        n is "EventTakeOnOpponent" or "EventRunPastOpponent" or "EventRunPastOpponentWithPace" or "EventTurnOpponent";
+        n is "EventTakeOnOpponent" or "EventRunPastOpponent" or "EventRunPastOpponentWithPace" or "EventTurnOpponent"
+            or "EventCreateSpaceWithSkillMove"
+        || n.StartsWith("EventPlayBallAheadAndRunOntoWithSkillMove", StringComparison.Ordinal);
+
+    /// <summary>Dégagements, ballons contrés : le joueur récupère ou écarte le danger.</summary>
+    public static bool EstRecuperation(string n) =>
+        n.StartsWith("EventClearBall", StringComparison.Ordinal) && n != "EventClearBallBehind"
+        || n is "EventHeadClear" or "EventBlockShot" or "EventBlockShotHeader" or "EventPickUpFreeBall"
+            or "EventWinsBallInAirAndClears";
+
+    /// <summary>Le couloir d'une action dans le dernier tiers (centre, ballon dans la surface, corner…), sinon null.</summary>
+    public static Couloir? EntreeDernierTiers(string n)
+    {
+        bool dansLeDernierTiers =
+            n.StartsWith("EventCross", StringComparison.Ordinal) && n != "EventCrossesHalfwayLine"
+            || n.Contains("IntoArea") || n is "EventFindsAGap" or "EventFindsAGapGreatFirstTouch" or "EventPromisingPosition"
+                or "EventGetsToTheByline" or "EventBringsBallIntoArea" or "EventCutsInside" or "EventTakeCorner"
+                or "EventRunWithBallInDangerArea" or "EventLooseBallInArea";
+        if (!dansLeDernierTiers)
+            return null;
+        if (n.Contains("Left")) return Couloir.Gauche;
+        if (n.Contains("Right")) return Couloir.Droite;
+        return Couloir.Axe;
+    }
 
     public static bool EstOccasionManquee(string n) =>
         n is "EventMissedEasyChanceClose" or "EventMissedEasyChanceNotClose" or "EventMissedHatTrickEasyChance"
@@ -446,6 +535,7 @@ public sealed class AgregateurCommentaire
     {
         public int Actions, Tirs, TirsCadres, DuelsGagnes, DuelsDisputes, PassesTentees, PassesReussies;
         public int PassesDansLeDos, ReceptionsEntreLignes, BallonsVersLaProfondeur, Fautes, NumeroFormation = 1, Attitude;
+        public int OccasionsFranches, DemiOccasions, ContreAttaques, SousPression;
         public double Xg;
         public ParCouloir Entrees = new(), XgParCouloir = new();
         public Couloir DernierCouloir = Couloir.Axe;

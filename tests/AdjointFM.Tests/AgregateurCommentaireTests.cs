@@ -70,7 +70,7 @@ public class AgregateurCommentaireTests
     {
         var a = new AgregateurCommentaire();
         a.Ajouter(E("EventYellowCard", 203), 30);
-        a.Ajouter(E("EventSubstitution", 208, 215), 58);
+        a.Ajouter(E("EventSubstitution", 215, 208), 58); // FM : l'entrant d'abord
         a.Ajouter(E("EventGoneAttackingStyle", 201), 58);
         a.Ajouter(E("EventChangeFormation", 201), 58);
 
@@ -105,7 +105,7 @@ public class AgregateurCommentaireTests
         {
             if (minute == 58)
             {
-                a.Ajouter(E("EventSubstitution", 208, 215), minute);
+                a.Ajouter(E("EventSubstitution", 215, 208), minute);
                 a.Ajouter(E("EventChangeFormation", 201), minute);
                 a.Ajouter(E("EventGoneAttackingStyle", 201), minute);
             }

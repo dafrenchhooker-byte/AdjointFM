@@ -55,7 +55,7 @@ public class SuiviJoueursTests
         a.Ajouter(E("EventFoulTripPastTense", 108), 10);   // ralenti : ne compte pas deux fois
         a.Ajouter(E("EventLoseControlOfBall", 108), 12);
         a.Ajouter(E("EventMissedEasyChanceClose", 110), 15);
-        a.Ajouter(E("EventSubstitution", 108, 120), 60);
+        a.Ajouter(E("EventSubstitution", 120, 108), 60); // FM : l'entrant d'abord
 
         var nous = a.Photo("m", 70, "70", 0, 0, nousExterieur: false).Nous;
         var lambert = nous.Joueurs.Single(j => j.Nom == "Lambert");

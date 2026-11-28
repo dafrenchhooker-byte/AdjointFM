@@ -88,6 +88,16 @@ public sealed record StatsEquipe
     /// <summary>Ballons reçus entre la ligne de milieu et la défense adverses.</summary>
     public int ReceptionsEntreLignes { get; init; }
 
+    /// <summary>Occasions franches et demi-occasions (telles que le jeu les qualifie).</summary>
+    public int OccasionsFranches { get; init; }
+    public int DemiOccasions { get; init; }
+
+    /// <summary>Contre-attaques lancées.</summary>
+    public int ContreAttaques { get; init; }
+
+    /// <summary>Moments où le jeu signale que l'équipe doit résister à la pression adverse.</summary>
+    public int PhasesSousPression { get; init; }
+
     /// <summary>Différence entre deux photos (ce qui s'est passé entre les deux).</summary>
     public StatsEquipe Moins(StatsEquipe avant) => new()
     {
@@ -106,6 +116,10 @@ public sealed record StatsEquipe
         PressingsTentes = PressingsTentes - avant.PressingsTentes,
         PressingsReussis = PressingsReussis - avant.PressingsReussis,
         ReceptionsEntreLignes = ReceptionsEntreLignes - avant.ReceptionsEntreLignes,
+        OccasionsFranches = OccasionsFranches - avant.OccasionsFranches,
+        DemiOccasions = DemiOccasions - avant.DemiOccasions,
+        ContreAttaques = ContreAttaques - avant.ContreAttaques,
+        PhasesSousPression = PhasesSousPression - avant.PhasesSousPression,
     };
 }
 

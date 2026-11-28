@@ -73,7 +73,7 @@ internal static class LecteurFM
 
         // La feuille de match (noms, numéros, gardiens), dès qu'elle est disponible.
         if (!s.EffectifLu)
-            s.EffectifLu = LireEffectif(ecran, s.Agregateur);
+            s.EffectifLu = LireEffectif(ecran, s.Agregateur, s.Journal);
 
         // Minute toujours croissante : +1 à chaque changement de l'horloge du jeu
         // (le temps additionnel et la reprise de la 2e mi-temps ne la font pas reculer).
@@ -132,7 +132,7 @@ internal static class LecteurFM
     /// numéro, équipe, gardien, titulaire ou remplaçant. Renvoie false si elle
     /// n'est pas encore prête (on réessaiera).
     /// </summary>
-    private static bool LireEffectif(FMMatchUIComponent ecran, AgregateurCommentaire agregateur)
+    private static bool LireEffectif(FMMatchUIComponent ecran, AgregateurCommentaire agregateur, StreamWriter? journal)
     {
         try
         {
@@ -155,6 +155,9 @@ internal static class LecteurFM
             if (effectif.Count == 0)
                 return false;
             agregateur.DefinirEffectif(effectif);
+            // Les noms dans le journal : pour rejouer le match plus tard avec les vrais joueurs.
+            foreach (var f in effectif)
+                journal?.WriteLine($"# joueur;{f.Id};{f.Nom};{f.Numero};{(f.Equipe == 1 ? "E" : "D")};{(f.Gardien ? 1 : 0)};{(f.Titulaire ? 1 : 0)}");
             Plugin.Journal.LogInfo($"Feuille de match lue : {effectif.Count} joueurs.");
             return true;
         }

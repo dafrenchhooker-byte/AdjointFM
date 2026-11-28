@@ -273,7 +273,13 @@ public static class IndicateurBascule
         int duelsTotal = n.DuelsGagnes + adv.DuelsGagnes;
         double partDuels = duelsTotal > 0 ? (double)n.DuelsGagnes / duelsTotal : 0.5;
 
-        double brut = r.BasculePoidsXg * (n.Xg - adv.Xg)
+        // Occasions franches et phases de pression (quand le jeu les fournit) comptent aussi.
+        double occasions = (maintenant.Nous.Stats.OccasionsFranches - avant.Nous.Stats.OccasionsFranches)
+                           - (maintenant.Adversaire.Stats.OccasionsFranches - avant.Adversaire.Stats.OccasionsFranches);
+        double pression = (maintenant.Adversaire.Stats.PhasesSousPression - avant.Adversaire.Stats.PhasesSousPression)
+                          - (maintenant.Nous.Stats.PhasesSousPression - avant.Nous.Stats.PhasesSousPression);
+        double brut = 0.5 * occasions + 0.4 * pression
+                      + r.BasculePoidsXg * (n.Xg - adv.Xg)
                       + r.BasculePoidsTirs * (n.Tirs - adv.Tirs)
                       + r.BasculePoidsEntrees * (n.EntreesDernierTiers - adv.EntreesDernierTiers)
                       + r.BasculePoidsPossession * (partPossession - 0.5)

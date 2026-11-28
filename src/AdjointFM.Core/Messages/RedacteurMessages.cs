@@ -81,7 +81,7 @@ public sealed class RedacteurMessages
             suggestions.AddRange(SuggestionsDuConstat(constat, precis));
         }
 
-        if (assurance == Assurance.Forte && precis && retard < 3 && rng.Suivant() < 0.4)
+        if (assurance == Assurance.Forte && precis && retard < 3 && constat.Difficulte != Difficulte.Evident && rng.Suivant() < 0.4)
             phrases.Add(Choisir(rng, "J'en suis sûr.", "Aucun doute là-dessus.", "Ça se voit clairement."));
 
         var priorite = PrioritePour(constat);
@@ -161,16 +161,7 @@ public sealed class RedacteurMessages
         var a = etat.Adversaire.Stats;
         double totalPossession = n.PossessionSecondes + a.PossessionSecondes;
         double possession = totalPossession > 0 ? n.PossessionSecondes / totalPossession : 0.5;
-        // Possession, tirs et surtout tirs cadrés : qui fait vraiment le match ?
-        int avantage = (possession >= 0.55 ? 1 : possession <= 0.45 ? -1 : 0)
-                       + Math.Sign(n.Tirs - a.Tirs - 1) + Math.Sign(n.TirsCadres - a.TirsCadres - 1) * 2;
-        string physionomie =
-            avantage >= 3 ? "On maîtrise le match"
-            : avantage >= 1 ? "On a l'ascendant"
-            : avantage <= -3 ? "On subit"
-            : avantage <= -1 ? "Ils ont l'ascendant"
-            : "Match équilibré";
-
+        string physionomie = Physionomie(n, a, possession);
         var nous = Evaluateur.Equipe(etat, Camp.Nous).Where(e => e.Fiable && e.Joueur.EnJeu).ToList();
         var eux = Evaluateur.Equipe(etat, Camp.Adversaire).Where(e => e.Fiable && e.Joueur.EnJeu).ToList();
         var conseil = diagnostics.FirstOrDefault(d => d.Gravite >= 0.45 && d.Type != TypeProbleme.JoueurEnForme && d.Suggestions.Count > 0);
@@ -181,8 +172,11 @@ public sealed class RedacteurMessages
 
         if (perception.Precise)
         {
+            string occasions = n.OccasionsFranches + a.OccasionsFranches > 0
+                ? $", {n.OccasionsFranches} occasion{(n.OccasionsFranches > 1 ? "s" : "")} franche{(n.OccasionsFranches > 1 ? "s" : "")} contre {a.OccasionsFranches}"
+                : "";
             phrases.Add($"Point à {minute} ({score}). {physionomie} : {Pct(possession)} de possession, " +
-                        $"{n.Tirs} tirs contre {a.Tirs} ({n.TirsCadres} cadrés contre {a.TirsCadres}).");
+                        $"{n.Tirs} tirs contre {a.Tirs} ({n.TirsCadres} cadrés contre {a.TirsCadres}){occasions}.");
             if (nous.Count >= 4)
             {
                 double moyenne = nous.Average(e => e.Note);
@@ -207,7 +201,7 @@ public sealed class RedacteurMessages
             }
             var danger = eux.OrderByDescending(e => Evaluateur.Menace(e.Joueur)).FirstOrDefault();
             if (danger != null && Evaluateur.Menace(danger.Joueur) >= 1.0)
-                phrases.Add($"En face, {danger.Joueur.Nom} est le plus dangereux ({string.Join(", ", danger.Positifs.Where(c => !c.Libelle.Contains("duel") && !c.Libelle.Contains("interception")).Take(2))})."
+                phrases.Add($"En face, {danger.Joueur.Nom} est le plus dangereux ({string.Join(", ", danger.Positifs.Where(c => !c.Libelle.Contains("duel") && !c.Libelle.Contains("récupéré")).Take(2))})."
                             + (Memoire(danger.Joueur) is { } m3 ? " " + m3 : ""));
             if (conseil != null)
             {
@@ -289,6 +283,27 @@ public sealed class RedacteurMessages
 
     private static string Pct(double v) => $"{Math.Round(v * 100):0} %";
 
+    /// <summary>
+    /// Qui fait le match ? Chaque critère compte pour une équipe seulement s'il y a un vrai écart
+    /// (sinon il ne compte pour personne). Les occasions franches pèsent double.
+    /// </summary>
+    public static string Physionomie(StatsEquipe n, StatsEquipe a, double possession)
+    {
+        static int Ecart(double nous, double eux, double seuil) => nous - eux >= seuil ? 1 : eux - nous >= seuil ? -1 : 0;
+        int avantage =
+            (possession >= 0.55 ? 1 : possession <= 0.45 ? -1 : 0)
+            + Ecart(n.Tirs, a.Tirs, 3)
+            + Ecart(n.TirsCadres, a.TirsCadres, 2)
+            + 2 * Ecart(n.OccasionsFranches, a.OccasionsFranches, 1)
+            + Ecart(n.Xg, a.Xg, 0.4)
+            + Ecart(a.PhasesSousPression, n.PhasesSousPression, 1);
+        return avantage >= 4 ? "On maîtrise le match"
+            : avantage >= 2 ? "On a l'ascendant"
+            : avantage <= -4 ? "On subit"
+            : avantage <= -2 ? "Ils ont l'ascendant"
+            : "Match équilibré";
+    }
+
     public static PrioriteMessage PrioritePour(Constat c) => c.Type switch
     {
         TypeConstat.RemplacementAdverse => c.Intensite >= 0.55 ? PrioriteMessage.Important : PrioriteMessage.Info,
@@ -316,10 +331,11 @@ public sealed class RedacteurMessages
                     return D("nombre") == "1"
                         ? "Ils viennent de faire un changement."
                         : $"Ils viennent de faire {D("nombre")} changements.";
+                string poste = D("postes").Length > 0 ? $" ({D("postes")})" : "";
                 return D("nombre") == "1"
                     ? Choisir(rng,
-                        $"{D("entrants")} ({D("postes")}) vient d'entrer à la place de {D("sortants")}.",
-                        $"Ils font entrer {D("entrants")} ({D("postes")}), {D("sortants")} sort.")
+                        $"{D("entrants")}{poste} vient d'entrer à la place de {D("sortants")}.",
+                        $"Ils font entrer {D("entrants")}{poste}, {D("sortants")} sort.")
                     : $"Ils font {D("nombre")} changements : {D("entrants")} entrent ({D("sortants")} sortent).";
 
             case TypeConstat.ChangementFormationAdverse:

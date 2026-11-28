@@ -11,4 +11,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Pour rejouer un vrai match enregistré par le plugin (BepInEx\AdjointFM-matchs). -->
+    <Compile Include="..\..\plugin\AdjointFM.Plugin\AgregateurCommentaire.cs" Link="Plugin\AgregateurCommentaire.cs" />
+  </ItemGroup>
+
 </Project>

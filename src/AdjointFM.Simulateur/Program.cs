@@ -16,6 +16,7 @@ switch (mode)
 {
     case "calibration": Calibration(500); break;
     case "fiabilite": DemoFiabilite(); break;
+    case "rejouer": RejouerMatchReel(args[1], exterieur: args.Length > 2 && args[2] == "exterieur", note: args.Length > 3 ? int.Parse(args[3]) : 16); break;
     case "diagnostics": Diagnostics(args.Length > 1 ? int.Parse(args[1]) : 75); break;
     default:
         // « match 1 » : scénario n°1 de Scenarios.Tous (par défaut : la remontada).
@@ -81,6 +82,59 @@ static void MatchCommente(ScenarioMatch scenario, ulong graine)
     Console.WriteLine();
     for (int i = 0; i < adjoints.Count; i++)
         Console.WriteLine($"  {profils[i].Nom} : {adjoints[i].Journal.Count} message(s)");
+}
+
+// Rejoue un fichier enregistré par le plugin pendant un vrai match de FM27.
+static void RejouerMatchReel(string chemin, bool exterieur, int note)
+{
+    var date = new DateTime(2027, 2, 15);
+    var agregateur = new AdjointFM.Plugin.AgregateurCommentaire();
+    var adjoint = new AdjointEnMatch(Adjoint($"Adjoint ({note})", note, new DateTime(2025, 7, 1), 90), date, "reel");
+    var toutes = File.ReadLines(chemin).Skip(1).ToList();
+    var lignes = toutes.Where(l => !l.StartsWith("#")).Select(l => l.Split(';')).ToList();
+    // Les noms, si le journal les contient ; sinon « Joueur 1234 » (fin de l'identifiant).
+    var effectif = toutes.Where(l => l.StartsWith("# joueur;")).Select(l => l.Split(';'))
+        .Select(c => new AdjointFM.Plugin.FicheEffectif(int.Parse(c[1]), c[2], int.Parse(c[3]), c[4] == "E" ? 1 : 0, c[5] == "1", c[6] == "1"))
+        .ToList();
+    if (effectif.Count == 0)
+        effectif = lignes.SelectMany(c => c[3].Split(',').Select(int.Parse).Zip(c[4], (id, eq) => (id, eq)))
+            .Where(x => x.id > 0).GroupBy(x => x.id)
+            .Select(g => new AdjointFM.Plugin.FicheEffectif(g.Key, $"Joueur {g.Key % 10000}", 0, g.First().eq == 'E' ? 1 : 0, false, false))
+            .ToList();
+    agregateur.DefinirEffectif(effectif);
+    int buts0 = 0, buts1 = 0, minuteCourante = 0;
+
+    void Minute(int m)
+    {
+        var etat = agregateur.Photo("reel", m, m.ToString(), buts0, buts1, exterieur);
+        var r = adjoint.Minute(etat);
+        foreach (var msg in r.Messages)
+        {
+            Console.WriteLine($"\n{(r.MettreEnPause && msg == r.Messages[0] ? "⏸ " : "  ")}{m}' {msg.Titre} [{msg.Priorite}, {msg.Qualite}]");
+            Console.WriteLine($"     « {msg.Texte} »");
+            foreach (var s in msg.Suggestions) Console.WriteLine($"       → {s}");
+        }
+    }
+
+    foreach (var c in lignes)
+    {
+        int minute = int.Parse(c[0]);
+        while (minuteCourante < minute) Minute(minuteCourante++);
+        var ids = c[3].Split(',').Select(int.Parse).ToArray();
+        var ext = c[4].Select(x => x == 'E').ToArray();
+        var e = new AdjointFM.Plugin.EvenementBrut(int.Parse(c[1]), c[2], ids, ext);
+        agregateur.Ajouter(e, minute);
+        if (c[2] == "EventGoalScored") { if (e.Equipe(0) == 1) buts1++; else buts0++; }
+    }
+    Minute(minuteCourante);
+    var fin = agregateur.Photo("reel", minuteCourante, "", buts0, buts1, exterieur);
+    Console.WriteLine($"\n=== Fin : {fin.Nous.Score}-{fin.Adversaire.Score} | tirs {fin.Nous.Stats.Tirs}-{fin.Adversaire.Stats.Tirs} " +
+                      $"| cadrés {fin.Nous.Stats.TirsCadres}-{fin.Adversaire.Stats.TirsCadres} | xG {fin.Nous.Stats.Xg:0.00}-{fin.Adversaire.Stats.Xg:0.00} " +
+                      $"| passes {fin.Nous.Stats.PassesReussies}/{fin.Nous.Stats.PassesTentees}-{fin.Adversaire.Stats.PassesReussies}/{fin.Adversaire.Stats.PassesTentees} " +
+                      $"| actions {fin.Nous.Stats.PossessionSecondes:0}-{fin.Adversaire.Stats.PossessionSecondes:0}");
+    foreach (var camp in new[] { Camp.Nous, Camp.Adversaire })
+        foreach (var ev in AdjointFM.Core.Suivi.Evaluateur.Equipe(fin, camp).OrderByDescending(x => x.Note))
+            Console.WriteLine($"   {camp,-10} {ev.Joueur.Nom,-12} {ev.Joueur.Id,-11} {ev.NoteTexte} {(ev.Fiable ? "" : "(peu de jeu)")} + {ev.ResumePositifs(3)} | - {ev.ResumeNegatifs(3)}");
 }
 
 static void Diagnostics(int minute)

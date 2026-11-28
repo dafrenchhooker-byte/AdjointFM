@@ -56,7 +56,10 @@ public static class Evaluateur
         Ajouter("passe clé", "passes clés", j.PassesCles, 0.25);
         Ajouter("tir cadré", "tirs cadrés", tirsCadresSansBut, 0.15);
         Ajouter("dribble réussi", "dribbles réussis", j.DribblesReussis, 0.15);
-        Ajouter("interception", "interceptions", j.Interceptions, 0.12);
+        // Dégagements et interceptions sont nombreux pour une défense qui subit : poids faible, apport plafonné.
+        if (j.Interceptions > 0)
+            lignes.Add(new Contribution(j.Interceptions > 1 ? "ballons récupérés" : "ballon récupéré", j.Interceptions,
+                Math.Min(0.8, j.Interceptions * 0.05)));
         Ajouter("duel gagné", "duels gagnés", j.DuelsGagnes, 0.08);
 
         Ajouter("occasion manquée", "occasions manquées", j.OccasionsManquees, -0.35);
