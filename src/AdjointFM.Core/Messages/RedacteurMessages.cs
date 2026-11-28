@@ -472,6 +472,20 @@ public sealed class RedacteurMessages
     /// Qui fait le match ? Chaque critère compte pour une équipe seulement s'il y a un vrai écart
     /// (sinon il ne compte pour personne). Les occasions franches pèsent double.
     /// </summary>
+    /// <summary>Les chiffres qui justifient la bascule : tirs (accordés), et occasions franches s'il y en a.</summary>
+    private static string PreuveBascule(Constat c, bool pourNous)
+    {
+        int Lire(string cle) => c.Details.TryGetValue(cle, out var v) && int.TryParse(v, out int n) ? n : 0;
+        int tirsPour = Lire(pourNous ? "tirs_nous" : "tirs_adversaire");
+        int tirsContre = Lire(pourNous ? "tirs_adversaire" : "tirs_nous");
+        int occPour = Lire(pourNous ? "occasions_nous" : "occasions_adversaire");
+        int occContre = Lire(pourNous ? "occasions_adversaire" : "occasions_nous");
+        string preuve = $"{tirsPour} tir{(tirsPour > 1 ? "s" : "")} contre {tirsContre}";
+        if (occPour > 0)
+            preuve += $", {occPour} occasion{(occPour > 1 ? "s" : "")} franche{(occPour > 1 ? "s" : "")} contre {occContre}";
+        return preuve;
+    }
+
     public static string Physionomie(StatsEquipe n, StatsEquipe a, double possession)
     {
         static int Ecart(double nous, double eux, double seuil) => nous - eux >= seuil ? 1 : eux - nous >= seuil ? -1 : 0;
@@ -540,9 +554,7 @@ public sealed class RedacteurMessages
                         $"Ils se sont mis à défendre : ligne plus basse de {Metres(D("ecart_ligne_m"))}, moins de joueurs vers l'avant.");
 
             case TypeConstat.Bascule:
-                string tirs = Sens(c) == "nous"
-                    ? $"{D("tirs_nous")} tirs contre {D("tirs_adversaire")}"
-                    : $"{D("tirs_adversaire")} tirs contre {D("tirs_nous")}";
+                string tirs = PreuveBascule(c, Sens(c) == "nous");
                 return Sens(c) == "nous"
                     ? Choisir(rng,
                         $"On a pris le dessus : {tirs} sur les {D("fenetre_minutes")} dernières minutes, {D("possession_pct")} % de possession.",

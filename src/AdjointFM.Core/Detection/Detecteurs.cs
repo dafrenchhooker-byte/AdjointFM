@@ -239,7 +239,24 @@ public sealed record MesureBascule(
     double XgNous, double XgAdversaire,
     int TirsNous, int TirsAdversaire,
     int EntreesNous, int EntreesAdversaire,
-    double PartPossession, double PartDuels);
+    double PartPossession, double PartDuels,
+    int OccasionsNous = 0, int OccasionsAdversaire = 0)
+{
+    /// <summary>
+    /// Dominer, ce n'est pas seulement avoir le ballon : il faut du danger concret
+    /// (plus de tirs nettement, une occasion franche de plus, ou un vrai écart d'xG).
+    /// Une frappe contre deux n'est pas une domination.
+    /// </summary>
+    public bool DangerConcret(bool pourNous)
+    {
+        int tirs = pourNous ? TirsNous - TirsAdversaire : TirsAdversaire - TirsNous;
+        int occasions = pourNous ? OccasionsNous - OccasionsAdversaire : OccasionsAdversaire - OccasionsNous;
+        double xg = pourNous ? XgNous - XgAdversaire : XgAdversaire - XgNous;
+        if (tirs < 0 || occasions < 0)
+            return false; // ils tirent plus ou se créent plus d'occasions : pas de domination
+        return tirs >= 2 || occasions >= 1 || xg >= 0.3;
+    }
+}
 
 public static class IndicateurBascule
 {
@@ -289,7 +306,9 @@ public static class IndicateurBascule
             Math.Tanh(brut / r.BasculeEchelle),
             n.Xg, adv.Xg, n.Tirs, adv.Tirs,
             n.EntreesDernierTiers, adv.EntreesDernierTiers,
-            partPossession, partDuels);
+            partPossession, partDuels,
+            maintenant.Nous.Stats.OccasionsFranches - avant.Nous.Stats.OccasionsFranches,
+            maintenant.Adversaire.Stats.OccasionsFranches - avant.Adversaire.Stats.OccasionsFranches);
     }
 }
 
@@ -328,6 +347,10 @@ public sealed class DetecteurBascule : IDetecteur
             return Format.Aucun;
 
         var cible = EtatVise(m.Indice);
+        // Pas de « domination » sans danger concret (sinon : simple possession stérile).
+        if (cible != EtatBascule.Equilibre && cible != Etat
+            && !m.DangerConcret(cible == EtatBascule.DominationNous))
+            cible = Etat;
         if (cible == Etat)
         {
             _candidat = null;
@@ -390,6 +413,8 @@ public sealed class DetecteurBascule : IDetecteur
                     ["tirs_nous"] = m.TirsNous.ToString(CultureInfo.InvariantCulture),
                     ["tirs_adversaire"] = m.TirsAdversaire.ToString(CultureInfo.InvariantCulture),
                     ["possession_pct"] = Format.N(m.PartPossession * 100, "0"),
+                    ["occasions_nous"] = m.OccasionsNous.ToString(CultureInfo.InvariantCulture),
+                    ["occasions_adversaire"] = m.OccasionsAdversaire.ToString(CultureInfo.InvariantCulture),
                 },
             },
         };

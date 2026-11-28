@@ -106,6 +106,15 @@ public class DetectionTests
     }
 
     [Fact]
+    public void Une_frappe_contre_deux_n_est_pas_une_domination()
+    {
+        var m = new AdjointFM.Core.Detection.MesureBascule(0.9, 0.05, 0.2, 1, 2, 9, 2, 0.7, 0.6);
+        Assert.False(m.DangerConcret(pourNous: true));
+        var vraie = new AdjointFM.Core.Detection.MesureBascule(0.9, 0.6, 0.1, 5, 1, 9, 2, 0.6, 0.6, 1, 0);
+        Assert.True(vraie.DangerConcret(pourNous: true));
+    }
+
+    [Fact]
     public void Bascule_en_faveur_de_l_adversaire_detectee_apres_son_changement()
     {
         var premieres = PlusieursMatchs(Scenarios.RemontadeAdverse)
@@ -124,7 +133,8 @@ public class DetectionTests
         double taux = PlusieursMatchs(Scenarios.AdversaireRecule)
             .Count(m => m.Any(c => c.Type == TypeConstat.Bascule && Sens(c) == "nous" && c.Minute >= 65))
             / (double)NombreMatchs;
-        Assert.True(taux >= 0.9, $"Détectée dans seulement {taux:P0} des matchs");
+        // 80 % et non 90 % : sans danger concret (tirs, occasions), la possession seule n'est plus une domination.
+        Assert.True(taux >= 0.8, $"Détectée dans seulement {taux:P0} des matchs");
     }
 
     [Fact]
