@@ -102,6 +102,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
         {
             _matchId = etat.MatchId;
             _derniereMinute = -1;
+            AppliquerConsignes.NouveauMatch();
             _client.Envoyer(new MessageProtocole
             {
                 Type = "debut",

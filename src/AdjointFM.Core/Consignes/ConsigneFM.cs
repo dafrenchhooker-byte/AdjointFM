@@ -4,8 +4,19 @@ namespace AdjointFM.Core.Consignes;
 /// Une consigne que l'adjoint peut appliquer lui-même dans FM27 (bouton « Appliquer »).
 /// Genre « equipe » : consigne d'équipe = (numéro de la consigne, numéro du choix),
 /// exactement ce que l'interface de FM envoie (relevé avec l'espion).
+/// Genre « joueur » : consigne individuelle = groupe de consignes (Id) décalé d'un cran
+/// (Valeur = -1 ou +1), pour le joueur JoueurId (identifiant FM du joueur, celui du match).
 /// </summary>
-public sealed record ConsigneFM(string Libelle, string Genre, int Id, int Valeur);
+public sealed record ConsigneFM(string Libelle, string Genre, int Id, int Valeur,
+    string? JoueurId = null, bool EnPossession = true);
+
+/// <summary>Les consignes individuelles relevées avec l'espion (fiche « Consignes du joueur »).</summary>
+public static class ConsignesJoueur
+{
+    /// <summary>Groupe 7 avec le ballon : longueur des passes (un cran vers « plus courtes »).</summary>
+    public static ConsigneFM PassesPlusCourtes(string joueurId, string nom) =>
+        new($"{nom} : Passes plus courtes", "joueur", 7, -1, joueurId, EnPossession: true);
+}
 
 /// <summary>
 /// Les consignes d'équipe relevées avec l'espion (FM27, écran « Consignes d'équipe »).

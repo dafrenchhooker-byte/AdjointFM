@@ -91,6 +91,8 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                 Suggestions = suggestions,
                 Vague = $"{j.Nom} n'est pas dans son match.",
                 JoueurId = j.Id,
+                AAppliquer = principal?.Libelle is "passe ratée" or "passes ratées" or "ballon perdu" or "ballons perdus"
+                    ? AdjointFM.Core.Consignes.ConsignesJoueur.PassesPlusCourtes(j.Id, j.Nom) : null,
                 Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(e.Note)), ("moyenne", Joueurs.N1(moyenne))),
             };
         }

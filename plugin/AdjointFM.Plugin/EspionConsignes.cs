@@ -98,6 +98,8 @@ internal static class EspionConsignes
         {
             if (((int)flags & (int)Bindings.SetFlags.UpdateHandler) == 0)
                 return;
+            // Avant tout filtre : qui joue à quel poste (pour les consignes individuelles).
+            AppliquerConsignes.Observer(value);
             // v3 : seulement ce qui touche à la tactique (le premier essai a été noyé sous l'affichage),
             // et au plus 5 fois par chemin.
             string chemin = Chemin(__instance, key.m_key);

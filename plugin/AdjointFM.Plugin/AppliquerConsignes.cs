@@ -22,6 +22,51 @@ internal static class AppliquerConsignes
     private const uint ChampConsigne = 1970170212;
     private const uint ChampChoix = 1886680684;
 
+    // Consigne individuelle : {poste dans la composition, groupe de consignes, avec le ballon}.
+    private const uint ChampPoste = 1414752632;
+    private const uint ChampGroupe = 1449616730;
+    private const uint ChampAvecBallon = 1265792339;
+
+    // Fiche de poste affichée par FM : {poste, …, joueur du match = MatchPlayerReference{…, identifiant}}.
+    private const uint ChampJoueurDuMatch = 1699237446;
+    private const uint IdentifiantJoueurDuMatch = 1970170212;
+
+    /// <summary>Identifiant FM du joueur → son poste dans la composition (0 à 10), appris en regardant FM.</summary>
+    private static readonly Dictionary<string, int> Postes = new();
+
+    /// <summary>
+    /// Appelé par l'espion pour chaque donnée écrite par l'interface : si c'est une fiche de poste
+    /// (« tactic-positions »), on note quel joueur occupe quel poste. FM les réécrit régulièrement,
+    /// donc les remplacements sont suivis.
+    /// </summary>
+    internal static void Observer(TypedValue? valeur)
+    {
+        try
+        {
+            if (valeur?.Get()?.TryCast<Record>() is not { } fiche)
+                return;
+            if (!fiche.ContainsKey(ChampPoste) || !fiche.ContainsKey(ChampJoueurDuMatch))
+                return;
+            if (fiche[ChampJoueurDuMatch]?.Get()?.TryCast<InteropReference>() is not { } joueur || joueur.m_id == null)
+                return;
+            for (int i = 0; i < joueur.m_id.Count; i++)
+                if (joueur.m_id[i].ID == IdentifiantJoueurDuMatch)
+                {
+                    if (!int.TryParse(fiche[ChampPoste].AsString(), out int poste)) return;
+                    string id = joueur.m_id[i].Value.ToString();
+                    if (!Postes.TryGetValue(id, out int ancien) || ancien != poste)
+                        Plugin.Journal.LogInfo($"Consignes : joueur {id} au poste {poste}.");
+                    Postes[id] = poste;
+                }
+        }
+        catch (Exception)
+        {
+            // Jamais gêner le jeu.
+        }
+    }
+
+    public static void NouveauMatch() => Postes.Clear();
+
     /// <summary>Le système d'événements du jeu (vu passer par l'espion).</summary>
     internal static EventSubsystem? Evenements { get; set; }
 
@@ -51,6 +96,18 @@ internal static class AppliquerConsignes
                     Envoyer(InteropEventIDs.EventFmxTacticsScreenClosed, tactique, TypedValue.Null);
                     Plugin.Journal.LogInfo($"Consigne appliquée : {consigne.Libelle} ({consigne.Id}/{consigne.Valeur}).");
                     return $"Envoyé à FM : {consigne.Libelle}. Vérifie dans l'écran Tactique.";
+                case "joueur":
+                    if (consigne.JoueurId == null || !Postes.TryGetValue(consigne.JoueurId, out int poste))
+                        return "Je ne sais pas encore à quel poste il joue. Ouvre une fois l'écran Tactique du match, puis réessaie.";
+                    var consigneJoueur = new DynamicReference();
+                    consigneJoueur[ChampPoste] = Nombre(poste);
+                    consigneJoueur[ChampGroupe] = Nombre(consigne.Id);
+                    consigneJoueur[ChampAvecBallon] = TypedValue.Create(consigne.EnPossession);
+                    Envoyer(consigne.Valeur < 0 ? InteropEventIDs.EventFmxQuickChangePlayerInstructionDecrement
+                                                : InteropEventIDs.EventFmxQuickChangePlayerInstructionIncrement,
+                        tactique, TypedValue.Create<DynamicReference>(consigneJoueur));
+                    Plugin.Journal.LogInfo($"Consigne appliquée : {consigne.Libelle} (poste {poste}, groupe {consigne.Id}, {consigne.Valeur:+0;-0}).");
+                    return $"Envoyé à FM : {consigne.Libelle}. Vérifie dans ses consignes individuelles.";
                 default:
                     return $"Ce type de consigne ne s'applique pas encore tout seul : {consigne.Libelle}.";
             }

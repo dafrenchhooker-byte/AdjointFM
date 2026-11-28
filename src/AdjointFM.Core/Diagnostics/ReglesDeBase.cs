@@ -195,6 +195,7 @@ public sealed class RegleJoueurEnDifficulte : IRegleDiagnostic
                 Suggestions = suggestions,
                 Vague = $"{joueur.Nom} n'est pas dans son match.",
                 JoueurId = joueur.Id,
+                AAppliquer = passes ? AdjointFM.Core.Consignes.ConsignesJoueur.PassesPlusCourtes(joueur.Id, joueur.Nom) : null,
                 Details = ReglesDeBase.Details(
                     ("joueur", joueur.Nom), ("taux_duels", ReglesDeBase.N(tauxDuels)), ("taux_passes", ReglesDeBase.N(tauxPasses))),
             };
