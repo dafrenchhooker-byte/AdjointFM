@@ -60,13 +60,13 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                     suggestions.Add($"Demander à {j.Nom} de jouer simple, à une ou deux touches");
                     break;
                 case "duel perdu" or "duels perdus":
-                    suggestions.Add($"Le faire aider par un coéquipier, ou lui demander de moins s'engager");
+                    suggestions.Add($"Faire aider {j.Nom} par un coéquipier, ou lui demander de moins s'engager");
                     break;
                 case "faute" or "fautes":
-                    suggestions.Add($"Lui demander de lever le pied");
+                    suggestions.Add($"Demander à {j.Nom} de lever le pied");
                     break;
                 case "occasion manquée" or "occasions manquées":
-                    suggestions.Add($"Le rassurer : il se crée des occasions, il faut rester patient");
+                    suggestions.Add($"Rassurer {j.Nom} : il se crée des occasions, il faut rester patient");
                     break;
             }
             // Pas de changement pour méforme avant l'heure de jeu : il a le temps de se reprendre.
@@ -75,7 +75,7 @@ public sealed class RegleJoueurEnDessous : IRegleDiagnostic
                     ? $"Le match est maîtrisé : c'est le bon moment pour sortir {j.Nom}"
                     : $"Envisager de remplacer {j.Nom}");
             else if (suggestions.Count == 0)
-                suggestions.Add($"Lui parler : il a le temps de se reprendre");
+                suggestions.Add($"Parler à {j.Nom} : il a le temps de se reprendre");
 
             yield return new Diagnostic
             {
@@ -111,9 +111,9 @@ public sealed class RegleJoueurEnForme : IRegleDiagnostic
             yield break;
 
         var j = meilleur.Joueur;
-        var suggestions = new List<string> { $"Le chercher encore plus souvent" };
-        if (j.CartonJaune) suggestions.Add($"Attention, il est averti : ne pas le mettre en danger");
-        if (j.Condition < 0.7) suggestions.Add($"Il commence à fatiguer ({ReglesDeBase.Pct(j.Condition)})");
+        var suggestions = new List<string> { $"Chercher {j.Nom} encore plus souvent" };
+        if (j.CartonJaune) suggestions.Add($"Attention, {j.Nom} est averti : ne pas le mettre en danger");
+        if (j.Condition < 0.7) suggestions.Add($"{j.Nom} commence à fatiguer ({ReglesDeBase.Pct(j.Condition)})");
 
         yield return new Diagnostic
         {
@@ -152,7 +152,7 @@ public sealed class RegleFautesRepetees : IRegleDiagnostic
                 Gravite = ReglesDeBase.Borner(0.5 + 0.08 * (j.Fautes - FautesMinimum), 0, 0.8),
                 Symptome = $"{Joueurs.Avec(j)} a déjà commis {j.Fautes} fautes",
                 Cause = "Il va finir par prendre un carton",
-                Suggestions = new[] { $"Demander à {j.Nom} de lever le pied", $"Le décaler pour qu'il soit moins exposé" },
+                Suggestions = new[] { $"Demander à {j.Nom} de lever le pied", $"Décaler {j.Nom} pour qu'il soit moins exposé" },
                 Vague = $"{j.Nom} fait trop de fautes, attention au carton.",
                 JoueurId = j.Id,
                 Details = ReglesDeBase.Details(("joueur", j.Nom), ("fautes", j.Fautes)),
@@ -195,8 +195,8 @@ public sealed class RegleAdversaireDangereux : IRegleDiagnostic
             Cause = "C'est leur joueur le plus dangereux",
             Suggestions = new[]
             {
-                $"Le marquer de près (consigne de marquage individuel sur {j.Nom})",
-                $"Le presser dès qu'il reçoit le ballon",
+                $"Marquer {j.Nom} de près (consigne de marquage individuel)",
+                $"Presser {j.Nom} dès qu'il reçoit le ballon",
             },
             Vague = $"{j.Nom} nous pose beaucoup de problèmes.",
             JoueurId = j.Id,
@@ -240,8 +240,8 @@ public sealed class RegleAdversaireFragile : IRegleDiagnostic
             Cause = j.CartonJaune ? "Il ne peut plus aller au duel franchement" : "C'est leur point faible en ce moment",
             Suggestions = new[]
             {
-                $"Le provoquer en un contre un, jouer sur lui",
-                $"Le presser quand il a le ballon",
+                $"Provoquer {j.Nom} en un contre un, jouer sur son côté",
+                $"Presser {j.Nom} quand il a le ballon",
             },
             Vague = $"{j.Nom} est en difficulté en face, il faut en profiter.",
             JoueurId = j.Id,

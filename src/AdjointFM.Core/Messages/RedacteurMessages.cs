@@ -646,10 +646,12 @@ public sealed class RedacteurMessages
                          System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var note) && note <= 6.4)
                     || c.Minute >= Joueurs.MinuteChangementAverti
                     && c.Details.TryGetValue("fautes", out var f) && int.TryParse(f, out var nf) && nf >= 2)
-                    yield return $"Le remplacer avant un deuxième carton : il n'est pas dans un bon jour";
+                    yield return $"Remplacer {c.Details["joueur"]} avant un deuxième carton : il n'est pas dans un bon jour";
                 break;
             case TypeConstat.CartonJaune when CampDe(c) == "adversaire":
-                yield return "Le provoquer en un contre un, jouer sur son côté";
+                yield return c.Details.TryGetValue("joueur", out var averti) && averti.Length > 0
+                    ? $"Provoquer {averti} en un contre un, jouer sur son côté"
+                    : "Provoquer le joueur averti en un contre un";
                 break;
             case TypeConstat.CartonRouge when CampDe(c) == "nous":
                 yield return "Resserrer le bloc et sacrifier un attaquant";

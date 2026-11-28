@@ -268,7 +268,7 @@ public sealed class RegleRisqueDeuxiemeJaune : IRegleDiagnostic
                     $"Demander à {joueur.Nom} de lever le pied dans les duels",
                     ctx.Actuel.Minute >= Joueurs.MinuteChangementAverti
                         ? $"Remplacer {joueur.Nom} avant qu'il ne soit expulsé"
-                        : $"Le décaler pour qu'il soit moins exposé aux duels",
+                        : $"Décaler {joueur.Nom} pour qu'il soit moins exposé aux duels",
                 },
                 Vague = $"Attention à {joueur.Nom}, il est sur le fil avec son carton.",
                 JoueurId = joueur.Id,

@@ -323,16 +323,32 @@ public sealed class FenetreAdjoint : Window
         _statut.Text = "Équipes inversées : l'adjoint reprend son analyse.";
     }
 
-    /// <summary>Version courte pour la bulle dans le jeu : l'essentiel, pas un paragraphe.</summary>
+    /// <summary>
+    /// Le texte de la bulle dans le jeu : explicite (qui, sa note, pourquoi), sans être un pavé.
+    /// </summary>
     private static string TexteCourt(MessageAdjoint m)
     {
+        static string Note(JoueurCite j) => j.Note is { } n ? $" ({n.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))})" : "";
+        static string Pourquoi(JoueurCite j) => j.Details.Count > 0 ? " : " + string.Join(", ", j.Details) : "";
+
         var morceaux = new List<string>();
-        if (m.Verdict != null) morceaux.Add(m.Verdict + ".");
-        if (!string.IsNullOrWhiteSpace(m.Accroche)) morceaux.Add(m.Accroche!);
-        foreach (var groupe in m.Joueurs.GroupBy(j => j.Groupe))
+        if (m.Verdict != null)
+            morceaux.Add(m.Verdict + ".");
+        if (m.Joueurs.Count == 1 && m.Verdict == null)
         {
-            string noms = string.Join(", ", groupe.Select(j => j.Note is { } n ? $"{j.Nom} {n:0.0}" : j.Nom));
-            morceaux.Add(groupe.Key.Length > 0 ? $"{groupe.Key} : {noms}." : noms + ".");
+            // Un seul joueur : son nom, sa note et ce qui la justifie, puis l'explication.
+            var j = m.Joueurs[0];
+            morceaux.Add($"{j.Nom}{Note(j)}{Pourquoi(j)}.");
+            if (!string.IsNullOrWhiteSpace(m.Accroche)) morceaux.Add(m.Accroche!);
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(m.Accroche)) morceaux.Add(m.Accroche!);
+            foreach (var groupe in m.Joueurs.GroupBy(j => j.Groupe))
+            {
+                string noms = string.Join(", ", groupe.Select(j => j.Nom + Note(j)));
+                morceaux.Add(groupe.Key.Length > 0 ? $"{groupe.Key} : {noms}." : noms + ".");
+            }
         }
         return morceaux.Count > 0 ? string.Join(" ", morceaux) : m.Texte;
     }
@@ -373,7 +389,10 @@ public sealed class FenetreAdjoint : Window
                 _serveur.Envoyer(new MessageProtocole
                 {
                     Type = "bulle",
-                    Titre = $"{message.Titre} · {message.Minute}'",
+                    // Le titre dit de qui on parle quand il n'y a qu'un joueur.
+                    Titre = message.Joueurs.Count == 1 && message.Verdict == null
+                        ? $"{message.Titre} : {message.Joueurs[0].Nom} · {message.Minute}'"
+                        : $"{message.Titre} · {message.Minute}'",
                     Texte = TexteCourt(message),
                     Priorite = message.Priorite.ToString(),
                     Suggestions = message.Conseil != null ? new[] { message.Conseil } : message.Suggestions.Take(1).ToArray(),

@@ -156,7 +156,7 @@ internal static class EspionConsignes
         return $"{r.GetIl2CppType().Name}[{string.Join(",", morceaux)}]";
     }
 
-    private static string Valeur(TypedValue? v)
+    private static string Valeur(TypedValue? v, int profondeur = 0)
     {
         if (v == null)
             return "null";
@@ -167,12 +167,35 @@ internal static class EspionConsignes
             string texte = v.AsString();
             if (objet?.TryCast<InteropReference>() is { } reference)
                 texte = Reference(reference);
+            // v4 : le contenu des enregistrements (quel joueur, quelle consigne…).
+            if (objet?.TryCast<Record>() is { } enregistrement && profondeur < 3)
+                texte = Contenu(enregistrement, profondeur);
             return $"{texte} ({typeObjet})";
         }
         catch (Exception e)
         {
             return $"? ({e.Message})";
         }
+    }
+
+    /// <summary>Le contenu d'un enregistrement : « numéro (description) = valeur », récursivement.</summary>
+    private static string Contenu(Record enregistrement, int profondeur)
+    {
+        var morceaux = new List<string>();
+        try
+        {
+            foreach (var paire in enregistrement)
+            {
+                string description = "";
+                try { description = DynamicReference.GetPropertyDescriptionInternal(paire.Key); } catch (Exception) { }
+                morceaux.Add($"{paire.Key}{(string.IsNullOrEmpty(description) ? "" : $" ({description})")}={Valeur(paire.Value, profondeur + 1)}");
+            }
+        }
+        catch (Exception e)
+        {
+            morceaux.Add($"? ({e.Message})");
+        }
+        return "{" + string.Join("; ", morceaux) + "}";
     }
 
     private static void Ecrire(string ligne)
