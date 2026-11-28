@@ -62,6 +62,14 @@ public sealed class FenetreAdjoint : Window
         _cartes = new CarteMessage(_visages);
         _visages.IndexerEnArrierePlan(_config.DossierVisages);
         Title = "Adjoint FM";
+        try
+        {
+            Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://AdjointFM/Assets/adjoint-256.png")));
+        }
+        catch (Exception)
+        {
+            // Sans icône, la fenêtre marche quand même.
+        }
         Width = 460;
         Height = 760;
         MinWidth = 360;
@@ -69,8 +77,14 @@ public sealed class FenetreAdjoint : Window
         Background = Fond;
 
         _choixSource.ItemsSource = new[] { "Démo (sans le jeu)", "FM27 (plugin)" };
-        _choixSource.SelectedIndex = 0;
-        _choixSource.SelectionChanged += (_, _) => _optionsDemo.IsVisible = _choixSource.SelectedIndex == 0;
+        _choixSource.SelectedIndex = _config.DemarrerEnDemo ? 0 : 1; // FM27 par défaut
+        _optionsDemo.IsVisible = _config.DemarrerEnDemo;
+        _choixSource.SelectionChanged += (_, _) =>
+        {
+            _optionsDemo.IsVisible = _choixSource.SelectedIndex == 0;
+            _config.DemarrerEnDemo = _choixSource.SelectedIndex == 0;
+            _config.Sauvegarder();
+        };
 
         _choixScenario.ItemsSource = Scenarios.Tous.Select(s => s.Nom).ToList();
         _choixScenario.SelectedIndex = 1;
@@ -121,6 +135,19 @@ public sealed class FenetreAdjoint : Window
             _config.Sauvegarder();
         };
 
+        var bulle = new CheckBox
+        {
+            Content = "Afficher aussi les messages dans le jeu (bulle)",
+            IsChecked = _config.BulleDansLeJeu,
+        };
+        bulle.IsCheckedChanged += (_, _) =>
+        {
+            _config.BulleDansLeJeu = bulle.IsChecked == true;
+            _config.Sauvegarder();
+            if (!_config.BulleDansLeJeu && _matchDuJeu)
+                _serveur.Envoyer(new MessageProtocole { Type = "fermer-bulle" });
+        };
+
         var inverser = new Button { Content = "Inverser les équipes (si l'adjoint confond nous et eux)", HorizontalAlignment = HorizontalAlignment.Stretch };
         inverser.Click += (_, _) => InverserEquipes();
 
@@ -133,6 +160,7 @@ public sealed class FenetreAdjoint : Window
                 _optionsDemo,
                 Etiquette("Sensibilité"), _choixSensibilite,
                 Etiquette("Transparence de la fenêtre"), opacite,
+                bulle,
                 _boutonDemarrer,
                 inverser,
             },
@@ -388,7 +416,7 @@ public sealed class FenetreAdjoint : Window
             _messages.Children.Insert(0, Carte(message));
 
         // La même bulle dans le jeu (si le plugin le permet).
-        if (_matchDuJeu && _config.BulleEnJeu)
+        if (_matchDuJeu && _config.BulleDansLeJeu)
             foreach (var message in reaction.Messages)
                 _serveur.Envoyer(new MessageProtocole
                 {

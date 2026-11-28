@@ -45,3 +45,19 @@ public class ReglesAvanceesTests
         Assert.True(nouveaux.Count >= 4, $"Nouvelles analyses vues : {string.Join(", ", nouveaux)}");
     }
 }
+
+public class PostesFMTests
+{
+    [Theory]
+    [InlineData(1L, "GB")]
+    [InlineData(4L, "DD")]
+    [InlineData(8L, "DG")]
+    [InlineData(2097168L, "DC")]   // M. Laros, D (C) à droite de l'axe
+    [InlineData(1048592L, "DC")]   // S. Bröker, D (C) à gauche de l'axe
+    [InlineData(2098176L, "MC")]   // I. El Filali
+    [InlineData(2048L, "AD")]      // S. Barglan, MO (D)
+    [InlineData(4096L, "AG")]      // I. Boumassaoudi, MO (G)
+    [InlineData(1064960L, "BT")]   // K. Monzialo
+    public void Les_codes_de_poste_de_FM_sont_decodes(long code, string poste) =>
+        Assert.Equal(poste, AdjointFM.Core.Match.Postes.DepuisCodeFM(code));
+}

@@ -34,6 +34,12 @@ internal static class AppliquerConsignes
     /// <summary>Identifiant FM du joueur → son poste dans la composition (0 à 10), appris en regardant FM.</summary>
     private static readonly Dictionary<string, int> Postes = new();
 
+    /// <summary>Identifiant FM du joueur → son poste en clair (« DC », « MC »…), d'après le code de FM.</summary>
+    private static readonly Dictionary<string, string> PostesEnClair = new();
+    private const uint ChampCodePoste = 1349481321;
+
+    public static string? PosteDe(string joueurId) => PostesEnClair.TryGetValue(joueurId, out var p) ? p : null;
+
     /// <summary>
     /// Appelé par l'espion pour chaque donnée écrite par l'interface : si c'est une fiche de poste
     /// (« tactic-positions »), on note quel joueur occupe quel poste. FM les réécrit régulièrement,
@@ -57,6 +63,9 @@ internal static class AppliquerConsignes
                     if (!Postes.TryGetValue(id, out int ancien) || ancien != poste)
                         Plugin.Journal.LogInfo($"Consignes : joueur {id} au poste {poste}.");
                     Postes[id] = poste;
+                    if (fiche.ContainsKey(ChampCodePoste) && long.TryParse(fiche[ChampCodePoste].AsString(), out long code)
+                        && AdjointFM.Core.Match.Postes.DepuisCodeFM(code) is { Length: > 0 } enClair)
+                        PostesEnClair[id] = enClair;
                 }
         }
         catch (Exception)
@@ -65,7 +74,11 @@ internal static class AppliquerConsignes
         }
     }
 
-    public static void NouveauMatch() => Postes.Clear();
+    public static void NouveauMatch()
+    {
+        Postes.Clear();
+        PostesEnClair.Clear();
+    }
 
     /// <summary>Le système d'événements du jeu (vu passer par l'espion).</summary>
     internal static EventSubsystem? Evenements { get; set; }

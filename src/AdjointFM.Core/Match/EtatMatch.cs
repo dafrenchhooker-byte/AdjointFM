@@ -254,6 +254,34 @@ public sealed record EtatJoueur
 /// <summary>Informations déduites du poste d'un joueur.</summary>
 public static class Postes
 {
+    /// <summary>
+    /// Le poste d'après le code de FM27 (fiches de poste de la tactique, champ « position »).
+    /// Un bit par poste (relevé le 28/11 sur une composition connue) ; les bits 2^20 et 2^21
+    /// disent seulement si le joueur est à gauche ou à droite de l'axe.
+    /// </summary>
+    public static string DepuisCodeFM(long code)
+    {
+        long poste = code & ((1L << 20) - 1);
+        return poste switch
+        {
+            1 => "GB",
+            2 or 16 => "DC",
+            4 => "DD",
+            8 => "DG",
+            32 => "DLD",
+            64 => "DLG",
+            128 => "MDC",
+            256 => "MD",
+            512 => "MG",
+            1024 => "MC",
+            2048 => "AD",
+            4096 => "AG",
+            8192 => "MO",
+            16384 => "BT",
+            _ => "",
+        };
+    }
+
     /// <summary>Couloir occupé, vu par l'équipe du joueur (null pour le gardien).</summary>
     public static Couloir? CouloirDe(string poste) => poste switch
     {

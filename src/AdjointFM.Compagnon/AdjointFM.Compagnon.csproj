@@ -12,7 +12,15 @@
     <AssemblyName>AdjointFM</AssemblyName>
     <RootNamespace>AdjointFM.Compagnon</RootNamespace>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- L'icône de l'exécutable (explorateur Windows, barre des tâches). -->
+    <ApplicationIcon>Assets\adjoint.ico</ApplicationIcon>
+    <Product>Adjoint FM</Product>
+    <Version>0.8.2</Version>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\adjoint-256.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.3" />

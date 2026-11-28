@@ -541,6 +541,9 @@ public sealed class AgregateurCommentaire
         public Couloir DernierCouloir = Couloir.Axe;
     }
 
+    /// <summary>Le poste d'un joueur (identifiant FM), appris dans les fiches de la tactique ; null si inconnu.</summary>
+    public static Func<string, string?>? PosteDe { get; set; }
+
     private sealed class Joueur
     {
         public Joueur(int id, int equipe) { Id = id; Equipe = equipe; }
@@ -559,7 +562,7 @@ public sealed class AgregateurCommentaire
             Id = Id.ToString(),
             Nom = Nom,
             Numero = Numero,
-            Poste = Gardien ? "GB" : "",
+            Poste = Gardien ? "GB" : (PosteDe?.Invoke(Id.ToString()) ?? ""),
             EnJeu = Debut != null && Fin == null,
             MinutesJouees = Debut == null ? 0 : Math.Max(0, (Fin ?? minute) - Debut.Value),
             CartonJaune = CartonJaune,

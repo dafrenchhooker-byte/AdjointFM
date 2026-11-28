@@ -53,6 +53,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
         _client.Demarrer();
         _clientActuel = _client;
         BulleEnJeu.QuandAppliquer = Appliquer;
+        AgregateurCommentaire.PosteDe = AppliquerConsignes.PosteDe;
     }
 
     private void Update()

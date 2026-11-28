@@ -39,8 +39,15 @@ public sealed class ConfigurationCompagnon
     /// <summary>Opacité de la fenêtre de l'adjoint (0,3 = très transparente, 1 = opaque).</summary>
     public double Opacite { get; set; } = 0.95;
 
-    /// <summary>Affiche aussi les messages dans une bulle directement dans FM27 (expérimental).</summary>
-    public bool BulleEnJeu { get; set; } = true;
+    /// <summary>
+    /// Affiche aussi les messages dans une bulle directement dans FM27. Désactivée par défaut :
+    /// l'application à côté du jeu suffit (case à cocher dans la fenêtre).
+    /// (Nouveau nom : l'ancien réglage « BulleEnJeu », activé par défaut, est ignoré.)
+    /// </summary>
+    public bool BulleDansLeJeu { get; set; }
+
+    /// <summary>Source au lancement : FM27 (par défaut) ou la démo.</summary>
+    public bool DemarrerEnDemo { get; set; }
 
     /// <summary>
     /// Dossier d'un facepack (visages des joueurs). Vide : recherche automatique dans
