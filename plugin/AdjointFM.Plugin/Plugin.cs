@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.7.3";
+    public const string Version = "0.7.4";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 

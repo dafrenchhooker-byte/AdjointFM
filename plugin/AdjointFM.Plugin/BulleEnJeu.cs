@@ -197,7 +197,7 @@ internal static class BulleEnJeu
     /// accrochée à la racine, n'en a pas (d'où un rond sans lettre). On copie la
     /// police d'un vrai texte de l'écran de match. Elle est héritée par nos textes.
     /// </summary>
-    private static Label? _modele;
+    private static TextElement? _modele;
 
     private static void CopierLaPolice(IEnumerable<VisualElement?> elements)
     {
@@ -228,16 +228,39 @@ internal static class BulleEnJeu
         }
     }
 
-    private static Label? ChercherUnTexte(VisualElement? element, int profondeur)
+    /// <summary>
+    /// Un texte affiché par le jeu. FM27 n'utilise pas Label mais son propre type SIText
+    /// (dérivé de TextElement) : on cherche donc n'importe quel TextElement non vide,
+    /// de préférence un qui a bien une police.
+    /// </summary>
+    private static TextElement? ChercherUnTexte(VisualElement? element, int profondeur)
     {
-        if (element == null || profondeur > 25)
+        TextElement? secours = null;
+        return Chercher(element, profondeur, ref secours) ?? secours;
+    }
+
+    private static TextElement? Chercher(VisualElement? element, int profondeur, ref TextElement? secours)
+    {
+        if (element == null || profondeur > 60)
             return null;
-        var label = element.TryCast<Label>();
-        if (label != null && !string.IsNullOrEmpty(label.text))
-            return label;
+        var texte = element.TryCast<TextElement>();
+        if (texte != null && !string.IsNullOrEmpty(texte.text) && texte.resolvedStyle.display != DisplayStyle.None)
+        {
+            try
+            {
+                var police = texte.resolvedStyle.unityFontDefinition;
+                if (police.fontAsset != null || police.font != null || texte.resolvedStyle.unityFont != null)
+                    return texte;
+            }
+            catch (Exception)
+            {
+                // On garde ce texte comme solution de secours.
+            }
+            secours ??= texte;
+        }
         for (int i = 0; i < element.childCount; i++)
         {
-            var trouve = ChercherUnTexte(element.ElementAt(i), profondeur + 1);
+            var trouve = Chercher(element.ElementAt(i), profondeur + 1, ref secours);
             if (trouve != null)
                 return trouve;
         }
