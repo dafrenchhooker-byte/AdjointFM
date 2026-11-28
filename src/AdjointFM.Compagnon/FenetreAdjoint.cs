@@ -49,6 +49,8 @@ public sealed class FenetreAdjoint : Window
     private IEnumerator<EtatMatch>? _matchDemo;
     private StreamWriter? _enregistrement;
     private readonly MemoireJoueurs _memoire = MemoireFichier.Charger();
+    private readonly Visages _visages = new();
+    private readonly CarteMessage _cartes;
     private EtatMatch? _dernierEtat;
     private DateTime _dateDuMatch = DateTime.Today;
     private bool _matchDuJeu;
@@ -57,6 +59,8 @@ public sealed class FenetreAdjoint : Window
     public FenetreAdjoint(ConfigurationCompagnon config)
     {
         _config = config;
+        _cartes = new CarteMessage(_visages);
+        _visages.IndexerEnArrierePlan(_config.DossierVisages);
         Title = "Adjoint FM";
         Width = 460;
         Height = 760;
@@ -308,6 +312,20 @@ public sealed class FenetreAdjoint : Window
         _statut.Text = "Équipes inversées : l'adjoint reprend son analyse.";
     }
 
+    /// <summary>Version courte pour la bulle dans le jeu : l'essentiel, pas un paragraphe.</summary>
+    private static string TexteCourt(MessageAdjoint m)
+    {
+        var morceaux = new List<string>();
+        if (m.Verdict != null) morceaux.Add(m.Verdict + ".");
+        if (!string.IsNullOrWhiteSpace(m.Accroche)) morceaux.Add(m.Accroche!);
+        foreach (var groupe in m.Joueurs.GroupBy(j => j.Groupe))
+        {
+            string noms = string.Join(", ", groupe.Select(j => j.Note is { } n ? $"{j.Nom} {n:0.0}" : j.Nom));
+            morceaux.Add(groupe.Key.Length > 0 ? $"{groupe.Key} : {noms}." : noms + ".");
+        }
+        return morceaux.Count > 0 ? string.Join(" ", morceaux) : m.Texte;
+    }
+
     private AdjointEnMatch NouvelAdjoint(ProfilAdjoint profil, DateTime date, string matchId, MemoireJoueurs? memoire) =>
         new(profil, date, matchId, ReglagesAdjoint.Pour(_config.Sensibilite),
             _config.Detection, _config.Diagnostic, _config.Fiabilite, memoire);
@@ -345,9 +363,9 @@ public sealed class FenetreAdjoint : Window
                 {
                     Type = "bulle",
                     Titre = $"{message.Titre} · {message.Minute}'",
-                    Texte = message.Texte,
+                    Texte = TexteCourt(message),
                     Priorite = message.Priorite.ToString(),
-                    Suggestions = message.Suggestions,
+                    Suggestions = message.Conseil != null ? new[] { message.Conseil } : message.Suggestions.Take(1).ToArray(),
                 });
 
         if (reaction.MettreEnPause)
@@ -401,7 +419,7 @@ public sealed class FenetreAdjoint : Window
 
     // ------------------------------------------------------------- affichage
 
-    /// <summary>Une bulle de l'adjoint : sa photo à gauche, le message à droite.</summary>
+    /// <summary>Une bulle de l'adjoint : sa photo à gauche, la fiche du message à droite.</summary>
     private Control Carte(MessageAdjoint message)
     {
         var couleur = message.Priorite switch
@@ -410,33 +428,9 @@ public sealed class FenetreAdjoint : Window
             PrioriteMessage.Important => CouleurImportant,
             _ => CouleurInfo,
         };
-
-        var contenu = new StackPanel { Spacing = 4 };
-        contenu.Children.Add(new TextBlock
-        {
-            Text = $"{message.Titre}  ·  {message.Minute}'",
-            FontWeight = FontWeight.Bold,
-            Foreground = couleur,
-        });
-        contenu.Children.Add(new TextBlock { Text = message.Texte, TextWrapping = TextWrapping.Wrap });
-        foreach (var suggestion in message.Suggestions)
-            contenu.Children.Add(new TextBlock { Text = "→ " + suggestion, TextWrapping = TextWrapping.Wrap, Foreground = TexteDiscret });
-        if (_config.AfficherQualite)
-            contenu.Children.Add(new TextBlock { Text = $"[{message.Qualite}]", FontSize = 11, Foreground = TexteDiscret });
-
-        var bulle = new Border
-        {
-            Background = FondCarte,
-            BorderBrush = couleur,
-            BorderThickness = new Thickness(0, 0, 0, 3),
-            CornerRadius = new CornerRadius(14, 14, 14, 4),
-            Padding = new Thickness(12, 9),
-            Child = contenu,
-        };
-
         var ligne = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 12, 0) };
         ligne.Children.Add(Ancrer(Avatar(couleur), Dock.Left));
-        ligne.Children.Add(bulle);
+        ligne.Children.Add(_cartes.Construire(message, couleur, _config.AfficherQualite));
         return ligne;
     }
 

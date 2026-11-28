@@ -35,4 +35,46 @@ public sealed record MessageAdjoint
 
     /// <summary>Le diagnostic utilisé pour l'explication, s'il y en a un.</summary>
     public string? DiagnosticId { get; init; }
+
+    // --- Contenu structuré, pour un affichage en fiches (l'application) ---
+    // Le Texte reste la version complète en phrases (bulle dans le jeu, journal).
+
+    /// <summary>Une phrase courte qui résume le message (affichée en grand).</summary>
+    public string? Accroche { get; init; }
+
+    /// <summary>Jugement global (« On maîtrise le match »), pour le point de l'adjoint.</summary>
+    public string? Verdict { get; init; }
+
+    /// <summary>Statistiques nous / eux.</summary>
+    public IReadOnlyList<StatComparee> Stats { get; init; } = Array.Empty<StatComparee>();
+
+    /// <summary>Joueurs cités, avec leur note et ce qui la justifie.</summary>
+    public IReadOnlyList<JoueurCite> Joueurs { get; init; } = Array.Empty<JoueurCite>();
+
+    /// <summary>Le conseil principal, mis en avant.</summary>
+    public string? Conseil { get; init; }
 }
+
+/// <summary>Comment présenter un joueur cité.</summary>
+public enum Tonalite
+{
+    Bon,
+    Mauvais,
+    Averti,
+    Danger,
+    Neutre,
+}
+
+/// <param name="Groupe">Rubrique d'affichage (« En forme », « En dessous », « Avertis », « En face »…).</param>
+/// <param name="Details">Ce qui justifie sa note (« 10 dribbles réussis », « 1 but »…).</param>
+public sealed record JoueurCite(
+    string Id,
+    string Nom,
+    int Numero,
+    double? Note,
+    Tonalite Tonalite,
+    string Groupe,
+    IReadOnlyList<string> Details);
+
+/// <param name="Pourcentage">Valeurs en part (0 à 1) : affichées comme une barre.</param>
+public sealed record StatComparee(string Libelle, double Nous, double Eux, bool Pourcentage = false);

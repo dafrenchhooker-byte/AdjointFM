@@ -142,7 +142,7 @@ public sealed class AdjointEnMatch
 
         foreach (var (_, constat, perception) in dues)
         {
-            var message = _redacteur.Rediger(constat, perception, Diagnostics(), _adjoint, t, Graine(constat.Id, "texte"));
+            var message = _redacteur.Rediger(constat, perception, Diagnostics(), _adjoint, t, Graine(constat.Id, "texte"), etat);
             messages.Add(message);
             var utilise = Diagnostics().FirstOrDefault(d => d.Id == message.DiagnosticId);
             if (utilise != null)
@@ -164,7 +164,7 @@ public sealed class AdjointEnMatch
                 var perception = _fiabilite.Tirer(_adjoint, spontane.Domaine, spontane.Difficulte, _date, Graine(spontane.Id, t.ToString()));
                 if (perception.Signale)
                     messages.Add(_redacteur.RedigerDiagnostic(spontane, perception, _adjoint, t, Graine(spontane.Id, t.ToString(), "texte"),
-                        Tendance(spontane.JoueurId)));
+                        Tendance(spontane.JoueurId), etat));
             }
         }
 
@@ -191,8 +191,8 @@ public sealed class AdjointEnMatch
                 {
                     var graine = Graine(premiere.Id, t.ToString(), "texte");
                     messages.Add(concernes.Count >= 2
-                        ? _redacteur.RedigerGroupe(premiere.Type, concernes, perception, _adjoint, t, graine)
-                        : _redacteur.RedigerDiagnostic(premiere, perception, _adjoint, t, graine, Tendance(premiere.JoueurId))
+                        ? _redacteur.RedigerGroupe(premiere.Type, concernes, perception, _adjoint, t, graine, etat)
+                        : _redacteur.RedigerDiagnostic(premiere, perception, _adjoint, t, graine, Tendance(premiere.JoueurId), etat)
                             with { Priorite = PrioriteMessage.Info });
                 }
             }

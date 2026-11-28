@@ -39,6 +39,12 @@ public sealed class ConfigurationCompagnon
     /// <summary>Affiche aussi les messages dans une bulle directement dans FM27 (expérimental).</summary>
     public bool BulleEnJeu { get; set; } = true;
 
+    /// <summary>
+    /// Dossier d'un facepack (visages des joueurs). Vide : recherche automatique dans
+    /// Documents\Sports Interactive\Football Manager…\graphics.
+    /// </summary>
+    public string DossierVisages { get; set; } = "";
+
     /// <summary>Affiche la qualité réelle de l'info (pour tester ; casse l'immersion).</summary>
     public bool AfficherQualite { get; set; }
 

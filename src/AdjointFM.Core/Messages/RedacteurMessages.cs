@@ -23,7 +23,8 @@ public sealed class RedacteurMessages
         IReadOnlyList<Diagnostic> diagnostics,
         ProfilAdjoint adjoint,
         int minuteActuelle,
-        ulong graine)
+        ulong graine,
+        EtatMatch? etat = null)
     {
         var rng = new GenerateurDeterministe(graine);
         var assurance = AssurancePour(perception.NoteEffective);
@@ -97,6 +98,12 @@ public sealed class RedacteurMessages
             Suggestions = suggestions,
             ConstatId = constat.Id,
             DiagnosticId = explication?.Id,
+            Accroche = phrases[0],
+            Conseil = suggestions.FirstOrDefault(),
+            Joueurs = precis && constat.Details.TryGetValue("joueur", out var nomCite) && nomCite.Length > 0
+                ? Citer(etat, TrouverParNom(etat, nomCite), constat.Type == TypeConstat.CartonJaune ? Tonalite.Averti
+                    : constat.Type == TypeConstat.But && CampDe(constat) == "nous" ? Tonalite.Bon : Tonalite.Neutre, "")
+                : Array.Empty<JoueurCite>(),
         };
     }
 
@@ -107,7 +114,8 @@ public sealed class RedacteurMessages
         ProfilAdjoint adjoint,
         int minuteActuelle,
         ulong graine,
-        string? tendance = null)
+        string? tendance = null,
+        EtatMatch? etat = null)
     {
         var rng = new GenerateurDeterministe(graine);
         var priorite = diagnostic.Gravite >= 0.85 ? PrioriteMessage.Urgent
@@ -140,6 +148,14 @@ public sealed class RedacteurMessages
             Texte = Assembler(Ouverture(priorite, rng), texte),
             Suggestions = suggestions,
             DiagnosticId = diagnostic.Id,
+            Accroche = !perception.Precise ? diagnostic.Vague
+                : diagnostic.JoueurId != null && etat != null
+                    ? Ponctuer(diagnostic.Cause) + (tendance != null ? " " + tendance : "")
+                    : $"{Ponctuer(diagnostic.Symptome)} {Ponctuer(diagnostic.Cause)}",
+            Conseil = suggestions.FirstOrDefault(),
+            Joueurs = perception.Precise && diagnostic.JoueurId != null
+                ? Citer(etat, diagnostic.JoueurId, TonaliteDe(diagnostic.Type), "")
+                : Array.Empty<JoueurCite>(),
         };
     }
 
@@ -232,6 +248,11 @@ public sealed class RedacteurMessages
             Texte = string.Join(" ", phrases),
             Suggestions = suggestions,
             DiagnosticId = conseil?.Id,
+            Verdict = physionomie,
+            Accroche = perception.Precise ? null : string.Join(" ", phrases.Skip(1)),
+            Conseil = perception.Precise ? conseil?.Suggestions.FirstOrDefault() : null,
+            Stats = perception.Precise ? StatsDuBilan(n, a, possession) : Array.Empty<StatComparee>(),
+            Joueurs = perception.Precise ? JoueursDuBilan(nous, eux) : Array.Empty<JoueurCite>(),
         };
     }
 
@@ -242,7 +263,8 @@ public sealed class RedacteurMessages
         Perception perception,
         ProfilAdjoint adjoint,
         int minuteActuelle,
-        ulong graine)
+        ulong graine,
+        EtatMatch? etat = null)
     {
         var rng = new GenerateurDeterministe(graine);
         string Joueur(Diagnostic d) => d.Details.TryGetValue("joueur", out var j) ? j : "?";
@@ -278,10 +300,93 @@ public sealed class RedacteurMessages
             Titre = type == TypeProbleme.JoueurEnForme ? "Ceux qui brillent" : type == TypeProbleme.JoueurEnDifficulte ? "Ceux qui sont en dessous" : TitrePour(type),
             Texte = Choisir(rng, "", "Pour info : ") + texte,
             Suggestions = suggestions,
+            Accroche = type switch
+            {
+                TypeProbleme.JoueurEnForme => "Plusieurs joueurs font un gros match.",
+                TypeProbleme.JoueurEnDifficulte => "Plusieurs joueurs sont en dessous.",
+                TypeProbleme.FautesRepetees => "Plusieurs joueurs accumulent les fautes.",
+                _ => diagnostics[0].Vague,
+            },
+            Conseil = suggestions.FirstOrDefault(),
+            Joueurs = perception.Precise
+                ? diagnostics.SelectMany(d => Citer(etat, d.JoueurId, TonaliteDe(type), "")).ToList()
+                : Array.Empty<JoueurCite>(),
         };
     }
 
     private static string Pct(double v) => $"{Math.Round(v * 100):0} %";
+
+    // ------------------------------------------------------- contenu structuré
+
+    private static Tonalite TonaliteDe(TypeProbleme t) => t switch
+    {
+        TypeProbleme.JoueurEnForme => Tonalite.Bon,
+        TypeProbleme.RisqueDeuxiemeJaune or TypeProbleme.FautesRepetees => Tonalite.Averti,
+        TypeProbleme.AdversaireDangereux => Tonalite.Danger,
+        TypeProbleme.Fatigue => Tonalite.Neutre,
+        _ => Tonalite.Mauvais,
+    };
+
+    private static string? TrouverParNom(EtatMatch? etat, string nom) =>
+        etat == null ? null
+            : etat.Nous.Joueurs.Concat(etat.Adversaire.Joueurs).FirstOrDefault(j => j.Nom == nom)?.Id;
+
+    /// <summary>Un joueur cité, avec sa note et ce qui la justifie (positif ou négatif selon la tonalité).</summary>
+    private static IReadOnlyList<JoueurCite> Citer(EtatMatch? etat, string? id, Tonalite tonalite, string groupe)
+    {
+        if (etat == null || id == null)
+            return Array.Empty<JoueurCite>();
+        var camp = etat.Nous.Joueurs.Any(j => j.Id == id) ? Camp.Nous : Camp.Adversaire;
+        var joueur = etat.Equipe(camp).Joueurs.FirstOrDefault(j => j.Id == id);
+        if (joueur == null || string.IsNullOrEmpty(joueur.Nom))
+            return Array.Empty<JoueurCite>();
+        return new[] { Cite(Evaluateur.Evaluer(joueur, camp), tonalite, groupe) };
+    }
+
+    private static JoueurCite Cite(EvaluationJoueur e, Tonalite tonalite, string groupe)
+    {
+        var details = (tonalite is Tonalite.Bon or Tonalite.Danger ? e.Positifs : e.Negatifs)
+            .Where(c => tonalite != Tonalite.Danger || !(c.Libelle.Contains("duel") || c.Libelle.Contains("récupéré")))
+            .Take(3).Select(c => c.ToString()).ToList();
+        if (e.Joueur.Fautes >= 2 && tonalite == Tonalite.Averti && !details.Any(d => d.Contains("faute")))
+            details.Insert(0, $"{e.Joueur.Fautes} fautes");
+        return new JoueurCite(e.Joueur.Id, e.Joueur.Nom, e.Joueur.Numero, e.Fiable ? Math.Round(e.Note, 1) : null,
+            tonalite, groupe, details);
+    }
+
+    private static IReadOnlyList<StatComparee> StatsDuBilan(StatsEquipe n, StatsEquipe a, double possession)
+    {
+        var stats = new List<StatComparee>
+        {
+            new("Possession", possession, 1 - possession, Pourcentage: true),
+            new("Tirs", n.Tirs, a.Tirs),
+            new("Tirs cadrés", n.TirsCadres, a.TirsCadres),
+        };
+        if (n.OccasionsFranches + a.OccasionsFranches > 0)
+            stats.Add(new("Occasions franches", n.OccasionsFranches, a.OccasionsFranches));
+        if (n.Xg + a.Xg > 0)
+            stats.Add(new("xG", Math.Round(n.Xg, 2), Math.Round(a.Xg, 2)));
+        return stats;
+    }
+
+    private static IReadOnlyList<JoueurCite> JoueursDuBilan(List<EvaluationJoueur> nous, List<EvaluationJoueur> eux)
+    {
+        var cites = new List<JoueurCite>();
+        if (nous.Count >= 4)
+        {
+            double moyenne = nous.Average(e => e.Note);
+            cites.AddRange(nous.Where(e => e.Positifs.Count > 0 && e.Note >= moyenne + 0.4)
+                .OrderByDescending(e => e.Note).Take(3).Select(e => Cite(e, Tonalite.Bon, "En forme")));
+            cites.AddRange(nous.Where(e => e.Negatifs.Count > 0 && e.Note <= moyenne - 0.5)
+                .OrderBy(e => e.Note).Take(3).Select(e => Cite(e, Tonalite.Mauvais, "En dessous")));
+            cites.AddRange(nous.Where(e => e.Joueur.CartonJaune)
+                .Select(e => Cite(e, Tonalite.Averti, "Avertis")));
+        }
+        var danger = eux.OrderByDescending(e => Evaluateur.Menace(e.Joueur)).FirstOrDefault();
+        if (danger != null && Evaluateur.Menace(danger.Joueur) >= 1.0)
+            cites.Add(Cite(danger, Tonalite.Danger, "En face"));
+        return cites;
+    }
 
     /// <summary>
     /// Qui fait le match ? Chaque critère compte pour une équipe seulement s'il y a un vrai écart
