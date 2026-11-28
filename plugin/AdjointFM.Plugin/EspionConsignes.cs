@@ -89,7 +89,12 @@ internal static class EspionConsignes
 
     private static readonly Dictionary<string, int> EcrituresParChemin = new();
     private static readonly string[] MotsTactique =
-        { "tactic", "instruction", "mentalit", "shout", "tweak", "role", "duty", "formation", "pi_", "consign" };
+        { "tactic", "instruction", "mentalit", "shout", "tweak", "role", "duty", "formation", "pi_", "consign",
+          // v5 : condition physique et postes des joueurs.
+          "condition", "fitness", "energ", "stamina", "fatig", "physi", "sharp", "position", "poste" };
+
+    /// <summary>v5 : fiches de joueurs du match déjà notées (une fois par joueur et par minute).</summary>
+    private static readonly Dictionary<string, string> FichesJoueurs = new();
 
     // Noms des paramètres identiques à ceux du jeu : « key », « value », « flags ».
     private static void AvantEcriture(Bindings __instance, ref Bindings.Key key, TypedValue value, Bindings.SetFlags flags)
@@ -104,6 +109,10 @@ internal static class EspionConsignes
             // et au plus 5 fois par chemin.
             string chemin = Chemin(__instance, key.m_key);
             string bas = chemin.ToLowerInvariant();
+
+            // v5 : toute fiche qui contient un joueur du match (MatchPlayerReference) est notée,
+            // quel que soit son chemin : c'est là que se cachent sa condition et son poste.
+            NoterFicheJoueur(chemin, value);
             if (!MotsTactique.Any(bas.Contains))
                 return;
             EcrituresParChemin.TryGetValue(chemin, out int deja);
@@ -111,6 +120,32 @@ internal static class EspionConsignes
                 return;
             EcrituresParChemin[chemin] = deja + 1;
             Ecrire($"{System.DateTime.Now:HH:mm:ss} ÉCRITURE {chemin} (clé {key.m_key}) = {Valeur(value)} [options {(int)flags}]");
+        }
+        catch (Exception)
+        {
+            // Jamais gêner le jeu.
+        }
+    }
+
+    private static void NoterFicheJoueur(string chemin, TypedValue value)
+    {
+        try
+        {
+            if (value?.Get()?.TryCast<Record>() is not { } fiche)
+                return;
+            string? joueur = null;
+            foreach (var paire in fiche)
+                if (paire.Value?.Get()?.TryCast<InteropReference>() is { } r && r.GetIl2CppType().Name == "MatchPlayerReference")
+                    joueur = Reference(r);
+            if (joueur == null)
+                return;
+            string contenu = Contenu(fiche, 1);
+            string cle = joueur + "|" + chemin.Split('/').LastOrDefault();
+            string moment = System.DateTime.Now.ToString("HH:mm");
+            if (FichesJoueurs.TryGetValue(cle, out var deja) && deja == moment)
+                return;
+            FichesJoueurs[cle] = moment;
+            Ecrire($"{System.DateTime.Now:HH:mm:ss} FICHE {chemin} = {contenu}");
         }
         catch (Exception)
         {
