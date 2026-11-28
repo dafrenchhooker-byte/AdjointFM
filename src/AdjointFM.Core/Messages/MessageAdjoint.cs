@@ -53,6 +53,15 @@ public sealed record MessageAdjoint
 
     /// <summary>Le conseil principal, mis en avant.</summary>
     public string? Conseil { get; init; }
+
+    /// <summary>Les joueurs adverses (en forme, en dessous, avertis), pour la vue « eux ».</summary>
+    public IReadOnlyList<JoueurCite> JoueursAdverses { get; init; } = Array.Empty<JoueurCite>();
+
+    /// <summary>Forces et faiblesses de chaque équipe, d'après les stats du match.</summary>
+    public IReadOnlyList<string> ForcesNous { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> FaiblessesNous { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> ForcesEux { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> FaiblessesEux { get; init; } = Array.Empty<string>();
 }
 
 /// <summary>Comment présenter un joueur cité.</summary>

@@ -253,6 +253,11 @@ public sealed class RedacteurMessages
             Conseil = perception.Precise ? conseil?.Suggestions.FirstOrDefault() : null,
             Stats = perception.Precise ? StatsDuBilan(n, a, possession) : Array.Empty<StatComparee>(),
             Joueurs = perception.Precise ? JoueursDuBilan(nous, eux) : Array.Empty<JoueurCite>(),
+            JoueursAdverses = perception.Precise ? JoueursAdversesDuBilan(eux) : Array.Empty<JoueurCite>(),
+            ForcesNous = perception.Precise ? ForcesFaiblesses(n, a, possession).Forces : Array.Empty<string>(),
+            FaiblessesNous = perception.Precise ? ForcesFaiblesses(n, a, possession).Faiblesses : Array.Empty<string>(),
+            ForcesEux = perception.Precise ? ForcesFaiblesses(a, n, 1 - possession).Forces : Array.Empty<string>(),
+            FaiblessesEux = perception.Precise ? ForcesFaiblesses(a, n, 1 - possession).Faiblesses : Array.Empty<string>(),
         };
     }
 
@@ -367,6 +372,73 @@ public sealed class RedacteurMessages
         if (n.Xg + a.Xg > 0)
             stats.Add(new("xG", Math.Round(n.Xg, 2), Math.Round(a.Xg, 2)));
         return stats;
+    }
+
+    /// <summary>Les joueurs adverses vus comme les nôtres : en forme, en dessous, avertis.</summary>
+    private static IReadOnlyList<JoueurCite> JoueursAdversesDuBilan(List<EvaluationJoueur> eux)
+    {
+        var cites = new List<JoueurCite>();
+        if (eux.Count < 4)
+            return cites;
+        double moyenne = eux.Average(e => e.Note);
+        cites.AddRange(eux.Where(e => e.Positifs.Count > 0 && e.Note >= moyenne + 0.4)
+            .OrderByDescending(e => e.Note).Take(3).Select(e => Cite(e, Tonalite.Danger, "En forme chez eux")));
+        cites.AddRange(eux.Where(e => e.Negatifs.Count > 0 && e.Note <= moyenne - 0.5)
+            .OrderBy(e => e.Note).Take(3).Select(e => Cite(e, Tonalite.Mauvais, "En difficulté chez eux")));
+        cites.AddRange(eux.Where(e => e.Joueur.CartonJaune).Select(e => Cite(e, Tonalite.Averti, "Avertis chez eux")));
+        return cites;
+    }
+
+    /// <summary>
+    /// Forces et faiblesses d'une équipe face à l'autre, tirées des stats du match.
+    /// Seuls les écarts nets sont retenus.
+    /// </summary>
+    public static (IReadOnlyList<string> Forces, IReadOnlyList<string> Faiblesses) ForcesFaiblesses(
+        StatsEquipe moi, StatsEquipe autre, double possession)
+    {
+        var forces = new List<string>();
+        var faiblesses = new List<string>();
+
+        if (possession >= 0.56) forces.Add($"Maîtrise du ballon ({Pct(possession)})");
+        else if (possession <= 0.44) faiblesses.Add($"Peu de ballon ({Pct(possession)})");
+
+        if (moi.OccasionsFranches >= autre.OccasionsFranches + 1 && moi.OccasionsFranches >= 2)
+            forces.Add($"Se crée des occasions franches ({moi.OccasionsFranches})");
+        if (moi.Tirs >= 5 && moi.Xg / moi.Tirs < 0.07)
+            faiblesses.Add("Tire beaucoup mais de loin, sans grand danger");
+        if (moi.Tirs >= 3 && moi.TirsCadres * 3 < moi.Tirs)
+            faiblesses.Add($"Manque de précision devant le but ({moi.TirsCadres} cadrés sur {moi.Tirs})");
+        if (moi.Xg >= autre.Xg + 0.5)
+            forces.Add($"Plus dangereux ({moi.Xg:0.00} xG contre {autre.Xg:0.00})");
+
+        if (moi.PassesTentees >= 40)
+        {
+            double reussite = (double)moi.PassesReussies / moi.PassesTentees;
+            if (reussite >= 0.86) forces.Add($"Passes précises ({Pct(reussite)})");
+            else if (reussite <= 0.74) faiblesses.Add($"Perd trop de ballons à la passe ({Pct(reussite)} réussies)");
+        }
+
+        int duels = moi.DuelsGagnes + autre.DuelsGagnes;
+        if (duels >= 10)
+        {
+            double part = (double)moi.DuelsGagnes / duels;
+            if (part >= 0.57) forces.Add($"Gagne ses duels ({Pct(part)})");
+            else if (part <= 0.43) faiblesses.Add($"Perd ses duels ({Pct(part)} gagnés)");
+        }
+
+        if (moi.ContreAttaques >= 3) forces.Add($"Dangereux en contre-attaque ({moi.ContreAttaques} contres)");
+        if (moi.PhasesSousPression >= 2) faiblesses.Add("A dû subir de longues phases de pression");
+        if (moi.PassesDansLeDos >= 3) forces.Add($"Trouve la profondeur ({moi.PassesDansLeDos} ballons dans le dos)");
+        if (moi.ReceptionsEntreLignes >= 6) forces.Add("Trouve des espaces entre les lignes");
+
+        var entrees = moi.EntreesParCouloir;
+        if (entrees.Total >= 8)
+        {
+            if (entrees.Gauche / entrees.Total >= 0.5) forces.Add("Attaque surtout par son côté gauche");
+            else if (entrees.Droite / entrees.Total >= 0.5) forces.Add("Attaque surtout par son côté droit");
+        }
+
+        return (forces.Take(4).ToList(), faiblesses.Take(4).ToList());
     }
 
     private static IReadOnlyList<JoueurCite> JoueursDuBilan(List<EvaluationJoueur> nous, List<EvaluationJoueur> eux)

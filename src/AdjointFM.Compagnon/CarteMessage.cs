@@ -65,18 +65,54 @@ public sealed class CarteMessage
         }
         else
         {
+            var vueNous = new StackPanel { Spacing = 8 };
             if (m.Verdict != null)
-                contenu.Children.Add(new TextBlock { Text = m.Verdict, FontSize = 17, FontWeight = FontWeight.Bold });
+                vueNous.Children.Add(new TextBlock { Text = m.Verdict, FontSize = 17, FontWeight = FontWeight.Bold });
             if (!string.IsNullOrWhiteSpace(m.Accroche))
-                contenu.Children.Add(Texte(m.Accroche!, 14));
+                vueNous.Children.Add(Texte(m.Accroche!, 14));
             if (m.Stats.Count > 0)
-                contenu.Children.Add(Statistiques(m.Stats));
+                vueNous.Children.Add(Statistiques(m.Stats));
             if (m.Joueurs.Count > 0)
-                contenu.Children.Add(ListeJoueurs(m.Joueurs));
+                vueNous.Children.Add(ListeJoueurs(m.Joueurs));
+            if (m.ForcesNous.Count + m.FaiblessesNous.Count > 0)
+                vueNous.Children.Add(ForcesFaiblesses("Nous", m.ForcesNous, m.FaiblessesNous));
             if (m.Conseil != null)
-                contenu.Children.Add(Conseil(m.Conseil, couleur));
+                vueNous.Children.Add(Conseil(m.Conseil, couleur));
             foreach (var s in m.Suggestions.Where(s => s != m.Conseil).Take(2))
-                contenu.Children.Add(Texte("→ " + s, 12, TexteDiscret));
+                vueNous.Children.Add(Texte("→ " + s, 12, TexteDiscret));
+            contenu.Children.Add(vueNous);
+
+            // La même chose vue de l'équipe adverse (bouton en haut à droite).
+            bool aUneVueEux = m.JoueursAdverses.Count + m.ForcesEux.Count + m.FaiblessesEux.Count > 0;
+            if (aUneVueEux)
+            {
+                var vueEux = new StackPanel { Spacing = 8, IsVisible = false };
+                vueEux.Children.Add(new TextBlock { Text = "L'adversaire", FontSize = 17, FontWeight = FontWeight.Bold });
+                if (m.JoueursAdverses.Count > 0)
+                    vueEux.Children.Add(ListeJoueurs(m.JoueursAdverses));
+                else
+                    vueEux.Children.Add(Texte("Pas assez d'actions pour juger leurs joueurs.", 13, TexteDiscret));
+                if (m.ForcesEux.Count + m.FaiblessesEux.Count > 0)
+                    vueEux.Children.Add(ForcesFaiblesses("Eux", m.ForcesEux, m.FaiblessesEux));
+                contenu.Children.Add(vueEux);
+
+                var bascule = new Button
+                {
+                    Content = "Voir eux ⇄",
+                    FontSize = 11,
+                    Padding = new Thickness(8, 2),
+                    MinHeight = 0,
+                    Margin = new Thickness(0, 0, 4, 0),
+                    VerticalAlignment = VerticalAlignment.Top,
+                };
+                bascule.Click += (_, _) =>
+                {
+                    vueEux.IsVisible = !vueEux.IsVisible;
+                    vueNous.IsVisible = !vueEux.IsVisible;
+                    bascule.Content = vueEux.IsVisible ? "Voir nous ⇄" : "Voir eux ⇄";
+                };
+                entete.Children.Insert(fermer != null ? 1 : 0, Ancrer(bascule, Dock.Right));
+            }
         }
 
         if (afficherQualite)
@@ -118,7 +154,9 @@ public sealed class CarteMessage
             {
                 Height = 6,
                 VerticalAlignment = VerticalAlignment.Center,
-                ColumnDefinitions = new ColumnDefinitions($"{Math.Max(0.02, partNous):0.###}*,{Math.Max(0.02, 1 - partNous):0.###}*"),
+                // Format invariant : avec la virgule française (« 0,51* »), la barre ne s'affichait pas.
+                ColumnDefinitions = new ColumnDefinitions(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{0:0.###}*,{1:0.###}*", Math.Max(0.02, partNous), Math.Max(0.02, 1 - partNous))),
             };
             var gauche = new Border { Background = Nous, CornerRadius = new CornerRadius(3, 0, 0, 3), Margin = new Thickness(0, 0, 1, 0) };
             var droite = new Border { Background = Eux, CornerRadius = new CornerRadius(0, 3, 3, 0) };
@@ -257,6 +295,25 @@ public sealed class CarteMessage
         <= 6.6 => Brush.Parse("#C77D1A"),
         _ => Brush.Parse("#4B5563"),
     };
+
+    /// <summary>Forces (vert) et faiblesses (rouge) d'une équipe.</summary>
+    private static Control ForcesFaiblesses(string equipe, IReadOnlyList<string> forces, IReadOnlyList<string> faiblesses)
+    {
+        var panneau = new StackPanel { Spacing = 3 };
+        panneau.Children.Add(new TextBlock
+        {
+            Text = $"FORCES ET FAIBLESSES ({equipe.ToUpperInvariant()})",
+            FontSize = 10,
+            FontWeight = FontWeight.Bold,
+            Foreground = TexteDiscret,
+            Margin = new Thickness(0, 4, 0, 0),
+        });
+        foreach (var f in forces)
+            panneau.Children.Add(Texte("＋ " + f, 13, Brush.Parse("#4ADE80")));
+        foreach (var f in faiblesses)
+            panneau.Children.Add(Texte("－ " + f, 13, Brush.Parse("#F87171")));
+        return panneau;
+    }
 
     private static Control Conseil(string conseil, IBrush couleur) => new Border
     {
