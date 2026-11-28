@@ -39,6 +39,41 @@ public static class ConsignesJoueur
     public static ConsigneFM Decrocher(string joueurId, string nom) =>
         new($"{nom} : Décrocher pour toucher plus de ballons", "joueur", 4, -1, joueurId, EnPossession: true);
 
+    /// <summary>
+    /// Groupe 14 (sans ballon) : « Marquage individuel ». Depuis « Normal », deux crans à gauche
+    /// (Normal → Marquage de zone → Marquage individuel, relevé le 28/11 avec S. Bröker).
+    /// Le choix de l'adversaire se fait ensuite dans la fiche du joueur (FM ne l'expose pas en ordre simple).
+    /// </summary>
+    public static ConsigneFM MarquageIndividuel(string joueurId, string nom, string cible) =>
+        new($"{nom} : Marquage individuel sur {cible}", "joueur", 14, -2, joueurId, EnPossession: false);
+
+    /// <summary>Le marqueur le mieux placé contre un adversaire, d'après les postes (null si aucun).</summary>
+    public static AdjointFM.Core.Match.EtatJoueur? Marqueur(AdjointFM.Core.Match.EtatJoueur adversaire,
+        IEnumerable<AdjointFM.Core.Match.EtatJoueur> nous)
+    {
+        // Son côté droit est notre côté gauche, et inversement.
+        string[] preferes = adversaire.Poste switch
+        {
+            "BT" => new[] { "DC" },
+            "MO" => new[] { "MDC", "MC", "DC" },
+            "MC" or "MDC" => new[] { "MDC", "MC" },
+            "AD" or "MD" or "DLD" or "DD" => new[] { "DG", "DLG", "MG" },
+            "AG" or "MG" or "DLG" or "DG" => new[] { "DD", "DLD", "MD" },
+            _ => Array.Empty<string>(),
+        };
+        var candidats = nous.Where(j => j.EnJeu && j.Poste != "GB" && !j.CartonRouge).ToList();
+        foreach (var poste in preferes)
+        {
+            var choix = candidats.Where(j => j.Poste == poste)
+                .OrderBy(j => j.CartonJaune) // un averti marque moins bien (risque du second jaune)
+                .ThenByDescending(j => j.DuelsDisputes == 0 ? 0.5 : (double)j.DuelsGagnes / j.DuelsDisputes)
+                .FirstOrDefault();
+            if (choix != null)
+                return choix;
+        }
+        return null;
+    }
+
     public static ConsigneFM TirerMoins(string joueurId, string nom) =>
         new($"{nom} : Tirer moins", "joueur", 6, -1, joueurId, EnPossession: true);
 

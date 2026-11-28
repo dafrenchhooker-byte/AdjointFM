@@ -35,7 +35,9 @@ internal static class EspionConsignes
             // viennent de l'interface (option UpdateHandler = « transmettre au jeu »).
             var ecriture = AccessTools.Method(typeof(Bindings), nameof(Bindings.SetInternal));
             harmony.Patch(ecriture, prefix: new HarmonyMethod(typeof(EspionConsignes), nameof(AvantEcriture)));
-            EspionPont.Installer(harmony);
+            // Espions v6 (nœuds de la tactique) et v7 (pont du jeu) : recherches terminées, coupés
+            // (ils alourdissaient FM et le fichier). Pour les relancer : EspionPont.Installer(harmony)
+            // et RechercheV6 = true.
             Plugin.Journal.LogInfo("Espion des consignes installé (BepInEx\\AdjointFM-espion.txt).");
         }
         catch (Exception e)
@@ -103,7 +105,7 @@ internal static class EspionConsignes
         {
             // v6 : tout ce qui s'écrit dans la tactique (« …/Tactic/… »), quelles que soient les options,
             // avec le nœud complet et ses voisins (pour le marquage individuel, les curseurs, la mentalité).
-            if (key.m_key != 0 && SousTactique(__instance, key.m_key))
+            if (RechercheV6 && key.m_key != 0 && SousTactique(__instance, key.m_key))
             {
                 string cheminV6 = Chemin(__instance, key.m_key);
                 if (cheminV6.Contains("/Tactic/") || cheminV6.EndsWith("/Tactic"))
@@ -137,6 +139,9 @@ internal static class EspionConsignes
     }
 
     private static readonly Dictionary<string, int> DetailsParChemin = new();
+
+    /// <summary>Espion v6 (détail des nœuds de la tactique) : désactivé, la recherche est faite.</summary>
+    private const bool RechercheV6 = false;
 
     /// <summary>Test rapide (sans construire de texte) : le nœud ou un de ses parents s'appelle « Tactic » ?</summary>
     private static bool SousTactique(Bindings bindings, ulong cle)

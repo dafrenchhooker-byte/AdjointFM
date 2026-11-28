@@ -61,3 +61,31 @@ public class PostesFMTests
     public void Les_codes_de_poste_de_FM_sont_decodes(long code, string poste) =>
         Assert.Equal(poste, AdjointFM.Core.Match.Postes.DepuisCodeFM(code));
 }
+
+public class MarquageTests
+{
+    private static AdjointFM.Core.Match.EtatJoueur J(string id, string poste, bool jaune = false, int duels = 0, int gagnes = 0) =>
+        new() { Id = id, Nom = id, Poste = poste, CartonJaune = jaune, DuelsDisputes = duels, DuelsGagnes = gagnes };
+
+    private static readonly AdjointFM.Core.Match.EtatJoueur[] Nous =
+    {
+        J("GB", "GB"), J("Fortes", "DD"), J("Laros", "DC", jaune: true), J("Broker", "DC", duels: 10, gagnes: 7),
+        J("Maas", "DG"), J("ElFilali", "MC"), J("Barglan", "AD"), J("Monzialo", "BT"),
+    };
+
+    [Theory]
+    [InlineData("BT", "Broker")]      // l'attaquant axial : le défenseur central non averti
+    [InlineData("AD", "Maas")]        // leur ailier droit attaque notre côté gauche
+    [InlineData("AG", "Fortes")]
+    [InlineData("MO", "ElFilali")]    // leur meneur : un milieu axial
+    public void Le_marqueur_est_choisi_selon_le_poste(string posteAdverse, string attendu) =>
+        Assert.Equal(attendu, AdjointFM.Core.Consignes.ConsignesJoueur.Marqueur(J("Rhein", posteAdverse), Nous)?.Id);
+
+    [Fact]
+    public void Le_marquage_demande_deux_crans_sans_le_ballon()
+    {
+        var c = AdjointFM.Core.Consignes.ConsignesJoueur.MarquageIndividuel("1", "S. Bröker", "T. Rhein");
+        Assert.Equal((14, -2, false), (c.Id, c.Valeur, c.EnPossession));
+        Assert.Contains("T. Rhein", c.Libelle);
+    }
+}

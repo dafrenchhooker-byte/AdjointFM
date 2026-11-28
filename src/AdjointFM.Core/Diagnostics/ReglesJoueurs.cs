@@ -200,6 +200,7 @@ public sealed class RegleAdversaireDangereux : IRegleDiagnostic
         double menace = Evaluateur.Menace(j);
         if (menace < SeuilMenace)
             yield break;
+        var marqueur = AdjointFM.Core.Consignes.ConsignesJoueur.Marqueur(j, ctx.EnJeu(Camp.Nous));
 
         yield return new Diagnostic
         {
@@ -215,13 +216,22 @@ public sealed class RegleAdversaireDangereux : IRegleDiagnostic
                 .Where(c => c.Libelle.Contains("but") || c.Libelle.Contains("passe") || c.Libelle.Contains("tir") || c.Libelle.Contains("dribble"))
                 .Take(3)),
             Cause = "C'est leur joueur le plus dangereux",
-            Suggestions = new[]
-            {
-                $"Marquer {j.Nom} de près (consigne de marquage individuel)",
-                $"Presser {j.Nom} dès qu'il reçoit le ballon",
-            },
+            Suggestions = marqueur != null
+                ? new[]
+                {
+                    $"Faire marquer {j.Nom} par {marqueur.Nom} (marquage individuel)",
+                    $"Presser {j.Nom} dès qu'il reçoit le ballon",
+                }
+                : new[]
+                {
+                    $"Marquer {j.Nom} de près (consigne de marquage individuel)",
+                    $"Presser {j.Nom} dès qu'il reçoit le ballon",
+                },
             Vague = $"{j.Nom} nous pose beaucoup de problèmes.",
             JoueurId = j.Id,
+            AAppliquer = marqueur != null
+                ? AdjointFM.Core.Consignes.ConsignesJoueur.MarquageIndividuel(marqueur.Id, marqueur.Nom, j.Nom)
+                : null,
             Details = ReglesDeBase.Details(("joueur", j.Nom), ("note", Joueurs.N1(e.Note))),
         };
     }

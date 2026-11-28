@@ -118,12 +118,17 @@ internal static class AppliquerConsignes
                     consigneJoueur[ChampAvecBallon] = TypedValue.Create(consigne.EnPossession);
                     // Même suite que l'écran Tactique : modifier, changer d'un cran, confirmer.
                     Envoyer(InteropEventIDs.EventFmxMakingTacticalChanges, tactique, TypedValue.Null);
-                    Envoyer(consigne.Valeur < 0 ? InteropEventIDs.EventFmxQuickChangePlayerInstructionDecrement
-                                                : InteropEventIDs.EventFmxQuickChangePlayerInstructionIncrement,
-                        tactique, TypedValue.Create<DynamicReference>(consigneJoueur));
+                    // Un ordre par cran (le marquage individuel demande deux crans depuis « Normal »).
+                    for (int cran = 0; cran < Math.Max(1, Math.Abs(consigne.Valeur)); cran++)
+                        Envoyer(consigne.Valeur < 0 ? InteropEventIDs.EventFmxQuickChangePlayerInstructionDecrement
+                                                    : InteropEventIDs.EventFmxQuickChangePlayerInstructionIncrement,
+                            tactique, TypedValue.Create<DynamicReference>(consigneJoueur));
                     Envoyer(InteropEventIDs.EventFmxConfirmTacticalChanges, tactique, TypedValue.Create(true));
                     Envoyer(InteropEventIDs.EventFmxTacticsScreenClosed, tactique, TypedValue.Null);
                     Plugin.Journal.LogInfo($"Consigne appliquée : {consigne.Libelle} (poste {poste}, groupe {consigne.Id}, {consigne.Valeur:+0;-0}).");
+                    if (consigne.Id == 14)
+                        return $"Envoyé à FM : {consigne.Libelle}. Dernière étape dans FM : ouvre sa fiche " +
+                               "(Consignes individuelles → Sans le ballon → Marquage individuel) et choisis l'adversaire dans la liste.";
                     return $"Envoyé à FM : {consigne.Libelle}. Vérifie dans ses consignes individuelles.";
                 default:
                     return $"Ce type de consigne ne s'applique pas encore tout seul : {consigne.Libelle}.";
