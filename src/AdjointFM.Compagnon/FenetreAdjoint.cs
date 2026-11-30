@@ -7,6 +7,8 @@ using AdjointFM.Core.Suivi;
 using AdjointFM.Protocole;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -267,6 +269,10 @@ public sealed class FenetreAdjoint : Window
         _vueApres.Actualiser();
         AfficherPlanEnMatch();
         ChangerDeMode(apres: ouvrirApresMatch);
+
+        // Barre espace dans l'application = barre espace dans FM (lecture / pause du match).
+        // Interceptée avant les boutons (sinon l'espace « clique » le bouton qui a le focus).
+        AddHandler(KeyDownEvent, ToucheEspace, RoutingStrategies.Tunnel);
 
         // FM27 est la source par défaut : on se met tout de suite en attente du jeu.
         if (!_config.DemarrerEnDemo)
@@ -635,6 +641,22 @@ public sealed class FenetreAdjoint : Window
                     _statut.Text = $"Fenêtre du jeu (« {_config.ProcessusJeu} ») introuvable pour la pause.";
                 break;
         }
+    }
+
+    private void ToucheEspace(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Space || e.KeyModifiers != KeyModifiers.None)
+            return;
+        // Dans une zone de saisie, l'espace reste un espace.
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox)
+            return;
+        if (!_matchDuJeu)
+            return;
+        e.Handled = true;
+        if (_banniere.IsVisible)
+            Reprendre(); // l'adjoint avait mis en pause : on relance (et on ferme son bandeau)
+        else
+            _serveur.Envoyer(new MessageProtocole { Type = "basculer" });
     }
 
     private void Reprendre()

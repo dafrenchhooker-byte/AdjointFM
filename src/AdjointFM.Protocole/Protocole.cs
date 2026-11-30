@@ -14,7 +14,8 @@ public sealed record MessageProtocole
     /// <summary>
     /// Plugin → application : « debut » (nouveau match), « etat » (une minute de jeu), « fin ».
     /// Application → plugin : « pause », « reprise », « inverser » (échanger nous et l'adversaire),
-    /// « bulle » (afficher un message de l'adjoint dans le jeu), « fermer-bulle ».
+    /// « bulle » (afficher un message de l'adjoint dans le jeu), « fermer-bulle »,
+    /// « basculer » (lecture / pause, comme la barre espace dans FM).
     /// </summary>
     public string Type { get; init; } = "";
 

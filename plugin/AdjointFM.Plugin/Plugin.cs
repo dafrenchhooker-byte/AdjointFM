@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.8.6";
+    public const string Version = "0.8.7";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -66,6 +66,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
         {
             if (ordre.Type == "pause") LecteurFM.MettreEnPause(true);
             else if (ordre.Type == "reprise") LecteurFM.MettreEnPause(false);
+            else if (ordre.Type == "basculer") LecteurFM.Basculer();
             else if (ordre.Type == "inverser") LecteurFM.InverserEquipes();
             else if (ordre.Type == "bulle") BulleEnJeu.Afficher(ordre);
             else if (ordre.Type == "fermer-bulle") BulleEnJeu.Fermer();

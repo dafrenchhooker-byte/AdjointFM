@@ -231,6 +231,31 @@ internal static class LecteurFM
         }
     }
 
+    /// <summary>
+    /// Lecture / pause, exactement comme la barre espace dans FM (l'événement du jeu
+    /// MatchTogglePlayPauseEvent) : demandé par la barre espace dans l'application.
+    /// </summary>
+    public static bool Basculer()
+    {
+        var ecran = EcranDeMatch();
+        if (ecran == null)
+            return false;
+        try
+        {
+            var evt = new FM.Match.MatchTogglePlayPauseEvent();
+            if (AppliquerConsignes.Evenements != null)
+                AppliquerConsignes.Evenements.SendEvent(evt);
+            else
+                ecran.OnTogglePlayPause(evt);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Plugin.Journal.LogError($"Lecture/pause impossible : {e.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Événements jamais classés (journal de diagnostic, pour améliorer la lecture).</summary>
     public static IReadOnlyDictionary<string, int>? NonClasses => _session?.Agregateur.NonClasses;
 
