@@ -239,7 +239,7 @@ public static class AdjointApresMatch
             Texte = new()
             {
                 ["modeste"] = new[] { "Nos joueurs offensifs les ont fait tourner en bourrique balle au pied, il faut continuer comme ça." },
-                ["bon"] = new[] { $"On les a battus en un contre un : {noms} ont dribblé à eux trois plus de {total / 5 * 5} fois." },
+                ["bon"] = new[] { $"On les a battus en un contre un : {noms} ont réussi à eux trois environ {Math.Round(total / 5.0) * 5} dribbles." },
                 ["elite"] = textesElite.ToArray(),
             },
             Preuves = preuves,

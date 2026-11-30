@@ -114,6 +114,9 @@ static void ApresMatch(string niveau, string sortie, List<string> matchs)
         if (c.Propo != null) Console.WriteLine($"  → {c.Propo.Genre} : {c.Propo.Quoi}{(c.Propo.Consigne != null ? " [applicable]" : "")}");
     }
     if (sortie != "-")
+        File.WriteAllText(Path.ChangeExtension(sortie, ".historique.json"), System.Text.Json.JsonSerializer.Serialize(historique,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } }));
+    if (sortie != "-")
         File.WriteAllText(sortie, System.Text.Json.JsonSerializer.Serialize(d, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 }
 

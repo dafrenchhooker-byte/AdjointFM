@@ -25,7 +25,11 @@ public sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime bureau)
-            bureau.MainWindow = new FenetreAdjoint(ConfigurationCompagnon.Charger());
+        {
+            // « AdjointFM.exe --apres-match » ouvre directement le débrief du dernier match.
+            bool apres = bureau.Args?.Contains("--apres-match") == true;
+            bureau.MainWindow = new FenetreAdjoint(ConfigurationCompagnon.Charger(), apres);
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }

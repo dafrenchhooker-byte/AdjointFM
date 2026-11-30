@@ -44,22 +44,27 @@ public sealed class VueApresMatch
         _choixMatch.SelectionChanged += (_, _) => AfficherMatch();
         _plan.Change += () => Dispatcher.UIThread.Post(() => { AfficherPlan(); AfficherMatch(); });
 
-        Racine = new ScrollViewer
+        var colonne = new StackPanel
         {
-            Padding = new Thickness(14, 4, 14, 14),
-            Content = new StackPanel
+            Spacing = 12,
+            Children =
             {
-                Spacing = 12,
-                Children =
-                {
-                    Etiquette("Match"), _choixMatch,
-                    _contenu,
-                    Titre("Plan du prochain match"),
-                    new TextBlock { Text = "Ce que tu as retenu. En match, les consignes ont leur bouton « Appliquer » en haut de la fenêtre.", Foreground = TexteDiscret, FontSize = 12, TextWrapping = TextWrapping.Wrap },
-                    _planListe,
-                },
+                Etiquette("Match"), _choixMatch,
+                _contenu,
+                Titre("Plan du prochain match"),
+                new TextBlock { Text = "Ce que tu as retenu. En match, les consignes ont leur bouton « Appliquer » en haut de la fenêtre.", Foreground = TexteDiscret, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+                _planListe,
             },
         };
+        var defilement = new ScrollViewer
+        {
+            Padding = new Thickness(14, 4, 22, 14), // à droite : la place de la barre de défilement
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+            Content = colonne,
+        };
+        // La colonne ne dépasse jamais la largeur visible (sinon un texte long l'élargit et les fiches débordent).
+        defilement.SizeChanged += (_, e) => colonne.MaxWidth = Math.Max(200, e.NewSize.Width - defilement.Padding.Left - defilement.Padding.Right);
+        Racine = defilement;
     }
 
     /// <summary>Recharge la liste des matchs (après un match ou un import) et affiche le plus récent.</summary>

@@ -75,7 +75,7 @@ public sealed class FenetreAdjoint : Window
     private bool _matchDuJeu;
     private ProfilAdjoint? _profilActuel;
 
-    public FenetreAdjoint(ConfigurationCompagnon config)
+    public FenetreAdjoint(ConfigurationCompagnon config, bool ouvrirApresMatch = false)
     {
         _config = config;
         _cartes = new CarteMessage(_visages);
@@ -266,7 +266,7 @@ public sealed class FenetreAdjoint : Window
             HistoriqueFichier.Sauvegarder(_historique);
         _vueApres.Actualiser();
         AfficherPlanEnMatch();
-        ChangerDeMode(apres: false);
+        ChangerDeMode(apres: ouvrirApresMatch);
 
         // FM27 est la source par défaut : on se met tout de suite en attente du jeu.
         if (!_config.DemarrerEnDemo)
