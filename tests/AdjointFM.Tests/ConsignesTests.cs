@@ -89,3 +89,35 @@ public class MarquageTests
         Assert.Contains("T. Rhein", c.Libelle);
     }
 }
+
+public class HistoriqueTests
+{
+    [Fact]
+    public void Un_match_est_resume_une_seule_fois()
+    {
+        var etats = AdjointFM.Core.Simulation.GenerateurMatch.Jouer(AdjointFM.Core.Simulation.Scenarios.Equilibre, 5).ToList();
+        var fin = etats[^1];
+        var h = new AdjointFM.Core.Suivi.HistoriqueMatchs();
+        var conseils = new[] { new AdjointFM.Core.Suivi.ConseilDonne(30, "Banc de touche", "Ils reculent", null, "Consigne : Exploiter la largeur") };
+        var r = h.Enregistrer(fin, new DateTime(2027, 2, 1), conseils, new[] { "Tirs de loin : Encourager" });
+        h.Enregistrer(fin, new DateTime(2027, 2, 1), conseils, Array.Empty<string>());
+
+        Assert.Single(h.Matchs);
+        Assert.Equal(fin.Nous.Score, r.ButsPour);
+        Assert.Contains(r.Joueurs, j => j.Camp == AdjointFM.Core.Match.Camp.Nous);
+        Assert.Contains(r.Joueurs, j => j.Camp == AdjointFM.Core.Match.Camp.Adversaire);
+        Assert.Single(r.Conseils);
+    }
+
+    [Fact]
+    public void L_historique_passe_par_le_json()
+    {
+        var fin = AdjointFM.Core.Simulation.GenerateurMatch.Jouer(AdjointFM.Core.Simulation.Scenarios.LargeVictoire, 9).Last();
+        var h = new AdjointFM.Core.Suivi.HistoriqueMatchs();
+        h.Enregistrer(fin, new DateTime(2027, 3, 1), Array.Empty<AdjointFM.Core.Suivi.ConseilDonne>(), Array.Empty<string>());
+        string json = System.Text.Json.JsonSerializer.Serialize(h, AdjointFM.Protocole.ProtocoleJson.Options);
+        var relu = System.Text.Json.JsonSerializer.Deserialize<AdjointFM.Core.Suivi.HistoriqueMatchs>(json, AdjointFM.Protocole.ProtocoleJson.Options)!;
+        Assert.Equal(h.Matchs[0].Joueurs.Count, relu.Matchs[0].Joueurs.Count);
+        Assert.Equal(h.Matchs[0].Resultat, relu.Matchs[0].Resultat);
+    }
+}

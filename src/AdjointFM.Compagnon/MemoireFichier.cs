@@ -40,3 +40,39 @@ public static class MemoireFichier
         }
     }
 }
+
+/// <summary>L'historique des matchs, dans « historique.json » à côté de AdjointFM.exe.</summary>
+public static class HistoriqueFichier
+{
+    private static readonly JsonSerializerOptions Options = new(ProtocoleJson.Options) { WriteIndented = true };
+
+    public static string Chemin => Path.Combine(AppContext.BaseDirectory, "historique.json");
+
+    public static HistoriqueMatchs Charger()
+    {
+        try
+        {
+            if (File.Exists(Chemin))
+                return JsonSerializer.Deserialize<HistoriqueMatchs>(File.ReadAllText(Chemin), Options) ?? new();
+        }
+        catch (Exception)
+        {
+            try { File.Copy(Chemin, Chemin + ".abime", overwrite: true); } catch (Exception) { }
+        }
+        return new HistoriqueMatchs();
+    }
+
+    public static void Sauvegarder(HistoriqueMatchs historique)
+    {
+        try
+        {
+            string temporaire = Chemin + ".tmp";
+            File.WriteAllText(temporaire, JsonSerializer.Serialize(historique, Options));
+            File.Move(temporaire, Chemin, overwrite: true);
+        }
+        catch (Exception)
+        {
+            // Dossier en lecture seule : l'historique reste valable pour cette session.
+        }
+    }
+}

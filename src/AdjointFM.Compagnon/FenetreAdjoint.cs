@@ -49,6 +49,16 @@ public sealed class FenetreAdjoint : Window
     private IEnumerator<EtatMatch>? _matchDemo;
     private StreamWriter? _enregistrement;
     private readonly MemoireJoueurs _memoire = MemoireFichier.Charger();
+
+    /// <summary>L'historique de tous les matchs (historique.json) : la matière de l'adjoint d'après-match.</summary>
+    private readonly HistoriqueMatchs _historique = HistoriqueFichier.Charger();
+    private readonly List<ConseilDonne> _conseilsDuMatch = new();
+    private readonly List<string> _consignesAppliquees = new();
+
+    /// <summary>Le panneau de fin de match, avec le bouton « Passer au prochain match ».</summary>
+    private readonly Border _finDeMatch = new();
+    private readonly TextBlock _finTexte = new() { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+    private readonly TextBlock _finTitre = new() { FontSize = 17, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
     private readonly Visages _visages = new();
     private readonly CarteMessage _cartes;
     private EtatMatch? _dernierEtat;
@@ -107,6 +117,22 @@ public sealed class FenetreAdjoint : Window
 
         var reprendre = new Button { Content = "Reprendre le match", HorizontalAlignment = HorizontalAlignment.Right };
         reprendre.Click += (_, _) => Reprendre();
+        var prochain = new Button
+        {
+            Content = "Passer au prochain match  →",
+            FontWeight = FontWeight.Bold,
+            Padding = new Thickness(14, 8),
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        prochain.Click += (_, _) => PasserAuProchainMatch();
+        _finDeMatch.Background = Brush.Parse("#1F2A3D");
+        _finDeMatch.BorderBrush = Brush.Parse("#3B82F6");
+        _finDeMatch.BorderThickness = new Thickness(0, 0, 0, 3);
+        _finDeMatch.CornerRadius = new CornerRadius(8);
+        _finDeMatch.Padding = new Thickness(14, 12);
+        _finDeMatch.IsVisible = false;
+        _finDeMatch.Child = new StackPanel { Spacing = 8, Children = { _finTitre, _finTexte, prochain } };
+
         _banniere.Background = CouleurUrgent;
         _banniere.CornerRadius = new CornerRadius(6);
         _banniere.Padding = new Thickness(10);
@@ -175,6 +201,7 @@ public sealed class FenetreAdjoint : Window
             {
                 _panneauReglages,
                 _tableau,
+                _finDeMatch,
                 _banniere,
             },
         };
@@ -294,8 +321,10 @@ public sealed class FenetreAdjoint : Window
                 break;
 
             case "fin":
-                MemoriserLeMatch();
-                _statut.Text = $"Fin du match. Mémoire : {_memoire.Joueurs.Count} joueurs suivis.";
+                var resume = MemoriserLeMatch();
+                if (resume != null)
+                    AfficherFinDeMatch(resume);
+                _statut.Text = $"Fin du match. Mémoire : {_memoire.Joueurs.Count} joueurs suivis, {_historique.Matchs.Count} matchs dans l'historique.";
                 _enregistrement?.Dispose();
                 _enregistrement = null;
                 break;
@@ -318,6 +347,9 @@ public sealed class FenetreAdjoint : Window
         _adjoint = NouvelAdjoint(profil, date, matchId, _memoire);
         _derniereMinute = -1;
         _messages.Children.Clear();
+        _conseilsDuMatch.Clear();
+        _consignesAppliquees.Clear();
+        _finDeMatch.IsVisible = false;
 
         _enregistrement?.Dispose();
         _enregistrement = null;
@@ -390,13 +422,50 @@ public sealed class FenetreAdjoint : Window
             _config.Detection, _config.Diagnostic, _config.Fiabilite, memoire);
 
     /// <summary>Garde les performances du match dans la mémoire de l'adjoint (matchs du jeu seulement).</summary>
-    private void MemoriserLeMatch()
+    /// <summary>
+    /// Range le match dans la mémoire des joueurs (memoire.json) et dans l'historique
+    /// des matchs (historique.json). Une seule fois par match.
+    /// </summary>
+    private ResumeMatch? MemoriserLeMatch()
     {
         if (!_matchDuJeu || _dernierEtat == null)
-            return;
+            return null;
         _memoire.EnregistrerMatch(_dernierEtat, _dateDuMatch);
         MemoireFichier.Sauvegarder(_memoire);
+        var resume = _historique.Enregistrer(_dernierEtat, _dateDuMatch, _conseilsDuMatch, _consignesAppliquees);
+        HistoriqueFichier.Sauvegarder(_historique);
         _dernierEtat = null;
+        return resume;
+    }
+
+    private void AfficherFinDeMatch(ResumeMatch m)
+    {
+        _finTitre.Text = $"{m.Resultat} · {m.Nous} {m.ButsPour}-{m.ButsContre} {m.Adversaire}";
+        var meilleur = m.Joueurs.Where(j => j.Camp == Camp.Nous && j.Fiable).OrderByDescending(j => j.Note).FirstOrDefault();
+        _finTexte.Text =
+            $"Match gardé en mémoire ({_historique.Matchs.Count} dans l'historique) : {m.Joueurs.Count(j => j.Camp == Camp.Nous)} joueurs suivis, " +
+            $"{m.Conseils.Count} conseils de l'adjoint, {m.ConsignesAppliquees.Count} consigne(s) appliquée(s)." +
+            (meilleur != null ? $"\nHomme du match pour l'adjoint : {meilleur.Nom} ({meilleur.Note:0.0})." : "");
+        _finDeMatch.IsVisible = true;
+    }
+
+    /// <summary>Le bouton « Passer au prochain match » : on range ce match et on repart à zéro.</summary>
+    private void PasserAuProchainMatch()
+    {
+        var resume = MemoriserLeMatch(); // si le jeu n'a pas encore envoyé « fin »
+        if (resume != null)
+            _statut.Text = $"Match gardé en mémoire ({_historique.Matchs.Count} dans l'historique).";
+        _messages.Children.Clear();
+        _conseilsDuMatch.Clear();
+        _consignesAppliquees.Clear();
+        _enAttente.Clear();
+        _finDeMatch.IsVisible = false;
+        _banniere.IsVisible = false;
+        _derniereMinute = -1;
+        _adjoint = null;
+        _matchId = null;
+        _tableau.Text = "En attente du prochain match…";
+        if (_matchDuJeu) _serveur.Envoyer(new MessageProtocole { Type = "fermer-bulle" });
     }
 
     // ------------------------------------------------------------ l'adjoint
@@ -414,6 +483,17 @@ public sealed class FenetreAdjoint : Window
         var reaction = _adjoint.Minute(etat);
         foreach (var message in reaction.Messages.Reverse())
             _messages.Children.Insert(0, Carte(message));
+        foreach (var message in reaction.Messages)
+            _conseilsDuMatch.Add(new ConseilDonne(message.Minute, message.Titre, message.Accroche ?? message.Texte,
+                message.Joueurs.FirstOrDefault()?.Nom, message.Conseil));
+
+        // Coup de sifflet final : le bouton « Passer au prochain match » apparaît.
+        if (_matchDuJeu && etat.Minute >= 90 && !_finDeMatch.IsVisible)
+        {
+            _finTitre.Text = $"Fin du match ? {etat.Nous.Nom} {etat.Nous.Score}-{etat.Adversaire.Score} {etat.Adversaire.Nom}";
+            _finTexte.Text = "Quand le match est terminé, passe au suivant : l'adjoint garde ce match en mémoire et repart à zéro.";
+            _finDeMatch.IsVisible = true;
+        }
 
         // La même bulle dans le jeu (si le plugin le permet).
         if (_matchDuJeu && _config.BulleDansLeJeu)
@@ -524,6 +604,8 @@ public sealed class FenetreAdjoint : Window
     {
         string texte = message.Texte ?? "";
         _statut.Text = texte;
+        if (texte.StartsWith("Envoyé") && message.Titre != null)
+            _consignesAppliquees.Add(message.Titre);
         if (message.Titre != null && _enAttente.Remove(message.Titre, out var liste))
             foreach (var rappel in liste)
                 rappel(texte);
