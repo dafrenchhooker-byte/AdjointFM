@@ -38,7 +38,7 @@ h1, h2, h3 { font-family: var(--titre); margin: 0; line-height: 1; text-transfor
 .num { font-variant-numeric: tabular-nums; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
-.page { max-width: 1320px; margin: 0 auto; padding-block: 22px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.page { max-width: 1880px; margin: 0 auto; padding-block: 22px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 
 /* ---------------- Panneaux ---------------- */
 .panneau { background: var(--panneau); border-radius: 4px; box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.04) inset; overflow: hidden; min-width: 0; }
@@ -71,8 +71,13 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .ticket .buteurs { font-size: 12px; color: var(--encre-2); margin-top: 6px; }
 
 /* ---------------- Grille du bureau ---------------- */
-.bureau { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 300px; gap: 18px; margin-top: 18px; align-items: start; }
-.col { display: grid; gap: 18px; min-width: 0; }
+.bureau { display: grid; gap: 18px; margin-top: 18px; align-items: start;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr) 320px;
+  grid-template-areas: "journal stats compo droite" "points points points droite"; }
+.col { display: grid; gap: 18px; min-width: 0; align-content: start; }
+.z-journal { grid-area: journal; } .z-stats { grid-area: stats; } .z-compo { grid-area: compo; }
+.z-points { grid-area: points; } .z-droite { grid-area: droite; }
+.z-droite { position: sticky; top: 14px; }
 
 /* La une du journal du club */
 .journal { background: var(--papier); color: var(--encre); padding: 18px 20px 20px; border-radius: 2px; box-shadow: 0 10px 22px rgba(0,0,0,.45); transform: rotate(.4deg); font-family: var(--journal); }
@@ -112,9 +117,10 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .terrain .rond { left: 50%; top: 50%; width: 26%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; }
 .terrain .sh { left: 24%; right: 24%; top: -2px; height: 15%; } .terrain .sb { left: 24%; right: 24%; bottom: -2px; height: 15%; }
 .pion { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; width: 86px; text-align: center; }
-.pion .tete-j { width: 46px; height: 46px; border-radius: 4px; background: #5b6273; overflow: hidden; border: 2px solid rgba(255,255,255,.85); position: relative; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; color: #fff; }
-.pion .tete-j img { width: 100%; height: 100%; object-fit: cover; }
-.pion .n { position: absolute; right: -2px; top: -10px; font-family: var(--titre); font-weight: 800; font-size: 13px; padding: 0 5px; border-radius: 2px; color: #111; }
+.pion .tete-j { width: 50px; height: 50px; position: relative; }
+.pion .cadre { width: 100%; height: 100%; border-radius: 4px; background: #5b6273; overflow: hidden; border: 2px solid rgba(255,255,255,.85); display: grid; place-items: center; font-family: var(--titre); font-weight: 800; color: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+.pion .cadre img { width: 100%; height: 100%; object-fit: cover; }
+.pion .n { position: absolute; left: calc(100% - 12px); top: -8px; z-index: 1; font-family: var(--titre); font-weight: 800; font-size: 15px; line-height: 1.25; padding: 0 5px; border-radius: 2px; color: #111; box-shadow: 0 2px 5px rgba(0,0,0,.45); white-space: nowrap; }
 .pion .nom { margin-top: 2px; background: rgba(240,240,240,.92); color: #111; font-family: var(--titre); font-weight: 700; font-size: 13px; padding: 0 6px; border-radius: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .n.h { background: var(--vert); } .n.m { background: var(--jaune); } .n.b { background: var(--rouge); color: #fff; }
 .entres { margin-top: 10px; color: var(--gris); font-size: 13px; }
@@ -129,8 +135,8 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .ico.carte { width: 12px; height: 17px; border-radius: 2px; margin: 0 auto; }
 
 /* Les points du staff */
-.points { display: grid; gap: 12px; }
-.point { background: var(--panneau-2); border-radius: 3px; padding: 12px 14px; border-top: 4px solid var(--gris-2); }
+.points { columns: 360px; column-gap: 14px; }
+.point { break-inside: avoid; margin-bottom: 12px; background: var(--panneau-2); border-radius: 3px; padding: 12px 14px; border-top: 4px solid var(--gris-2); }
 .point.plus { border-top-color: var(--vert); } .point.moins { border-top-color: var(--rouge); }
 .point.surv { border-top-color: var(--orange); } .point.info { border-top-color: var(--jaune); }
 .point h3 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
@@ -169,7 +175,9 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .note-epinglee .compte { margin-top: 8px; font-size: 12px; color: var(--encre-2); }
 
 /* Dossiers et vestiaire */
-.dossiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.dossiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; align-items: start; }
+.bas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr); gap: 18px; margin-top: 18px; align-items: start; }
+.bas .dossiers { display: contents; }
 .panneau svg { width: 100%; height: auto; display: block; }
 .panneau svg text { fill: var(--gris); font-family: var(--corps); font-size: 12px; }
 .panneau svg .fort { fill: var(--texte); font-weight: 700; }
@@ -189,11 +197,19 @@ tr:last-child td { border-bottom: 0; }
 .tend { font-family: var(--titre); font-weight: 700; } .tend.up { color: var(--vert); } .tend.down { color: var(--rouge); } .tend.eq { color: var(--gris); }
 footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
 
-@media (max-width: 1180px) { .bureau { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .bureau .col.droite { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
+@media (max-width: 1600px) {
+  .bureau { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 300px; grid-template-areas: "journal stats droite" "compo points points"; }
+  .z-droite { position: static; }
+}
+@media (max-width: 1500px) { .bas { grid-template-columns: minmax(0, 1fr); } .bas .dossiers { display: grid; margin-top: 0; } }
+@media (max-width: 1180px) {
+  .bureau { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "journal stats" "compo droite" "points points"; }
+}
 @media (max-width: 760px) {
   .club { grid-template-columns: minmax(0, 1fr); } .blason { display: none; } .ticket { min-width: 0; transform: none; }
-  .bureau, .dossiers, .cartes { grid-template-columns: minmax(0, 1fr); }
-  .pion { width: 64px; } .pion .tete-j { width: 34px; height: 34px; } .pion .nom { font-size: 11px; }
+  .bureau, .dossiers, .bas .dossiers, .cartes { grid-template-columns: minmax(0, 1fr); }
+  .bureau { grid-template-areas: "journal" "stats" "points" "compo" "droite"; }
+  .pion { width: 64px; } .pion .tete-j { width: 36px; height: 36px; } .pion .n { font-size: 13px; left: calc(100% - 10px); } .pion .nom { font-size: 11px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .chiffres .barres i, .preuve .jauge span, .attr .jauge span { animation: pousse .8s ease-out both; }
@@ -209,27 +225,27 @@ footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
   <section class="panneau club" id="club"></section>
 
   <div class="bureau">
-    <div class="col">
+    <div class="col z-journal">
       <article class="journal" id="journal"></article>
-      <section class="panneau">
-        <div class="tete"><h2>Les points du staff</h2><span id="compte"></span></div>
-        <div class="corps"><div class="points" id="points"></div><div class="manque" id="manque"></div></div>
-      </section>
-    </div>
-
-    <div class="col">
-      <section class="panneau">
-        <div class="tete"><h2>Chiffres du match</h2></div>
-        <div class="corps"><div class="chiffres" id="chiffres"></div></div>
-      </section>
       <div class="cartes" id="cartes"></div>
-      <section class="panneau">
-        <div class="tete"><h2>Composition</h2><span>Notes de l'adjoint</span></div>
-        <div class="corps" id="compo"></div>
-      </section>
     </div>
 
-    <div class="col droite">
+    <section class="panneau z-stats">
+      <div class="tete"><h2>Chiffres du match</h2></div>
+      <div class="corps"><div class="chiffres" id="chiffres"></div></div>
+    </section>
+
+    <section class="panneau z-compo">
+      <div class="tete"><h2>Composition</h2><span>Notes de l'adjoint</span></div>
+      <div class="corps" id="compo"></div>
+    </section>
+
+    <section class="panneau z-points">
+      <div class="tete"><h2>Les points du staff</h2><span id="compte"></span></div>
+      <div class="corps"><div class="points" id="points"></div><div class="manque" id="manque"></div></div>
+    </section>
+
+    <div class="col droite z-droite">
       <section class="panneau">
         <div class="tete"><h2>Fil du match</h2></div>
         <div class="corps"><div class="fil-match" id="fil-match"></div></div>
@@ -248,18 +264,20 @@ footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
     </div>
   </div>
 
+  <div class="bas">
   <div class="dossiers">
     <section class="panneau"><div class="tete"><h2>Un contre un</h2><span>Dribbles réussis</span></div><div class="corps"><svg id="graph-dribbles" viewBox="0 0 360 190" role="img" aria-label="Dribbles réussis par joueur"></svg></div></section>
     <section class="panneau"><div class="tete"><h2>Forme</h2><span>Match d'avant → ce match</span></div><div class="corps"><svg id="graph-forme" viewBox="0 0 360 190" role="img" aria-label="Évolution des notes"></svg><div class="legende" id="forme-legende"></div></div></section>
   </div>
 
-  <section class="panneau" style="margin-top:18px">
+  <section class="panneau">
     <div class="tete"><h2>Le vestiaire</h2><span>Tous les joueurs utilisés</span></div>
     <div class="tableau-wrap"><table>
       <thead><tr><th>Joueur</th><th>Poste</th><th class="n">Match d'avant</th><th class="n">Ce match</th><th>Tendance</th><th>Ce qui ressort</th></tr></thead>
       <tbody id="vestiaire"></tbody>
     </table></div>
   </section>
+  </div>
 
   <footer id="pied"></footer>
 </div>
@@ -401,7 +419,7 @@ function compo() {
     const [y, c] = cle.split("|");
     js.forEach((j, i) => {
       const x = c === "g" ? 14 : c === "d" ? 86 : (js.length === 1 ? 50 : 30 + (40 * i) / (js.length - 1));
-      h += `<div class="pion" style="left:${x}%;top:${y}%"><div class="tete-j">${visage(j)}<span class="n ${classe(j.apres)}">${fmt(j.apres)}</span></div><div class="nom">${echap(j.nom)}</div></div>`;
+      h += `<div class="pion" style="left:${x}%;top:${y}%"><div class="tete-j"><div class="cadre">${visage(j)}</div><span class="n ${classe(j.apres)}">${fmt(j.apres)}</span></div><div class="nom">${echap(j.nom)}</div></div>`;
     });
   });
   h += `</div>`;
