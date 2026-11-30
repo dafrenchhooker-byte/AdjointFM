@@ -121,3 +121,58 @@ public class HistoriqueTests
         Assert.Equal(h.Matchs[0].Resultat, relu.Matchs[0].Resultat);
     }
 }
+
+public class ApresMatchTests
+{
+    private static AdjointFM.Core.Suivi.HistoriqueMatchs Saison()
+    {
+        var h = new AdjointFM.Core.Suivi.HistoriqueMatchs();
+        var scenarios = AdjointFM.Core.Simulation.Scenarios.Tous;
+        for (int i = 0; i < 4; i++)
+        {
+            var etats = AdjointFM.Core.Simulation.GenerateurMatch.Jouer(scenarios[i % scenarios.Count], (ulong)(i + 3)).ToList();
+            var fin = etats[^1] with { MatchId = $"m{i}" };
+            var adjoint = new AdjointFM.Core.Pilotage.AdjointEnMatch(new AdjointFM.Core.Adjoint.ProfilAdjoint { Nom = "A" }, new DateTime(2027, 1, 1), $"m{i}");
+            var conseils = etats.SelectMany(e => adjoint.Minute(e).Messages)
+                .Select(m => new AdjointFM.Core.Suivi.ConseilDonne(m.Minute, m.Titre, m.Accroche ?? m.Texte, m.Joueurs.FirstOrDefault()?.Nom, m.Conseil)).ToList();
+            h.Enregistrer(fin, new DateTime(2027, 1, 1).AddDays(7 * i), conseils, Array.Empty<string>());
+        }
+        return h;
+    }
+
+    [Fact]
+    public void Le_debrief_s_appuie_sur_des_chiffres_et_compare_les_matchs()
+    {
+        var h = Saison();
+        var dernier = h.Matchs[^1];
+        var d = AdjointFM.Core.ApresMatch.AdjointApresMatch.Analyser(dernier, h.Matchs, AdjointFM.Core.ApresMatch.NiveauAdjoint.Elite);
+        Assert.Equal(3, d.MatchsCompares);
+        Assert.Contains(d.Constats, c => c.Id == "bilan");
+        Assert.All(d.Constats, c => Assert.True(c.Texte.Count > 0));
+        Assert.All(d.Constats.Where(c => c.Min != "elite" || c.Texte.ContainsKey("elite")), c => Assert.True(c.Preuves.Count > 0 || c.Id == "homme-du-match"));
+        Assert.NotEmpty(d.Joueurs);
+    }
+
+    [Fact]
+    public void L_adjoint_modeste_ne_donne_pas_de_chiffres_et_voit_moins()
+    {
+        var h = Saison();
+        foreach (var m in h.Matchs)
+        {
+            var d = AdjointFM.Core.ApresMatch.AdjointApresMatch.Analyser(m, h.Matchs, AdjointFM.Core.ApresMatch.NiveauAdjoint.Modeste);
+            var modeste = d.Constats.Where(c => c.VisiblePar(AdjointFM.Core.ApresMatch.NiveauAdjoint.Modeste)).ToList();
+            var elite = d.Constats.Where(c => c.VisiblePar(AdjointFM.Core.ApresMatch.NiveauAdjoint.Elite)).ToList();
+            Assert.True(modeste.Count <= elite.Count);
+            Assert.All(modeste, c => Assert.All(c.Texte["modeste"], t => Assert.False(t.Any(char.IsDigit), t)));
+        }
+    }
+
+    [Fact]
+    public void Le_niveau_vient_des_attributs_de_l_adjoint()
+    {
+        var p = new AdjointFM.Core.Adjoint.ProfilAdjoint { TacticalKnowledge = 18, JudgingPlayerAbility = 17, CoachingTactical = 16 };
+        Assert.Equal(AdjointFM.Core.ApresMatch.NiveauAdjoint.Elite, AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(p));
+        Assert.Equal(AdjointFM.Core.ApresMatch.NiveauAdjoint.Modeste,
+            AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(p with { TacticalKnowledge = 6, JudgingPlayerAbility = 7, CoachingTactical = 8 }));
+    }
+}

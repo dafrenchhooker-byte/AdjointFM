@@ -15,11 +15,12 @@
     <!-- L'icône de l'exécutable (explorateur Windows, barre des tâches). -->
     <ApplicationIcon>Assets\adjoint.ico</ApplicationIcon>
     <Product>Adjoint FM</Product>
-    <Version>0.8.7</Version>
+    <Version>0.9.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\adjoint-256.png" />
+    <EmbeddedResource Include="Assets\debrief.html" LogicalName="AdjointFM.Compagnon.debrief.html" />
   </ItemGroup>
 
   <ItemGroup>

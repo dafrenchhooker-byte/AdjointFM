@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Débrief · Adjoint FM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+<style>
+/* Mise en page : une feuille de staff. À gauche le débrief (conversation de l'adjoint + dossiers),
+   à droite, collé, le plan du prochain match qui se remplit avec ce que tu retiens. */
+:root {
+  --bg: #f3f4f6;          /* tableau blanc du vestiaire, gris froid */
+  --surface: #ffffff;
+  --surface-2: #eceef2;
+  --ink: #161a22;
+  --ink-2: #4a5160;
+  --ink-3: #7c8496;
+  --line: #d9dde5;
+  --club: #0b5cad;         /* bleu FC Den Bosch */
+  --club-soft: #e3eefa;
+  --navy: #1d2b45;
+  --good: #1f8a4c;
+  --good-soft: #e3f4ea;
+  --warn: #b7791f;
+  --warn-soft: #fbf1df;
+  --bad: #c0392b;
+  --bad-soft: #fbe6e3;
+  --chalk: #fdfdfd;
+  --shadow: 0 1px 2px rgba(22,26,34,.06), 0 6px 20px rgba(22,26,34,.06);
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --surface: #181c25; --surface-2: #1f2430; --ink: #eef0f4; --ink-2: #b4bac7; --ink-3: #828a9b;
+    --line: #2b3140; --club: #5ea8ff; --club-soft: #14263d; --navy: #9fb3d9; --good: #4cc27f; --good-soft: #15301f;
+    --warn: #e0a64a; --warn-soft: #362a14; --bad: #ff6b5b; --bad-soft: #3a1b17; --chalk: #1b202a;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --surface: #181c25; --surface-2: #1f2430; --ink: #eef0f4; --ink-2: #b4bac7; --ink-3: #828a9b;
+  --line: #2b3140; --club: #5ea8ff; --club-soft: #14263d; --navy: #9fb3d9; --good: #4cc27f; --good-soft: #15301f;
+  --warn: #e0a64a; --warn-soft: #362a14; --bad: #ff6b5b; --bad-soft: #3a1b17; --chalk: #1b202a;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.5; }
+.page { max-width: 1180px; margin: 0 auto; padding-block: 28px 60px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: .01em; text-wrap: balance; margin: 0; line-height: 1.05; }
+.eyebrow { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .12em; font-size: 13px; color: var(--ink-3); }
+.num { font-variant-numeric: tabular-nums; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--club); outline-offset: 2px; }
+
+/* ---------- En-tête : la feuille de match ---------- */
+.feuille { display: grid; grid-template-columns: 1fr auto; gap: 20px 28px; align-items: end; border-bottom: 3px solid var(--ink); padding-bottom: 18px; }
+.feuille h1 { font-size: clamp(34px, 6vw, 56px); text-transform: uppercase; }
+.feuille .meta { color: var(--ink-2); margin-top: 6px; }
+.score { display: flex; align-items: center; gap: 14px; font-family: var(--display); }
+.score .equipe { text-align: center; font-size: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+.score .equipe.nous { color: var(--club); }
+.score .chiffres { font-size: 56px; font-weight: 700; line-height: 1; padding: 6px 14px; background: var(--ink); color: var(--bg); border-radius: 4px; }
+.bandeau { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-top: 18px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow: hidden; }
+.bandeau div { padding: 10px 14px; border-right: 1px solid var(--line); min-width: 0; }
+.bandeau div:last-child { border-right: 0; }
+.bandeau b { display: block; font-family: var(--display); font-size: 26px; line-height: 1.1; }
+.bandeau span { font-size: 13px; color: var(--ink-3); }
+.bandeau i { font-style: normal; color: var(--ink-3); font-weight: 500; }
+
+/* ---------- Niveau de l'adjoint ---------- */
+.niveau { margin-top: 26px; display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; background: var(--navy); color: #fff; border-radius: 8px; padding: 16px 18px; }
+:root[data-theme="dark"] .niveau, :root:not([data-theme="light"]) .niveau { color: var(--bg); }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .niveau { color: #fff; } }
+:root[data-theme="light"] .niveau { color: #fff; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--club); color: #fff; display: grid; place-items: center; font-family: var(--display); font-size: 28px; font-weight: 700; box-shadow: 0 0 0 3px rgba(255,255,255,.25); }
+.niveau .txt { min-width: 0; }
+.niveau .txt p { margin: 2px 0 10px; opacity: .85; font-size: 15px; }
+.segments { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.segments button { border: 1px solid rgba(255,255,255,.35); background: transparent; color: inherit; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+.segments button[aria-pressed="true"] { background: #fff; color: #1d2b45; border-color: #fff; }
+
+/* ---------- Grille principale ---------- */
+.grille { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; margin-top: 28px; align-items: start; }
+.section-titre { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 34px 0 12px; }
+.section-titre h2 { font-size: 30px; text-transform: uppercase; }
+.section-titre span { color: var(--ink-3); font-size: 14px; }
+
+/* ---------- Le débrief : messages de l'adjoint ---------- */
+.fil { display: grid; gap: 14px; }
+.msg { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; animation: entre .35s ease both; }
+.msg .pastille { width: 40px; height: 40px; border-radius: 50%; background: var(--club); color: #fff; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 20px; }
+.bulle { background: var(--surface); border: 1px solid var(--line); border-radius: 4px 14px 14px 14px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.bulle .tete { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.tag { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; padding: 2px 8px; border-radius: 3px; }
+.tag.plus { background: var(--good-soft); color: var(--good); }
+.tag.moins { background: var(--bad-soft); color: var(--bad); }
+.tag.surv { background: var(--warn-soft); color: var(--warn); }
+.tag.info { background: var(--surface-2); color: var(--ink-2); }
+.fiab { margin-left: auto; font-size: 13px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; }
+.fiab .points { display: inline-flex; gap: 3px; }
+.fiab .points i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); display: block; }
+.fiab .points i.on { background: var(--ink-2); }
+.bulle p { margin: 0; max-width: 68ch; }
+.bulle p + p { margin-top: 6px; }
+.bulle .preuves { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 6px; }
+.preuve { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; font-size: 14px; color: var(--ink-2); align-items: center; }
+.preuve b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.jauge { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; grid-column: 1 / -1; }
+.jauge span { display: block; height: 100%; background: var(--navy); }
+.proposition { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--surface-2); border-radius: 8px; padding: 10px 12px; }
+.proposition .quoi { flex: 1 1 240px; min-width: 0; font-weight: 600; }
+.proposition .quoi small { display: block; font-weight: 500; color: var(--ink-3); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.btn { border: 1px solid var(--ink); background: var(--ink); color: var(--bg); border-radius: 6px; padding: 7px 12px; font-weight: 600; font-size: 14px; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn[aria-pressed="true"] { background: var(--good); border-color: var(--good); color: #fff; }
+.vague { color: var(--ink-3); font-style: italic; font-size: 14px; margin-top: 8px; }
+
+/* ---------- Dossiers : graphiques ---------- */
+.dossiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.carte { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.carte h3 { font-size: 22px; text-transform: uppercase; }
+.carte .sous { color: var(--ink-3); font-size: 14px; margin: 2px 0 12px; }
+.carte svg { width: 100%; height: auto; display: block; }
+.carte svg text { fill: var(--ink-2); font-family: var(--body); font-size: 12px; }
+.carte svg .fort { fill: var(--ink); font-weight: 600; }
+.legende { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--ink-3); margin-top: 8px; }
+.legende i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+/* ---------- Tableau des joueurs ---------- */
+.tableau-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-family: var(--display); text-transform: uppercase; letter-spacing: .08em; font-size: 13px; color: var(--ink-3); font-weight: 600; background: var(--surface-2); }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+.note { display: inline-block; min-width: 38px; text-align: center; padding: 1px 6px; border-radius: 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.note.h { background: var(--good-soft); color: var(--good); }
+.note.m { background: var(--surface-2); color: var(--ink-2); }
+.note.b { background: var(--bad-soft); color: var(--bad); }
+.tend { font-weight: 700; }
+.tend.up { color: var(--good); } .tend.down { color: var(--bad); } .tend.eq { color: var(--ink-3); }
+
+/* ---------- Plan du prochain match (colonne de droite) ---------- */
+.plan { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); background: var(--chalk); border: 2px solid var(--ink); border-radius: 10px; padding: 16px; }
+.plan h2 { font-size: 26px; text-transform: uppercase; }
+.plan .sous { color: var(--ink-3); font-size: 14px; margin: 4px 0 12px; }
+.plan ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: plan; }
+.plan li { counter-increment: plan; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.plan li::before { content: counter(plan); font-family: var(--display); font-weight: 700; font-size: 18px; color: var(--club); }
+.plan li small { display: block; color: var(--ink-3); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.plan li button { border: 0; background: transparent; color: var(--ink-3); font-size: 18px; line-height: 1; padding: 0 2px; }
+.vide { border: 2px dashed var(--line); border-radius: 8px; padding: 18px 14px; color: var(--ink-3); font-size: 14px; text-align: center; }
+.plan .compte { display: flex; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--ink-3); flex-wrap: wrap; }
+
+/* ---------- Comment ça marche ---------- */
+.etapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.etape { border-top: 3px solid var(--club); padding-top: 10px; min-width: 0; }
+.etape h3 { font-size: 20px; text-transform: uppercase; }
+.etape p { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; }
+.note-bas { margin-top: 30px; color: var(--ink-3); font-size: 13px; max-width: 80ch; }
+
+@keyframes entre { from { opacity: .3; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
+
+@media (max-width: 960px) {
+  .grille { grid-template-columns: minmax(0, 1fr); }
+  .plan { position: static; }
+}
+@media (max-width: 640px) {
+  .feuille { grid-template-columns: minmax(0, 1fr); }
+  .bandeau { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bandeau div { border-bottom: 1px solid var(--line); }
+  .dossiers, .etapes { grid-template-columns: minmax(0, 1fr); }
+  .niveau { grid-template-columns: minmax(0, 1fr); }
+  .score .chiffres { font-size: 44px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="feuille">
+    <div>
+      <div class="eyebrow" id="eyebrow">Après-match</div>
+      <h1>Bureau de l'adjoint</h1>
+      <div class="meta">Le débrief du dernier match et ce que ton adjoint propose pour le prochain.</div>
+    </div>
+    <div class="score" id="score"></div>
+  </header>
+
+  <div class="bandeau" role="list" id="bandeau"></div>
+
+  <section class="niveau" aria-label="Niveau de ton adjoint">
+    <div class="avatar" aria-hidden="true">A</div>
+    <div class="txt">
+      <div class="eyebrow" style="color:inherit;opacity:.75">Ton adjoint · niveau</div>
+      <p id="niveau-texte"></p>
+      <div class="segments" role="group" aria-label="Choisir le niveau de l'adjoint">
+        <button type="button" id="niv-modeste" data-niveau="modeste">Modeste</button>
+        <button type="button" id="niv-bon" data-niveau="bon">Bon</button>
+        <button type="button" id="niv-elite" data-niveau="elite">Élite</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="grille">
+    <main>
+      <div class="section-titre"><h2>Le débrief</h2><span id="compte-messages"></span></div>
+      <div class="fil" id="fil" aria-live="polite"></div>
+
+      <div class="section-titre"><h2>Les dossiers</h2><span>Ce que l'adjoint a sous les yeux</span></div>
+      <div class="dossiers">
+        <div class="carte">
+          <h3>Un contre un</h3>
+          <div class="sous">Dribbles réussis, top 6 du match</div>
+          <svg id="graph-dribbles" viewBox="0 0 360 190" role="img" aria-label="Dribbles réussis par joueur"></svg>
+        </div>
+        <div class="carte">
+          <h3>Forme sur deux matchs</h3>
+          <div class="sous" id="forme-sous">Note de l'adjoint : match d'avant → ce match</div>
+          <svg id="graph-forme" viewBox="0 0 360 190" role="img" aria-label="Évolution des notes sur deux matchs"></svg>
+          <div class="legende" id="forme-legende"></div>
+        </div>
+      </div>
+
+      <div class="section-titre"><h2>Le vestiaire</h2><span>Notes de l'adjoint, ce match et le précédent</span></div>
+      <div class="tableau-wrap">
+        <table>
+          <thead><tr><th>Joueur</th><th>Poste</th><th class="n">Match d'avant</th><th class="n">Ce match</th><th>Tendance</th><th>Ce qui ressort</th></tr></thead>
+          <tbody id="vestiaire"></tbody>
+        </table>
+      </div>
+
+      <div class="section-titre"><h2>Comment il travaille</h2><span>Après chaque match, tout seul</span></div>
+      <div class="etapes">
+        <div class="etape"><h3>Il garde tout</h3><p>Le plugin enregistre chaque action du match dans <code>AdjointFM-matchs</code>. L'application les range dans sa mémoire, joueur par joueur.</p></div>
+        <div class="etape"><h3>Il compare</h3><p>Ce match contre les précédents : ce qui revient, ce qui progresse, ce qui s'use. Une impression sur un seul match reste une impression.</p></div>
+        <div class="etape"><h3>Il dit ce qu'il voit</h3><p>Selon ses notes d'adjoint : l'élite chiffre tout et ose les changements, le modeste voit l'essentiel, parfois en retard, sans chiffres.</p></div>
+      </div>
+
+      <p class="note-bas" id="note-bas"></p>
+    </main>
+
+    <aside class="plan" aria-label="Plan pour le prochain match">
+      <h2>Prochain match</h2>
+      <div class="sous">Ce que tu retiens du débrief. Tu l'emportes dans la tactique.</div>
+      <ol id="plan-liste"></ol>
+      <div class="vide" id="plan-vide">Rien de retenu pour l'instant. Clique sur « Retenir » sous une proposition de l'adjoint.</div>
+      <div class="compte" id="plan-compte"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+// Données du débrief, injectées par l'application Adjoint FM (null : page ouverte seule).
+const D = /*__DONNEES__*/null;
+
+const NIVEAUX = {
+  modeste: { rang: 0, nom: "Modeste", texte: "Il voit l'essentiel, sans chiffres, et parfois avec un temps de retard. Il ne propose pas de changement de joueur." },
+  bon:     { rang: 1, nom: "Bon",     texte: "Il appuie ce qu'il dit sur les grandes stats et compare avec le match d'avant. Il propose des consignes, prudemment." },
+  elite:   { rang: 2, nom: "Élite",   texte: "Il chiffre tout, croise les matchs, repère ce qui revient et ose proposer un changement de joueur." },
+};
+const echap = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = v => v == null ? "—" : Number(v).toFixed(1).replace(".", ",");
+
+let niveau = D ? D.niveau : "bon";
+let plan = [];
+
+// ---------------------------------------------------------------- plan partagé avec l'application
+async function chargerPlan() {
+  try { const r = await fetch("/api/plan"); if (r.ok) { plan = await r.json(); return; } } catch (e) {}
+  try { plan = JSON.parse(localStorage.getItem("adjoint-plan") || "[]"); } catch (e) { plan = []; }
+}
+async function basculer(item) {
+  try {
+    const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) });
+    if (r.ok) { plan = await r.json(); return; }
+  } catch (e) {}
+  plan = plan.some(x => x.id === item.id) ? plan.filter(x => x.id !== item.id) : plan.concat([item]);
+  try { localStorage.setItem("adjoint-plan", JSON.stringify(plan)); } catch (e) {}
+}
+
+// ---------------------------------------------------------------- en-tête
+function entete() {
+  document.getElementById("eyebrow").textContent = `Après-match · ${D.date} · ${D.resultat}`;
+  document.getElementById("score").innerHTML = `
+    <div class="equipe nous">${echap(D.nous)}<br><small>nous</small></div>
+    <div class="chiffres num">${D.butsPour}–${D.butsContre}</div>
+    <div class="equipe">${echap(D.adversaire)}<br><small>eux</small></div>`;
+  document.getElementById("score").setAttribute("aria-label", `${D.nous} ${D.butsPour}, ${D.adversaire} ${D.butsContre}`);
+  document.getElementById("bandeau").innerHTML = D.bandeau.map(b =>
+    `<div role="listitem"><b class="num">${echap(b[0])} <i>/ ${echap(b[1])}</i></b><span>${echap(b[2])}</span></div>`).join("");
+  document.getElementById("note-bas").textContent =
+    `Débrief généré par ${D.nomAdjoint} à partir de l'historique de tes matchs (${D.matchsCompares} match${D.matchsCompares > 1 ? "s" : ""} comparé${D.matchsCompares > 1 ? "s" : ""}). ` +
+    `Tous les chiffres viennent du commentaire du match ; les notes sont celles de l'adjoint.`;
+  document.getElementById("forme-legende").innerHTML = D.libellePrecedent
+    ? `<span><i style="background:var(--ink-3)"></i>${echap(D.libellePrecedent)}</span><span><i style="background:var(--club)"></i>${D.butsPour}-${D.butsContre} contre ${echap(D.adversaire)}</span>`
+    : `<span>Premier match enregistré : pas encore de comparaison.</span>`;
+}
+
+// ---------------------------------------------------------------- le débrief
+function rendreFil() {
+  const r = NIVEAUX[niveau].rang, elite = niveau === "elite", modeste = niveau === "modeste";
+  const liste = D.constats.filter(c => NIVEAUX[c.min].rang <= r && c.texte[niveau]);
+  document.getElementById("fil").innerHTML = liste.map(c => {
+    const f = c.fiab[niveau] || 1;
+    const fiab = f === 3 ? "Sûr" : f === 2 ? "Probable" : "Impression";
+    const preuves = modeste || !c.preuves.length ? "" : `<div class="preuves">${c.preuves.filter(p => elite || !p.elite).map(p => `
+      <div class="preuve"><span>${echap(p.l)}</span><b>${echap(elite ? p.v : arrondi(p.v))}</b>
+        <div class="jauge" aria-hidden="true"><span style="width:${Math.round(Math.max(0, Math.min(1, p.p)) * 100)}%"></span></div></div>`).join("")}</div>`;
+    let propo = "";
+    if (modeste) propo = c.vague ? `<div class="vague">${echap(c.vague)}</div>` : "";
+    else if (c.propo) {
+      const retenu = plan.some(x => x.id === c.id);
+      propo = `<div class="proposition"><div class="quoi"><small>${echap(c.propo.genre)}${c.propo.consigne ? " · applicable en match" : ""}</small>${echap(c.propo.quoi)}</div>
+        <button type="button" class="btn" id="ret-${echap(c.id)}" data-retenir="${echap(c.id)}" aria-pressed="${retenu}">${retenu ? "✓ Retenu" : "Retenir"}</button></div>`;
+    }
+    return `<article class="msg"><div class="pastille" aria-hidden="true">A</div><div class="bulle">
+      <div class="tete"><span class="tag ${echap(c.sorte)}">${echap(c.libelle)}</span>
+        <span class="fiab" title="Confiance de l'adjoint">${fiab}<span class="points">${[1, 2, 3].map(i => `<i class="${i <= f ? "on" : ""}"></i>`).join("")}</span></span></div>
+      ${c.texte[niveau].map(t => `<p>${echap(t)}</p>`).join("")}${preuves}${propo}</div></article>`;
+  }).join("") || `<div class="vide">L'adjoint n'a rien de marquant à dire sur ce match.</div>`;
+  const caches = D.constats.length - liste.length;
+  document.getElementById("compte-messages").textContent =
+    `${liste.length} remarque${liste.length > 1 ? "s" : ""}${caches ? ` · ${caches} que ce niveau d'adjoint ne voit pas` : ""}`;
+  document.getElementById("niveau-texte").textContent = NIVEAUX[niveau].texte;
+  document.querySelectorAll("[data-niveau]").forEach(b => {
+    b.setAttribute("aria-pressed", String(b.dataset.niveau === niveau));
+    b.textContent = NIVEAUX[b.dataset.niveau].nom + (b.dataset.niveau === D.niveau ? " · ton adjoint" : "");
+  });
+}
+
+// Le niveau « bon » arrondit : il a les grandes tendances, pas le détail.
+function arrondi(v) {
+  if (/→/.test(v)) return v.replace(/(\d+),(\d)/g, (m, a) => a);
+  if (/^\d+$/.test(v) && +v > 9) return "≈ " + Math.round(+v / 5) * 5;
+  return v;
+}
+
+function rendrePlan() {
+  document.getElementById("plan-liste").innerHTML = plan.map(p => `<li><div><small>${echap(p.genre)}</small>${echap(p.quoi)}</div>
+    <button type="button" id="ret-plan-${echap(p.id)}" data-retirer="${echap(p.id)}" aria-label="Retirer : ${echap(p.quoi)}">×</button></li>`).join("");
+  document.getElementById("plan-vide").hidden = plan.length > 0;
+  const enMatch = plan.filter(p => p.consigne).length;
+  document.getElementById("plan-compte").innerHTML = plan.length
+    ? `<span>${enMatch} applicable${enMatch > 1 ? "s" : ""} en match depuis l'application</span><span>·</span><span>${plan.length - enMatch} à faire toi-même</span>` : "";
+}
+
+document.addEventListener("click", async e => {
+  const n = e.target.closest("[data-niveau]");
+  if (n) { niveau = n.dataset.niveau; rendreFil(); return; }
+  const r = e.target.closest("[data-retenir]");
+  if (r) {
+    const c = D.constats.find(x => x.id === r.dataset.retenir);
+    await basculer({ id: c.id, genre: c.propo.genre, quoi: c.propo.quoi, consigne: c.propo.consigne || null });
+    rendreFil(); rendrePlan(); return;
+  }
+  const d = e.target.closest("[data-retirer]");
+  if (d) { const p = plan.find(x => x.id === d.dataset.retirer); if (p) await basculer(p); rendreFil(); rendrePlan(); }
+});
+
+// ---------------------------------------------------------------- graphiques (une échelle par graphique)
+function graphDribbles() {
+  const svg = document.getElementById("graph-dribbles"), L = D.dribbles;
+  if (!L.length) { svg.outerHTML = `<div class="vide">Aucun dribble réussi dans ce match.</div>`; return; }
+  const x0 = 118, x1 = 330, max = Math.max(5, Math.ceil(Math.max(...L.map(d => d.v)) / 5) * 5), h = 22, y0 = 8;
+  const X = v => x0 + (v / max) * (x1 - x0);
+  let s = "";
+  for (let t = 0; t <= max; t += 5) {
+    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0 - 2}" y2="${y0 + L.length * (h + 6)}" stroke="var(--line)" />`;
+    s += `<text x="${X(t)}" y="${y0 + L.length * (h + 6) + 14}" text-anchor="middle">${t}</text>`;
+  }
+  L.forEach((d, i) => {
+    const y = y0 + i * (h + 6);
+    s += `<text x="${x0 - 8}" y="${y + h / 2 + 4}" text-anchor="end" class="${d.nous ? "fort" : ""}">${echap(d.nom)}</text>`;
+    s += `<rect x="${x0}" y="${y}" width="${Math.max(1, X(d.v) - x0)}" height="${h}" rx="3" fill="${d.nous ? "var(--club)" : "var(--ink-3)"}" />`;
+    s += `<text x="${X(d.v) + 6}" y="${y + h / 2 + 4}" class="fort">${d.v}</text>`;
+  });
+  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * (h + 6) + 20}`);
+  svg.innerHTML = s;
+}
+
+function graphForme() {
+  const svg = document.getElementById("graph-forme"), L = D.joueurs.filter(j => j.avant != null).slice(0, 9);
+  if (!L.length) { svg.outerHTML = `<div class="vide">La comparaison apparaîtra après le prochain match.</div>`; return; }
+  const notes = L.flatMap(j => [j.avant, j.apres]);
+  const min = Math.floor(Math.min(6, ...notes)), max = Math.ceil(Math.max(8, ...notes));
+  const x0 = 122, x1 = 336, h = 22, y0 = 4, X = v => x0 + ((v - min) / (max - min)) * (x1 - x0);
+  let s = "";
+  for (let t = min; t <= max; t++) {
+    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + L.length * h}" stroke="var(--line)" />`;
+    s += `<text x="${X(t)}" y="${y0 + L.length * h + 14}" text-anchor="middle">${t}</text>`;
+  }
+  L.forEach((j, i) => {
+    const y = y0 + i * h + h / 2, monte = j.apres >= j.avant;
+    s += `<text x="${x0 - 8}" y="${y + 4}" text-anchor="end">${echap(j.nom)}</text>`;
+    s += `<line x1="${X(j.avant)}" x2="${X(j.apres)}" y1="${y}" y2="${y}" stroke="${monte ? "var(--good)" : "var(--bad)"}" stroke-width="3" stroke-linecap="round" />`;
+    s += `<circle cx="${X(j.avant)}" cy="${y}" r="4.5" fill="var(--ink-3)" /><circle cx="${X(j.apres)}" cy="${y}" r="5.5" fill="var(--club)" />`;
+  });
+  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * h + 22}`);
+  svg.innerHTML = s;
+}
+
+function vestiaire() {
+  const classe = v => v >= 8 ? "h" : v < 6.8 ? "b" : "m";
+  document.getElementById("vestiaire").innerHTML = D.joueurs.map(j => {
+    const t = j.avant == null ? `<span class="tend eq">—</span>`
+      : j.apres - j.avant >= .3 ? `<span class="tend up">▲ ${fmt(j.apres - j.avant)}</span>`
+      : j.avant - j.apres >= .3 ? `<span class="tend down">▼ ${fmt(j.avant - j.apres)}</span>`
+      : `<span class="tend eq">= stable</span>`;
+    return `<tr><td><b>${echap(j.nom)}</b></td><td>${echap(j.poste)}</td>
+      <td class="n">${j.avant == null ? "—" : `<span class="note ${classe(j.avant)}">${fmt(j.avant)}</span>`}</td>
+      <td class="n"><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span></td>
+      <td>${t}</td><td style="white-space:normal;min-width:220px;color:var(--ink-2)">${echap(j.fait)}</td></tr>`;
+  }).join("");
+}
+
+(async () => {
+  if (!D) { document.body.innerHTML = "<p style='padding:24px'>Ce débrief s'ouvre depuis l'application Adjoint FM.</p>"; return; }
+  await chargerPlan();
+  entete(); graphDribbles(); graphForme(); vestiaire(); rendreFil(); rendrePlan();
+})();
+</script>
+</body>
+</html>

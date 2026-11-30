@@ -13,7 +13,8 @@ public sealed class HistoriqueMatchs
     public List<ResumeMatch> Matchs { get; init; } = new();
 
     /// <summary>Ajoute (ou remplace, si le même match est enregistré deux fois) le résumé d'un match.</summary>
-    public ResumeMatch Enregistrer(EtatMatch fin, DateTime date, IEnumerable<ConseilDonne> conseils, IEnumerable<string> consignesAppliquees)
+    public ResumeMatch Enregistrer(EtatMatch fin, DateTime date, IEnumerable<ConseilDonne> conseils, IEnumerable<string> consignesAppliquees,
+        AdjointFM.Core.Adjoint.ProfilAdjoint? adjoint = null)
     {
         var resume = new ResumeMatch
         {
@@ -31,6 +32,7 @@ public sealed class HistoriqueMatchs
                 .ToList(),
             Conseils = conseils.ToList(),
             ConsignesAppliquees = consignesAppliquees.Distinct().ToList(),
+            Adjoint = adjoint,
         };
         Matchs.RemoveAll(m => m.MatchId == resume.MatchId);
         Matchs.Add(resume);
@@ -103,6 +105,9 @@ public sealed record ResumeMatch
     public List<JoueurResume> Joueurs { get; init; } = new();
     public List<ConseilDonne> Conseils { get; init; } = new();
     public List<string> ConsignesAppliquees { get; init; } = new();
+
+    /// <summary>L'adjoint de ce match (son niveau décide de ce qu'il dit au débrief).</summary>
+    public AdjointFM.Core.Adjoint.ProfilAdjoint? Adjoint { get; init; }
 
     public string Resultat => ButsPour > ButsContre ? "Victoire" : ButsPour < ButsContre ? "Défaite" : "Nul";
 }

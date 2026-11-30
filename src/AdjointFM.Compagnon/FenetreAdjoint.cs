@@ -52,6 +52,15 @@ public sealed class FenetreAdjoint : Window
 
     /// <summary>L'historique de tous les matchs (historique.json) : la matière de l'adjoint d'après-match.</summary>
     private readonly HistoriqueMatchs _historique = HistoriqueFichier.Charger();
+
+    // Le mode « Après-match » : le plan du prochain match, la page de débrief, la vue de l'application.
+    private readonly PlanDuMatch _plan = PlanDuMatch.Charger();
+    private readonly ServeurDebrief _serveurDebrief;
+    private readonly VueApresMatch _vueApres;
+    private readonly Control _vueMatch;
+    private readonly Button _modeMatch = new() { Content = "En match", Padding = new Thickness(14, 6), FontWeight = FontWeight.SemiBold };
+    private readonly Button _modeApres = new() { Content = "Après-match", Padding = new Thickness(14, 6), FontWeight = FontWeight.SemiBold };
+    private readonly StackPanel _planEnMatch = new() { Spacing = 6 };
     private readonly List<ConseilDonne> _conseilsDuMatch = new();
     private readonly List<string> _consignesAppliquees = new();
 
@@ -125,13 +134,19 @@ public sealed class FenetreAdjoint : Window
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         prochain.Click += (_, _) => PasserAuProchainMatch();
+        var voirDebrief = new Button { Content = "Voir le débrief", Padding = new Thickness(14, 8) };
+        voirDebrief.Click += (_, _) => { MemoriserLeMatch(); _vueApres.Actualiser(); ChangerDeMode(apres: true); };
         _finDeMatch.Background = Brush.Parse("#1F2A3D");
         _finDeMatch.BorderBrush = Brush.Parse("#3B82F6");
         _finDeMatch.BorderThickness = new Thickness(0, 0, 0, 3);
         _finDeMatch.CornerRadius = new CornerRadius(8);
         _finDeMatch.Padding = new Thickness(14, 12);
         _finDeMatch.IsVisible = false;
-        _finDeMatch.Child = new StackPanel { Spacing = 8, Children = { _finTitre, _finTexte, prochain } };
+        _finDeMatch.Child = new StackPanel
+        {
+            Spacing = 8,
+            Children = { _finTitre, _finTexte, new WrapPanel { Children = { prochain, new Border { Width = 8 }, voirDebrief } } },
+        };
 
         _banniere.Background = CouleurUrgent;
         _banniere.CornerRadius = new CornerRadius(6);
@@ -206,13 +221,36 @@ public sealed class FenetreAdjoint : Window
             },
         };
 
-        Content = new DockPanel
+        haut.Children.Insert(2, _planEnMatch);
+        _vueMatch = new DockPanel
         {
             Children =
             {
                 Ancrer(haut, Dock.Top),
-                Ancrer(new Border { Padding = new Thickness(14, 6, 14, 10), Child = _statut }, Dock.Bottom),
                 new ScrollViewer { Padding = new Thickness(14, 0, 14, 0), Content = _messages },
+            },
+        };
+
+        _serveurDebrief = new ServeurDebrief(_plan);
+        _serveurDebrief.Demarrer();
+        _vueApres = new VueApresMatch(_historique, _plan, _serveurDebrief, NiveauDuMatch);
+        _vueApres.Racine.IsVisible = false;
+        _plan.Change += () => Dispatcher.UIThread.Post(AfficherPlanEnMatch);
+        _modeMatch.Click += (_, _) => ChangerDeMode(apres: false);
+        _modeApres.Click += (_, _) => ChangerDeMode(apres: true);
+
+        var barreModes = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(14, 12, 14, 0),
+            Children = { _modeMatch, _modeApres },
+        };
+        Content = new DockPanel
+        {
+            Children =
+            {
+                Ancrer(barreModes, Dock.Top),
+                Ancrer(new Border { Padding = new Thickness(14, 6, 14, 10), Child = _statut }, Dock.Bottom),
+                new Panel { Children = { _vueMatch, _vueApres.Racine } },
             },
         };
 
@@ -221,8 +259,22 @@ public sealed class FenetreAdjoint : Window
             _statut.Text = connecte ? "FM27 connecté." : "En attente de FM27 (le plugin doit être installé)…");
 
         _statut.Text = "Choisis une source puis « Démarrer ».";
+
+        // Les matchs déjà joués (enregistrements de l'application) rejoignent l'historique.
+        int importes = ImportMatchs.Importer(_historique, _memoire, _config.NoteAdjointParDefaut);
+        if (importes > 0)
+            HistoriqueFichier.Sauvegarder(_historique);
+        _vueApres.Actualiser();
+        AfficherPlanEnMatch();
+        ChangerDeMode(apres: false);
+
+        // FM27 est la source par défaut : on se met tout de suite en attente du jeu.
+        if (!_config.DemarrerEnDemo)
+            Dispatcher.UIThread.Post(Demarrer);
+
         Closed += (_, _) =>
         {
+            _serveurDebrief.Dispose();
             _serveur.Dispose();
             _enregistrement?.Dispose();
         };
@@ -432,10 +484,55 @@ public sealed class FenetreAdjoint : Window
             return null;
         _memoire.EnregistrerMatch(_dernierEtat, _dateDuMatch);
         MemoireFichier.Sauvegarder(_memoire);
-        var resume = _historique.Enregistrer(_dernierEtat, _dateDuMatch, _conseilsDuMatch, _consignesAppliquees);
+        var resume = _historique.Enregistrer(_dernierEtat, _dateDuMatch, _conseilsDuMatch, _consignesAppliquees, _profilActuel);
         HistoriqueFichier.Sauvegarder(_historique);
         _dernierEtat = null;
+        _vueApres.Actualiser();
         return resume;
+    }
+
+    // ------------------------------------------------------------ modes et plan
+
+    private static readonly IBrush ModeActif = Brush.Parse("#3B82F6");
+
+    private void ChangerDeMode(bool apres)
+    {
+        _vueMatch.IsVisible = !apres;
+        _vueApres.Racine.IsVisible = apres;
+        _modeMatch.Background = apres ? Brushes.Transparent : ModeActif;
+        _modeApres.Background = apres ? ModeActif : Brushes.Transparent;
+        if (apres)
+            _vueApres.Actualiser();
+    }
+
+    /// <summary>Le niveau de l'adjoint du match (ses attributs lus dans FM, sinon la note des réglages).</summary>
+    private AdjointFM.Core.ApresMatch.NiveauAdjoint NiveauDuMatch(ResumeMatch m) =>
+        AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(
+            m.Adjoint ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, m.Date));
+
+    /// <summary>En match : le plan préparé au débrief, avec « Appliquer » pour les consignes.</summary>
+    private void AfficherPlanEnMatch()
+    {
+        _planEnMatch.Children.Clear();
+        var elements = _plan.Elements;
+        if (elements.Count == 0)
+            return;
+        var pile = new StackPanel { Spacing = 6 };
+        pile.Children.Add(new TextBlock { Text = "PLAN DU MATCH (préparé au débrief)", Foreground = TexteDiscret, FontSize = 11, FontWeight = FontWeight.Bold });
+        foreach (var e in elements)
+        {
+            if (e.Consigne != null)
+                pile.Children.Add(CarteMessage.BoutonAppliquer(e.Consigne, CouleurInfo, Appliquer));
+            else
+                pile.Children.Add(new TextBlock { Text = $"• {e.Quoi}", TextWrapping = TextWrapping.Wrap, FontSize = 13 });
+        }
+        _planEnMatch.Children.Add(new Expander
+        {
+            Header = $"Plan du match · {elements.Count} élément{(elements.Count > 1 ? "s" : "")}",
+            IsExpanded = true,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = pile,
+        });
     }
 
     private void AfficherFinDeMatch(ResumeMatch m)

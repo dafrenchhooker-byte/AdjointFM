@@ -320,7 +320,7 @@ public sealed class CarteMessage
     }
 
     /// <summary>Le bouton « Appliquer » d'une consigne, et la ligne qui dit ce que FM en a fait.</summary>
-    private static Control BoutonAppliquer(AdjointFM.Core.Consignes.ConsigneFM consigne, IBrush couleur,
+    internal static Control BoutonAppliquer(AdjointFM.Core.Consignes.ConsigneFM consigne, IBrush couleur,
         Action<AdjointFM.Core.Consignes.ConsigneFM, Action<string>>? appliquer)
     {
         var bouton = new Button

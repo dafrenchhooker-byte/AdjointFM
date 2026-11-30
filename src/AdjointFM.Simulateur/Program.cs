@@ -17,6 +17,8 @@ switch (mode)
     case "calibration": Calibration(500); break;
     case "fiabilite": DemoFiabilite(); break;
     case "rejouer": RejouerMatchReel(args[1], exterieur: args.Length > 2 && args[2] == "exterieur", note: args.Length > 3 ? int.Parse(args[3]) : 16); break;
+    // apres-match <niveau> <sortie.json|-> <fichier>|<domicile/exterieur>|<nous>|<eux>|<aaaa-mm-jj> ... (le dernier est débriefé)
+    case "apres-match": ApresMatch(args[1], args[2], args.Skip(3).ToList()); break;
     case "diagnostics": Diagnostics(args.Length > 1 ? int.Parse(args[1]) : 75); break;
     default:
         // « match 1 » : scénario n°1 de Scenarios.Tous (par défaut : la remontada).
@@ -85,6 +87,75 @@ static void MatchCommente(ScenarioMatch scenario, ulong graine)
 }
 
 // Rejoue un fichier enregistré par le plugin pendant un vrai match de FM27.
+static void ApresMatch(string niveau, string sortie, List<string> matchs)
+{
+    var historique = new AdjointFM.Core.Suivi.HistoriqueMatchs();
+    AdjointFM.Core.Suivi.ResumeMatch? dernier = null;
+    // Les noms des fichiers récents servent aux vieux fichiers sans effectif.
+    foreach (var m in matchs)
+        foreach (var l in File.ReadLines(m.Split('|')[0]).Where(l => l.StartsWith("# joueur;")))
+            NomsConnus.Noms[l.Split(';')[1]] = l.Split(';')[2];
+    foreach (var m in matchs)
+    {
+        var p = m.Split('|');
+        var (fin, conseils) = RejouerEnSilence(p[0], p[1] == "exterieur");
+        fin = fin with { MatchId = Path.GetFileNameWithoutExtension(p[0]), Nous = fin.Nous with { Nom = p[2] }, Adversaire = fin.Adversaire with { Nom = p[3] } };
+        dernier = historique.Enregistrer(fin, DateTime.Parse(p[4]), conseils, Array.Empty<string>());
+    }
+    var n = niveau switch { "modeste" => AdjointFM.Core.ApresMatch.NiveauAdjoint.Modeste, "bon" => AdjointFM.Core.ApresMatch.NiveauAdjoint.Bon, _ => AdjointFM.Core.ApresMatch.NiveauAdjoint.Elite };
+    var d = AdjointFM.Core.ApresMatch.AdjointApresMatch.Analyser(dernier!, historique.Matchs, n);
+    Console.WriteLine($"=== Débrief {d.Nous} {d.ButsPour}-{d.ButsContre} {d.Adversaire} ({d.Resultat}), adjoint {d.Niveau}, {d.MatchsCompares} match(s) comparé(s)");
+    foreach (var c in d.Constats.Where(c => c.VisiblePar(n)))
+    {
+        string cle = d.Niveau;
+        Console.WriteLine($"\n[{c.Libelle}] confiance {c.Fiab.GetValueOrDefault(cle)}");
+        foreach (var t in c.Texte[cle]) Console.WriteLine($"  « {t} »");
+        foreach (var pr in c.Preuves.Where(x => n == AdjointFM.Core.ApresMatch.NiveauAdjoint.Elite || !x.Elite)) Console.WriteLine($"    · {pr.L} : {pr.V}");
+        if (c.Propo != null) Console.WriteLine($"  → {c.Propo.Genre} : {c.Propo.Quoi}{(c.Propo.Consigne != null ? " [applicable]" : "")}");
+    }
+    if (sortie != "-")
+        File.WriteAllText(sortie, System.Text.Json.JsonSerializer.Serialize(d, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+}
+
+/// <summary>Rejoue un match réel sans rien afficher : l'état final et les conseils donnés pendant le match.</summary>
+static (EtatMatch Fin, List<AdjointFM.Core.Suivi.ConseilDonne> Conseils) RejouerEnSilence(string chemin, bool exterieur)
+{
+    var date = new DateTime(2027, 2, 15);
+    var agregateur = new AdjointFM.Plugin.AgregateurCommentaire();
+    var adjoint = new AdjointEnMatch(Adjoint("Adjoint", 16, new DateTime(2025, 7, 1), 90), date, "reel");
+    var conseils = new List<AdjointFM.Core.Suivi.ConseilDonne>();
+    var toutes = File.ReadLines(chemin).Skip(1).ToList();
+    var lignes = toutes.Where(l => !l.StartsWith("#")).Select(l => l.Split(';')).ToList();
+    var effectif = toutes.Where(l => l.StartsWith("# joueur;")).Select(l => l.Split(';'))
+        .Select(c => new AdjointFM.Plugin.FicheEffectif(int.Parse(c[1]), c[2], int.Parse(c[3]), c[4] == "E" ? 1 : 0, c[5] == "1", c[6] == "1"))
+        .ToList();
+    if (effectif.Count == 0)
+        effectif = lignes.SelectMany(c => c[3].Split(',').Select(int.Parse).Zip(c[4], (id, eq) => (id, eq)))
+            .Where(x => x.id > 0).GroupBy(x => x.id)
+            .Select(g => new AdjointFM.Plugin.FicheEffectif(g.Key, NomsConnus.Noms.GetValueOrDefault(g.Key.ToString(), $"Joueur {g.Key % 10000}"), 0, g.First().eq == 'E' ? 1 : 0, false, false))
+            .ToList();
+    agregateur.DefinirEffectif(effectif);
+    foreach (var f in effectif) NomsConnus.Noms[f.Id.ToString()] = f.Nom;
+    int buts0 = 0, buts1 = 0, minuteCourante = 0;
+    void Minute(int m)
+    {
+        var r = adjoint.Minute(agregateur.Photo("reel", m, m.ToString(), buts0, buts1, exterieur));
+        foreach (var msg in r.Messages)
+            conseils.Add(new AdjointFM.Core.Suivi.ConseilDonne(msg.Minute, msg.Titre, msg.Accroche ?? msg.Texte, msg.Joueurs.FirstOrDefault()?.Nom, msg.Conseil));
+    }
+    foreach (var c in lignes)
+    {
+        int minute = int.Parse(c[0]);
+        while (minuteCourante < minute) Minute(minuteCourante++);
+        var ids = c[3].Split(',').Select(int.Parse).ToArray();
+        var e = new AdjointFM.Plugin.EvenementBrut(int.Parse(c[1]), c[2], ids, c[4].Select(x => x == 'E').ToArray());
+        agregateur.Ajouter(e, minute);
+        if (c[2] == "EventGoalScored") { if (e.Equipe(0) == 1) buts1++; else buts0++; }
+    }
+    Minute(minuteCourante);
+    return (agregateur.Photo("reel", minuteCourante, "", buts0, buts1, exterieur), conseils);
+}
+
 static void RejouerMatchReel(string chemin, bool exterieur, int note)
 {
     var date = new DateTime(2027, 2, 15);
@@ -232,4 +303,10 @@ static void DemoFiabilite()
         }
         Console.WriteLine();
     }
+}
+
+/// <summary>Les noms vus dans les fichiers qui en ont (pour les vieux fichiers sans effectif).</summary>
+static class NomsConnus
+{
+    public static readonly Dictionary<string, string> Noms = new();
 }
