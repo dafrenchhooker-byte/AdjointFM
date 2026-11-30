@@ -28,6 +28,7 @@ public sealed class VueApresMatch
     private readonly PlanDuMatch _plan;
     private readonly ServeurDebrief _serveur;
     private readonly Func<ResumeMatch, NiveauAdjoint> _niveauDe;
+    private readonly Func<ResumeMatch, AdjointFM.Core.Adjoint.ProfilAdjoint> _adjointDe;
     private readonly ComboBox _choixMatch = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel _contenu = new() { Spacing = 10 };
     private readonly StackPanel _planListe = new() { Spacing = 6 };
@@ -35,8 +36,10 @@ public sealed class VueApresMatch
 
     public Control Racine { get; }
 
-    public VueApresMatch(HistoriqueMatchs historique, PlanDuMatch plan, ServeurDebrief serveur, Func<ResumeMatch, NiveauAdjoint> niveauDe)
+    public VueApresMatch(HistoriqueMatchs historique, PlanDuMatch plan, ServeurDebrief serveur, Func<ResumeMatch, NiveauAdjoint> niveauDe,
+        Func<ResumeMatch, AdjointFM.Core.Adjoint.ProfilAdjoint> adjointDe)
     {
+        _adjointDe = adjointDe;
         _historique = historique;
         _plan = plan;
         _serveur = serveur;
@@ -94,7 +97,8 @@ public sealed class VueApresMatch
         DebriefApresMatch debrief;
         try
         {
-            debrief = AdjointApresMatch.Analyser(match, _historique.Matchs, niveau, match.Adjoint?.Nom ?? "Ton adjoint");
+            var adjoint = _adjointDe(match);
+            debrief = AdjointApresMatch.Analyser(match, _historique.Matchs, niveau, adjoint.Nom, adjoint);
         }
         catch (Exception e)
         {

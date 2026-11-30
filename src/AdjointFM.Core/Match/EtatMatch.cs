@@ -24,6 +24,9 @@ public sealed record EtatMatch
     /// <summary>Minute telle qu'affichée dans le jeu (« 45+2 »), pour les messages.</summary>
     public string MinuteAffichee { get; init; } = "";
 
+    /// <summary>Coup de sifflet final entendu dans le commentaire (le match est vraiment terminé).</summary>
+    public bool Termine { get; init; }
+
     public EtatEquipe Nous { get; init; } = new();
     public EtatEquipe Adversaire { get; init; } = new();
 

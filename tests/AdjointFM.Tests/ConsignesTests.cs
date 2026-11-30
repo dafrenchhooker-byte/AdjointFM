@@ -176,3 +176,14 @@ public class ApresMatchTests
             AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(p with { TacticalKnowledge = 6, JudgingPlayerAbility = 7, CoachingTactical = 8 }));
     }
 }
+
+public class FinDeMatchTests
+{
+    [Theory]
+    [InlineData("EventFullTimePlayerDominating", true)]
+    [InlineData("EventTeamHadBetterOfMatchWon", true)]
+    [InlineData("EventHalfTimePlayerDominating", false)]
+    [InlineData("EventTimeAddedOn", false)]
+    public void Le_coup_de_sifflet_final_est_reconnu(string evenement, bool fin) =>
+        Assert.Equal(fin, AdjointFM.Plugin.AgregateurCommentaire.EstFinDeMatch(evenement));
+}

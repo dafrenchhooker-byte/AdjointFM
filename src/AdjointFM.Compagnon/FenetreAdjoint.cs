@@ -203,6 +203,7 @@ public sealed class FenetreAdjoint : Window
                 _optionsDemo,
                 Etiquette("Sensibilité"), _choixSensibilite,
                 Etiquette("Transparence de la fenêtre"), opacite,
+                ReglagesMonAdjoint(),
                 bulle,
                 _boutonDemarrer,
                 inverser,
@@ -235,7 +236,7 @@ public sealed class FenetreAdjoint : Window
 
         _serveurDebrief = new ServeurDebrief(_plan);
         _serveurDebrief.Demarrer();
-        _vueApres = new VueApresMatch(_historique, _plan, _serveurDebrief, NiveauDuMatch);
+        _vueApres = new VueApresMatch(_historique, _plan, _serveurDebrief, NiveauDuMatch, AdjointDuMatch);
         _vueApres.Racine.IsVisible = false;
         _plan.Change += () => Dispatcher.UIThread.Post(AfficherPlanEnMatch);
         _modeMatch.Click += (_, _) => ChangerDeMode(apres: false);
@@ -263,7 +264,7 @@ public sealed class FenetreAdjoint : Window
         _statut.Text = "Choisis une source puis « Démarrer ».";
 
         // Les matchs déjà joués (enregistrements de l'application) rejoignent l'historique.
-        int importes = ImportMatchs.Importer(_historique, _memoire, _config.NoteAdjointParDefaut);
+        int importes = ImportMatchs.Importer(_historique, _memoire, _config.ProfilDeMonAdjoint);
         if (importes > 0)
             HistoriqueFichier.Sauvegarder(_historique);
         _vueApres.Actualiser();
@@ -280,6 +281,9 @@ public sealed class FenetreAdjoint : Window
 
         Closed += (_, _) =>
         {
+            // Fermer l'application en fin de match ne perd pas le match.
+            if (_dernierEtat != null && (_dernierEtat.Termine || _dernierEtat.Minute >= 85))
+                MemoriserLeMatch();
             _serveurDebrief.Dispose();
             _serveur.Dispose();
             _enregistrement?.Dispose();
@@ -359,7 +363,7 @@ public sealed class FenetreAdjoint : Window
         {
             case "debut":
                 var date = message.Date ?? DateTime.Today;
-                var profil = message.Adjoint ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, date);
+                var profil = _config.ProfilDeMonAdjoint(date); // l'adjoint saisi dans les réglages
                 NouveauMatchDuJeu(message.MatchId ?? $"fm-{DateTime.Now.Ticks}", profil, date);
                 _statut.Text = $"Match en cours. Adjoint : {profil.Nom}.";
                 break;
@@ -369,7 +373,7 @@ public sealed class FenetreAdjoint : Window
                 {
                     var aujourdhui = message.Date ?? DateTime.Today;
                     NouveauMatchDuJeu(message.Etat.MatchId,
-                        ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, aujourdhui), aujourdhui);
+                        _config.ProfilDeMonAdjoint(aujourdhui), aujourdhui);
                 }
                 Traiter(message.Etat);
                 break;
@@ -439,7 +443,7 @@ public sealed class FenetreAdjoint : Window
             return;
         }
         _serveur.Envoyer(MessageProtocole.Inverser);
-        var profil = _profilActuel ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, _dateDuMatch);
+        var profil = _profilActuel ?? _config.ProfilDeMonAdjoint(_dateDuMatch);
         _adjoint = NouvelAdjoint(profil, _dateDuMatch, _matchId, _memoire);
         _derniereMinute = -1;
         _statut.Text = "Équipes inversées : l'adjoint reprend son analyse.";
@@ -514,7 +518,14 @@ public sealed class FenetreAdjoint : Window
     /// <summary>Le niveau de l'adjoint du match (ses attributs lus dans FM, sinon la note des réglages).</summary>
     private AdjointFM.Core.ApresMatch.NiveauAdjoint NiveauDuMatch(ResumeMatch m) =>
         AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(
-            m.Adjoint ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", _config.NoteAdjointParDefaut, m.Date));
+            AdjointDuMatch(m));
+
+    /// <summary>
+    /// L'adjoint d'un match : celui enregistré avec le match, sauf les anciens matchs
+    /// (adjoint générique, avant les réglages) qui prennent l'adjoint actuel.
+    /// </summary>
+    private ProfilAdjoint AdjointDuMatch(ResumeMatch m) =>
+        m.Adjoint != null && m.Adjoint.Nom != "Adjoint" ? m.Adjoint : _config.ProfilDeMonAdjoint(m.Date);
 
     /// <summary>En match : le plan préparé au débrief, avec « Appliquer » pour les consignes.</summary>
     private void AfficherPlanEnMatch()
@@ -539,6 +550,15 @@ public sealed class FenetreAdjoint : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Content = pile,
         });
+    }
+
+    private void AfficherCoupDeSifflet(EtatMatch etat)
+    {
+        if (!_matchDuJeu || _finDeMatch.IsVisible)
+            return;
+        var resume = MemoriserLeMatch();
+        if (resume != null)
+            AfficherFinDeMatch(resume);
     }
 
     private void AfficherFinDeMatch(ResumeMatch m)
@@ -575,6 +595,13 @@ public sealed class FenetreAdjoint : Window
 
     private void Traiter(EtatMatch etat)
     {
+        // Le coup de sifflet final arrive sans nouvelle minute : on l'affiche quand même.
+        if (_adjoint != null && etat.Termine && etat.Minute <= _derniereMinute)
+        {
+            _dernierEtat = etat;
+            AfficherCoupDeSifflet(etat);
+            return;
+        }
         if (_adjoint == null || etat.Minute <= _derniereMinute)
             return; // le jeu peut renvoyer plusieurs fois la même minute
         _derniereMinute = etat.Minute;
@@ -590,13 +617,9 @@ public sealed class FenetreAdjoint : Window
             _conseilsDuMatch.Add(new ConseilDonne(message.Minute, message.Titre, message.Accroche ?? message.Texte,
                 message.Joueurs.FirstOrDefault()?.Nom, message.Conseil));
 
-        // Coup de sifflet final : le bouton « Passer au prochain match » apparaît.
-        if (_matchDuJeu && etat.Minute >= 90 && !_finDeMatch.IsVisible)
-        {
-            _finTitre.Text = $"Fin du match ? {etat.Nous.Nom} {etat.Nous.Score}-{etat.Adversaire.Score} {etat.Adversaire.Nom}";
-            _finTexte.Text = "Quand le match est terminé, passe au suivant : l'adjoint garde ce match en mémoire et repart à zéro.";
-            _finDeMatch.IsVisible = true;
-        }
+        // Coup de sifflet final (entendu dans le commentaire) : le récap et « Passer au prochain match ».
+        if (etat.Termine)
+            AfficherCoupDeSifflet(etat);
 
         // La même bulle dans le jeu (si le plugin le permet).
         if (_matchDuJeu && _config.BulleDansLeJeu)
@@ -641,6 +664,72 @@ public sealed class FenetreAdjoint : Window
                     _statut.Text = $"Fenêtre du jeu (« {_config.ProcessusJeu} ») introuvable pour la pause.";
                 break;
         }
+    }
+
+    /// <summary>
+    /// « Mon adjoint » : ses attributs comme sur sa fiche dans FM. Ils décident de ce qu'il voit
+    /// en match et de ce qu'il ose dire au débrief. À changer quand tu changes d'adjoint.
+    /// </summary>
+    private Control ReglagesMonAdjoint()
+    {
+        var a = _config.Adjoint();
+        var niveau = new TextBlock { Foreground = TexteDiscret, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        void Enregistrer()
+        {
+            _config.Sauvegarder();
+            var n = AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(a.Profil(DateTime.Today));
+            niveau.Text = $"Niveau au débrief : {VueApresMatch.NomNiveau(n)} (d'après connaissance tactique, jugement des capacités et entraînement tactique).";
+            _vueApres?.Actualiser();
+        }
+
+        var nom = new TextBox { Text = a.Nom, Watermark = "Nom de ton adjoint" };
+        nom.LostFocus += (_, _) => { a.Nom = nom.Text ?? ""; Enregistrer(); };
+
+        var grille = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,Auto") };
+        int ligne = 0;
+        void Attribut(string libelle, Func<int> lire, Action<int> ecrire, int max = 20)
+        {
+            grille.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var texte = new TextBlock { Text = libelle, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+            var valeur = new NumericUpDown
+            {
+                Minimum = max == 20 ? 1 : 0, Maximum = max, Increment = 1, Value = lire(), FormatString = "0",
+                Width = 110, ClipValueToMinMax = true,
+            };
+            valeur.ValueChanged += (_, e) =>
+            {
+                if (e.NewValue is decimal v) { ecrire((int)v); Enregistrer(); }
+            };
+            Grid.SetRow(texte, ligne); Grid.SetColumn(texte, 0);
+            Grid.SetRow(valeur, ligne); Grid.SetColumn(valeur, 2); valeur.Margin = new Thickness(0, 2);
+            grille.Children.Add(texte); grille.Children.Add(valeur);
+            ligne++;
+        }
+        Attribut("Connaissance tactique", () => a.ConnaissanceTactique, v => a.ConnaissanceTactique = v);
+        Attribut("Jugement des capacités", () => a.JugementDesCapacites, v => a.JugementDesCapacites = v);
+        Attribut("Entraînement tactique", () => a.EntrainementTactique, v => a.EntrainementTactique = v);
+        Attribut("Entraînement technique", () => a.EntrainementTechnique, v => a.EntrainementTechnique = v);
+        Attribut("Entraînement physique", () => a.EntrainementPhysique, v => a.EntrainementPhysique = v);
+        Attribut("Entraînement mental", () => a.EntrainementMental, v => a.EntrainementMental = v);
+        Attribut("Gestion des hommes", () => a.GestionDesHommes, v => a.GestionDesHommes = v);
+        Attribut("Saisons ensemble", () => a.SaisonsEnsemble, v => a.SaisonsEnsemble = v, max: 30);
+
+        var n0 = AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(a.Profil(DateTime.Today));
+        niveau.Text = $"Niveau au débrief : {VueApresMatch.NomNiveau(n0)} (d'après connaissance tactique, jugement des capacités et entraînement tactique).";
+        return new Expander
+        {
+            Header = "Mon adjoint (attributs de sa fiche FM)",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel
+            {
+                Spacing = 6,
+                Children =
+                {
+                    new TextBlock { Text = "Recopie les attributs de ta fiche d'adjoint. Change-les si tu changes d'adjoint : les anciens matchs gardent celui de leur époque.", Foreground = TexteDiscret, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+                    nom, grille, niveau,
+                },
+            },
+        };
     }
 
     private void ToucheEspace(object? sender, KeyEventArgs e)

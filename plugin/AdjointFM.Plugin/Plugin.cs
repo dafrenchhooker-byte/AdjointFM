@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.8.7";
+    public const string Version = "0.8.8";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -42,6 +42,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
     private static ClientCompagnon? _clientActuel;
     private float _prochaineLecture;
     private int _derniereMinute = -1;
+    private bool _finEnvoyee;
     private string? _matchId;
     private bool _erreurSignalee;
 
@@ -106,6 +107,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
         {
             _matchId = etat.MatchId;
             _derniereMinute = -1;
+            _finEnvoyee = false;
             AppliquerConsignes.NouveauMatch();
             _client.Envoyer(new MessageProtocole
             {
@@ -117,9 +119,11 @@ public sealed class ComportementAdjoint : MonoBehaviour
             });
         }
 
-        if (etat.Minute > _derniereMinute)
+        // Une nouvelle minute, ou le coup de sifflet final (qui arrive sans changer de minute).
+        if (etat.Minute > _derniereMinute || (etat.Termine && !_finEnvoyee))
         {
-            _derniereMinute = etat.Minute;
+            _derniereMinute = Math.Max(_derniereMinute, etat.Minute);
+            _finEnvoyee = etat.Termine;
             _client.Envoyer(new MessageProtocole { Type = "etat", Etat = etat, Date = LecteurFM.LireDateDuJeu() });
         }
     }

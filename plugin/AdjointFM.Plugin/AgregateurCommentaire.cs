@@ -95,11 +95,23 @@ public sealed class AgregateurCommentaire
         }
     }
 
+    /// <summary>
+    /// Le coup de sifflet final : FM le commente (« EventFullTime… », « EventTeamHadBetterOfMatch… »,
+    /// relevés dans de vrais matchs). Avant, la 90e minute peut encore durer plusieurs minutes.
+    /// </summary>
+    public bool Termine { get; private set; }
+
+    public static bool EstFinDeMatch(string nom) =>
+        nom.StartsWith("EventFullTime") || nom.Contains("HadBetterOfMatch") || nom.Contains("FinalWhistle")
+        || nom.StartsWith("EventEndOfMatch") || nom.StartsWith("EventMatchEnd");
+
     public void Ajouter(EvenementBrut e, int minute)
     {
         NombreTraites++;
         _numero++;
         string n = e.Nom;
+        if (EstFinDeMatch(n))
+            Termine = true;
         int equipe = e.Equipe(0);
         if (equipe >= 0)
             _equipes[equipe].Actions++;
@@ -381,6 +393,7 @@ public sealed class AgregateurCommentaire
             MatchId = matchId,
             Minute = minute,
             MinuteAffichee = minuteAffichee,
+            Termine = Termine,
             Nous = PhotoEquipe(nous, "Nous", nousExterieur ? butsExterieur : butsDomicile, minute),
             Adversaire = PhotoEquipe(adv, "Adversaire", nousExterieur ? butsDomicile : butsExterieur, minute),
             Evenements = _evenements.Select(x => x.Brouillon with { Camp = CampDe(x.Equipe) }).ToArray(),

@@ -62,8 +62,19 @@ public sealed class ConfigurationCompagnon
     public double MinutesDeJeuParSeconde { get; set; } = 1.0;
     public int NoteAdjointDemo { get; set; } = 14;
 
-    /// <summary>Adjoint utilisé si le plugin n'envoie pas ses attributs.</summary>
+    /// <summary>Ancien réglage (une seule note pour tout l'adjoint), remplacé par « MonAdjoint ».</summary>
     public int NoteAdjointParDefaut { get; set; } = 12;
+
+    /// <summary>
+    /// Ton adjoint, tel que tu le vois dans FM (attributs de 1 à 20). Saisi dans les réglages
+    /// de l'application ; à changer quand tu changes d'adjoint. Sert en match et au débrief.
+    /// </summary>
+    public AdjointSaisi? MonAdjoint { get; set; }
+
+    public AdjointSaisi Adjoint() => MonAdjoint ??= AdjointSaisi.Uniforme(NoteAdjointParDefaut);
+
+    /// <summary>Le profil complet de ton adjoint pour un match à cette date.</summary>
+    public ProfilAdjoint ProfilDeMonAdjoint(DateTime date) => Adjoint().Profil(date);
 
     // --- Seuils avancés ---
     public ReglagesDetection Detection { get; set; } = new();
@@ -111,5 +122,35 @@ public sealed class ConfigurationCompagnon
         CoachingTactical = note, CoachingTechnical = note, CoachingFitness = note,
         CoachingMental = note, ManManagement = note,
         DateArrivee = date.AddYears(-1), MatchsEnsemble = 40,
+    };
+}
+
+/// <summary>Les attributs de ton adjoint, saisis dans l'application (comme sur sa fiche dans FM).</summary>
+public sealed class AdjointSaisi
+{
+    public string Nom { get; set; } = "Mon adjoint";
+    public int ConnaissanceTactique { get; set; } = 12;
+    public int JugementDesCapacites { get; set; } = 12;
+    public int EntrainementTactique { get; set; } = 12;
+    public int EntrainementTechnique { get; set; } = 12;
+    public int EntrainementPhysique { get; set; } = 12;
+    public int EntrainementMental { get; set; } = 12;
+    public int GestionDesHommes { get; set; } = 12;
+    /// <summary>Depuis combien de saisons il travaille avec toi (connaissance de l'équipe).</summary>
+    public int SaisonsEnsemble { get; set; } = 1;
+
+    public static AdjointSaisi Uniforme(int note) => new()
+    {
+        ConnaissanceTactique = note, JugementDesCapacites = note, EntrainementTactique = note,
+        EntrainementTechnique = note, EntrainementPhysique = note, EntrainementMental = note, GestionDesHommes = note,
+    };
+
+    public ProfilAdjoint Profil(DateTime date) => new()
+    {
+        Nom = string.IsNullOrWhiteSpace(Nom) ? "Mon adjoint" : Nom.Trim(),
+        TacticalKnowledge = ConnaissanceTactique, JudgingPlayerAbility = JugementDesCapacites,
+        CoachingTactical = EntrainementTactique, CoachingTechnical = EntrainementTechnique,
+        CoachingFitness = EntrainementPhysique, CoachingMental = EntrainementMental, ManManagement = GestionDesHommes,
+        DateArrivee = date.AddYears(-Math.Max(0, SaisonsEnsemble)), MatchsEnsemble = Math.Max(0, SaisonsEnsemble) * 40,
     };
 }

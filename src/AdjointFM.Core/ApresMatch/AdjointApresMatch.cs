@@ -53,6 +53,10 @@ public sealed record DebriefApresMatch
     public string Niveau { get; init; } = "bon";
     public string NomAdjoint { get; init; } = "Adjoint";
     public List<string[]> Bandeau { get; init; } = new();
+    public List<FaceAFace> FaceAFace { get; init; } = new();
+    public FicheAdjoint? Adjoint { get; init; }
+    /// <summary>Combien de remarques un adjoint élite aurait faites en plus de celles-ci.</summary>
+    public int RemarquesManquees { get; init; }
     public List<ConstatApresMatch> Constats { get; init; } = new();
     public List<JoueurDebrief> Joueurs { get; init; } = new();
     public List<DribbleDebrief> Dribbles { get; init; } = new();
@@ -60,7 +64,15 @@ public sealed record DebriefApresMatch
     public int MatchsCompares { get; init; }
 }
 
-public sealed record JoueurDebrief(string Nom, string Poste, double? Avant, double Apres, string Fait);
+/// <summary>Code : poste brut (« DC », « BT »…) pour le placer sur le terrain ; Titulaire : parmi les onze les plus utilisés.</summary>
+public sealed record JoueurDebrief(string Nom, string Poste, double? Avant, double Apres, string Fait,
+    string Code = "", int Numero = 0, bool Titulaire = false, int Minutes = 0);
+
+/// <summary>Une ligne du face-à-face (comme à la télé) : valeurs brutes et texte affiché.</summary>
+public sealed record FaceAFace(string Libelle, double Nous, double Eux, string TexteNous, string TexteEux);
+
+/// <summary>L'adjoint qui parle, avec ses attributs (affichés sur sa fiche dans le débrief).</summary>
+public sealed record FicheAdjoint(string Nom, string Niveau, List<string[]> Attributs);
 public sealed record DribbleDebrief(string Nom, int V, bool Nous);
 
 /// <summary>
@@ -83,7 +95,8 @@ public static class AdjointApresMatch
 
     public static string Cle(NiveauAdjoint n) => n switch { NiveauAdjoint.Modeste => "modeste", NiveauAdjoint.Bon => "bon", _ => "elite" };
 
-    public static DebriefApresMatch Analyser(ResumeMatch m, IReadOnlyList<ResumeMatch> historique, NiveauAdjoint niveau, string nomAdjoint = "Adjoint")
+    public static DebriefApresMatch Analyser(ResumeMatch m, IReadOnlyList<ResumeMatch> historique, NiveauAdjoint niveau, string nomAdjoint = "Adjoint",
+        ProfilAdjoint? profil = null)
     {
         // Les matchs d'avant, du plus récent au plus ancien (quatre au plus).
         var avant = historique.Where(x => x.MatchId != m.MatchId && x.Date <= m.Date)
@@ -114,6 +127,15 @@ public static class AdjointApresMatch
             Niveau = Cle(niveau),
             NomAdjoint = nomAdjoint,
             Bandeau = Bandeau(m),
+            FaceAFace = FaceAFaceDe(m),
+            Adjoint = profil == null ? null : new FicheAdjoint(profil.Nom, Cle(niveau), new()
+            {
+                new[] { "Connaissance tactique", $"{profil.TacticalKnowledge}" },
+                new[] { "Jugement des capacités", $"{profil.JudgingPlayerAbility}" },
+                new[] { "Entraînement tactique", $"{profil.CoachingTactical}" },
+                new[] { "Gestion des hommes", $"{profil.ManManagement}" },
+            }),
+            RemarquesManquees = constats.Count(c => !c.VisiblePar(niveau)),
             Constats = constats,
             Joueurs = Vestiaire(m, precedent),
             Dribbles = Dribbles(m),
@@ -149,6 +171,28 @@ public static class AdjointApresMatch
             new[] { Pct(poss), Pct(1 - poss), "Possession" },
             new[] { $"{n.OccasionsFranches}", $"{e.OccasionsFranches}", "Occasions franches" },
         };
+    }
+
+    private static List<FaceAFace> FaceAFaceDe(ResumeMatch m)
+    {
+        var n = m.StatsNous; var e = m.StatsEux;
+        double poss = n.PossessionSecondes + e.PossessionSecondes > 0 ? n.PossessionSecondes / (n.PossessionSecondes + e.PossessionSecondes) : 0.5;
+        var lignes = new List<FaceAFace>
+        {
+            new("Possession", poss, 1 - poss, Pct(poss), Pct(1 - poss)),
+            new("Tirs", n.Tirs, e.Tirs, $"{n.Tirs}", $"{e.Tirs}"),
+            new("Tirs cadrés", n.TirsCadres, e.TirsCadres, $"{n.TirsCadres}", $"{e.TirsCadres}"),
+            new("Expected goals", n.Xg, e.Xg, n.Xg.ToString("0.00", Fr), e.Xg.ToString("0.00", Fr)),
+            new("Occasions franches", n.OccasionsFranches, e.OccasionsFranches, $"{n.OccasionsFranches}", $"{e.OccasionsFranches}"),
+        };
+        if (n.PassesTentees + e.PassesTentees > 0)
+            lignes.Add(new("Passes réussies", Taux(n.PassesReussies, n.PassesTentees), Taux(e.PassesReussies, e.PassesTentees),
+                Pct(Taux(n.PassesReussies, n.PassesTentees)), Pct(Taux(e.PassesReussies, e.PassesTentees))));
+        if (n.DuelsDisputes + e.DuelsDisputes > 0)
+            lignes.Add(new("Duels gagnés", n.DuelsGagnes, e.DuelsGagnes, $"{n.DuelsGagnes}", $"{e.DuelsGagnes}"));
+        if (n.ContreAttaques + e.ContreAttaques > 0)
+            lignes.Add(new("Contre-attaques", n.ContreAttaques, e.ContreAttaques, $"{n.ContreAttaques}", $"{e.ContreAttaques}"));
+        return lignes;
     }
 
     // ------------------------------------------------------------------ constats
@@ -502,16 +546,21 @@ public static class AdjointApresMatch
 
     // ------------------------------------------------------------------ dossiers
 
-    private static List<JoueurDebrief> Vestiaire(ResumeMatch m, ResumeMatch? avant) =>
-        Nous(m).OrderByDescending(j => j.Note)
+    private static List<JoueurDebrief> Vestiaire(ResumeMatch m, ResumeMatch? avant)
+    {
+        // Les onze qui ont le plus joué (pour le terrain).
+        var titulaires = Nous(m).OrderByDescending(j => j.Minutes).ThenByDescending(j => j.Poste == "GB").Take(11).Select(j => j.Id).ToHashSet();
+        return Nous(m).OrderByDescending(j => j.Note)
             .Select(j =>
             {
                 var p = avant == null ? null : Dans(avant, j.Id);
                 string fait = string.Join(", ", j.Positifs.Take(2));
                 if (j.Negatifs.Count > 0) fait += (fait.Length > 0 ? " · " : "") + string.Join(", ", j.Negatifs.Take(2));
-                return new JoueurDebrief(j.Nom, PosteLisible(j.Poste), p != null && AJoue(p) ? p.Note : null, j.Note, fait);
+                return new JoueurDebrief(j.Nom, PosteLisible(j.Poste), p != null && AJoue(p) ? p.Note : null, j.Note, fait,
+                    j.Poste, j.Numero, titulaires.Contains(j.Id), j.Minutes);
             })
             .ToList();
+    }
 
     private static List<DribbleDebrief> Dribbles(ResumeMatch m) =>
         m.Joueurs.Where(j => j.DribblesReussis > 0).OrderByDescending(j => j.DribblesReussis).Take(6)

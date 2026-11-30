@@ -195,7 +195,7 @@ public sealed class ServeurDebrief : IDisposable
 /// </summary>
 public static class ImportMatchs
 {
-    public static int Importer(HistoriqueMatchs historique, MemoireJoueurs memoire, int noteAdjoint)
+    public static int Importer(HistoriqueMatchs historique, MemoireJoueurs memoire, Func<DateTime, ProfilAdjoint> adjointDu)
     {
         string dossier = Path.Combine(AppContext.BaseDirectory, "matchs");
         if (!Directory.Exists(dossier))
@@ -215,7 +215,7 @@ public static class ImportMatchs
                     continue;
                 var debut = messages.FirstOrDefault(m => m.Type == "debut");
                 var date = debut?.Date ?? messages.FirstOrDefault(m => m.Date != null)?.Date ?? File.GetLastWriteTime(fichier);
-                var profil = debut?.Adjoint ?? ConfigurationCompagnon.ProfilUniforme("Adjoint", noteAdjoint, date);
+                var profil = adjointDu(date);
 
                 // On rejoue l'adjoint en match pour retrouver ce qu'il a signalé.
                 var adjoint = new AdjointEnMatch(profil, date, fin.MatchId);
