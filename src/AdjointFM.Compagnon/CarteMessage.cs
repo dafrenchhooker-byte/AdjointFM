@@ -434,6 +434,13 @@ public sealed class Visages
         }
     }
 
+    /// <summary>Le fichier du visage (facepack), pour la page du rapport ; null si absent.</summary>
+    public string? Chemin(string id)
+    {
+        lock (_verrou)
+            return _chemins.TryGetValue(id, out var chemin) ? chemin : null;
+    }
+
     public Bitmap? Chercher(string id)
     {
         lock (_verrou)

@@ -154,7 +154,7 @@ public class ApresMatchTests
     }
 
     [Fact]
-    public void L_adjoint_modeste_ne_donne_pas_de_chiffres_et_voit_moins()
+    public void L_adjoint_modeste_voit_moins_mais_parle_de_chaque_match()
     {
         var h = Saison();
         foreach (var m in h.Matchs)
@@ -163,7 +163,9 @@ public class ApresMatchTests
             var modeste = d.Constats.Where(c => c.VisiblePar(AdjointFM.Core.ApresMatch.NiveauAdjoint.Modeste)).ToList();
             var elite = d.Constats.Where(c => c.VisiblePar(AdjointFM.Core.ApresMatch.NiveauAdjoint.Elite)).ToList();
             Assert.True(modeste.Count <= elite.Count);
-            Assert.All(modeste, c => Assert.All(c.Texte["modeste"], t => Assert.False(t.Any(char.IsDigit), t)));
+            // Même modeste, l'adjoint reste un professionnel : il parle de chaque match.
+            Assert.True(modeste.Count >= 3, $"Seulement {modeste.Count} remarques pour l'adjoint modeste");
+            Assert.All(modeste, c => Assert.True(c.Texte.ContainsKey("modeste")));
         }
     }
 

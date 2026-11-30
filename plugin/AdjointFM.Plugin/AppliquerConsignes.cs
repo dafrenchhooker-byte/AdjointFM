@@ -51,6 +51,7 @@ internal static class AppliquerConsignes
         {
             if (valeur?.Get()?.TryCast<Record>() is not { } fiche)
                 return;
+            LecteurFM.ObserverFicheDuMatch(fiche);
             if (!fiche.ContainsKey(ChampPoste) || !fiche.ContainsKey(ChampJoueurDuMatch))
                 return;
             if (fiche[ChampJoueurDuMatch]?.Get()?.TryCast<InteropReference>() is not { } joueur || joueur.m_id == null)

@@ -53,6 +53,15 @@ public sealed record DebriefApresMatch
     public string Niveau { get; init; } = "bon";
     public string NomAdjoint { get; init; } = "Adjoint";
     public List<string[]> Bandeau { get; init; } = new();
+    public string Competition { get; init; } = "";
+    public bool Domicile { get; init; } = true;
+    public string CouleurNous { get; init; } = "";
+    public string CouleurNous2 { get; init; } = "";
+    public string CouleurEux { get; init; } = "";
+    public string CouleurEux2 { get; init; } = "";
+    public List<FaitDeMatch> Faits { get; init; } = new();
+    /// <summary>Le meilleur adversaire (pour sa carte) et nos buteurs, prêts à afficher.</summary>
+    public JoueurDebrief? LeurMeilleur { get; init; }
     public List<FaceAFace> FaceAFace { get; init; } = new();
     public FicheAdjoint? Adjoint { get; init; }
     /// <summary>Combien de remarques un adjoint élite aurait faites en plus de celles-ci.</summary>
@@ -66,7 +75,7 @@ public sealed record DebriefApresMatch
 
 /// <summary>Code : poste brut (« DC », « BT »…) pour le placer sur le terrain ; Titulaire : parmi les onze les plus utilisés.</summary>
 public sealed record JoueurDebrief(string Nom, string Poste, double? Avant, double Apres, string Fait,
-    string Code = "", int Numero = 0, bool Titulaire = false, int Minutes = 0);
+    string Code = "", int Numero = 0, bool Titulaire = false, int Minutes = 0, string Id = "");
 
 /// <summary>Une ligne du face-à-face (comme à la télé) : valeurs brutes et texte affiché.</summary>
 public sealed record FaceAFace(string Libelle, double Nous, double Eux, string TexteNous, string TexteEux);
@@ -105,8 +114,16 @@ public static class AdjointApresMatch
         void Ajouter(ConstatApresMatch? c) { if (c != null) constats.Add(c); }
 
         Ajouter(Bilan(m));
+        Ajouter(ApresMatchPro.LesButs(m));
         Ajouter(HommeDuMatch(m));
+        Ajouter(ApresMatchPro.BatailleDuBallon(m));
+        Ajouter(ApresMatchPro.EfficaciteAdverse(m));
         Ajouter(UnContreUn(m));
+        Ajouter(ApresMatchPro.Duels(m));
+        Ajouter(ApresMatchPro.PassesACote(m));
+        Ajouter(ApresMatchPro.LeurHommeFort(m));
+        Ajouter(ApresMatchPro.Discipline(m));
+        Ajouter(ApresMatchPro.Contres(m));
         Ajouter(FinDeMatch(m));
         Ajouter(Finition(m, avant.FirstOrDefault()));
         foreach (var c in Recurrents(m, avant).Take(2)) constats.Add(c);
@@ -127,6 +144,14 @@ public static class AdjointApresMatch
             Niveau = Cle(niveau),
             NomAdjoint = nomAdjoint,
             Bandeau = Bandeau(m),
+            Competition = m.Competition,
+            Domicile = m.Domicile,
+            CouleurNous = m.CouleurNous, CouleurNous2 = m.CouleurNous2,
+            CouleurEux = m.CouleurEux, CouleurEux2 = m.CouleurEux2,
+            Faits = m.Faits,
+            LeurMeilleur = Eux(m).Where(j => j.Fiable).OrderByDescending(j => j.Note)
+                .Select(j => new JoueurDebrief(j.Nom, PosteLisible(j.Poste), null, j.Note, string.Join(", ", j.Positifs.Take(2)), j.Poste, j.Numero, true, j.Minutes, j.Id))
+                .FirstOrDefault(),
             FaceAFace = FaceAFaceDe(m),
             Adjoint = profil == null ? null : new FicheAdjoint(profil.Nom, Cle(niveau), new()
             {
@@ -149,15 +174,15 @@ public static class AdjointApresMatch
 
     // Minutes = 0 : durée inconnue (vieux enregistrements, simulation) ; on garde le joueur.
     private static bool AJoue(JoueurResume j) => j.Minutes >= 20 || j.Minutes == 0;
-    private static IEnumerable<JoueurResume> Nous(ResumeMatch m) => m.Joueurs.Where(j => j.Camp == Camp.Nous && AJoue(j));
-    private static IEnumerable<JoueurResume> Eux(ResumeMatch m) => m.Joueurs.Where(j => j.Camp == Camp.Adversaire && AJoue(j));
-    private static string N1(double v) => v.ToString("0.0", Fr);
-    private static string Pct(double v) => $"{Math.Round(v * 100):0} %";
-    private static double Taux(int a, int b) => b == 0 ? 0 : (double)a / b;
+    internal static IEnumerable<JoueurResume> Nous(ResumeMatch m) => m.Joueurs.Where(j => j.Camp == Camp.Nous && AJoue(j));
+    internal static IEnumerable<JoueurResume> Eux(ResumeMatch m) => m.Joueurs.Where(j => j.Camp == Camp.Adversaire && AJoue(j));
+    internal static string N1(double v) => v.ToString("0.0", Fr);
+    internal static string Pct(double v) => $"{Math.Round(v * 100):0} %";
+    internal static double Taux(int a, int b) => b == 0 ? 0 : (double)a / b;
     private static int PassesRatees(JoueurResume j) => Math.Max(0, j.PassesTentees - j.PassesReussies);
-    private static int DuelsPerdus(JoueurResume j) => Math.Max(0, j.DuelsDisputes - j.DuelsGagnes);
+    internal static int DuelsPerdus(JoueurResume j) => Math.Max(0, j.DuelsDisputes - j.DuelsGagnes);
     private static JoueurResume? Dans(ResumeMatch m, string id) => m.Joueurs.FirstOrDefault(j => j.Id == id && j.Camp == Camp.Nous);
-    private static Dictionary<string, int> F(int modeste, int bon, int elite) => new() { ["modeste"] = modeste, ["bon"] = bon, ["elite"] = elite };
+    internal static Dictionary<string, int> F(int modeste, int bon, int elite) => new() { ["modeste"] = modeste, ["bon"] = bon, ["elite"] = elite };
     private static Dictionary<string, int> F(int bon, int elite) => new() { ["bon"] = bon, ["elite"] = elite };
 
     private static List<string[]> Bandeau(ResumeMatch m)
@@ -202,34 +227,48 @@ public static class AdjointApresMatch
     {
         var n = m.StatsNous; var e = m.StatsEux;
         bool victoire = m.ButsPour > m.ButsContre, defaite = m.ButsPour < m.ButsContre;
-        bool dominants = n.Tirs >= e.Tirs + 3;
-        string ouverture = victoire ? $"Hey coach, belle victoire contre {m.Adversaire}."
-            : defaite ? $"Coach, la défaite contre {m.Adversaire} fait mal."
-            : $"Coach, match nul contre {m.Adversaire}.";
-        string phys = dominants ? "On a eu le match en main." : n.Tirs + 3 <= e.Tirs ? "On a beaucoup subi." : "Le match a été équilibré.";
-        bool injuste = (victoire && e.Xg > n.Xg + 0.5) || (defaite && n.Xg > e.Xg + 0.5);
+        int ecart = Math.Abs(m.ButsPour - m.ButsContre);
+        double xgN = n.Xg, xgE = e.Xg;
+        // Qui a vraiment été dangereux : les occasions franches et l'xG avant le nombre de tirs.
+        int dangerN = n.OccasionsFranches * 2 + (int)Math.Round(xgN * 2), dangerE = e.OccasionsFranches * 2 + (int)Math.Round(xgE * 2);
+        string score = $"{m.ButsPour}-{m.ButsContre}";
+        string ouverture = victoire
+            ? (ecart >= 3 ? $"Coach, une démonstration contre {m.Adversaire} ({score})." : $"Coach, une victoire importante contre {m.Adversaire} ({score}).")
+            : defaite
+                ? (ecart >= 3 ? $"Coach, une soirée à oublier : {score} contre {m.Adversaire}." : $"Coach, la défaite contre {m.Adversaire} ({score}) laisse des regrets.")
+                : $"Coach, un nul {score} contre {m.Adversaire}.";
+
+        string lecture;
+        if (defaite && n.Tirs > e.Tirs && dangerE >= dangerN)
+            lecture = $"On a tiré plus qu'eux ({n.Tirs} contre {e.Tirs}), mais leurs occasions étaient bien plus nettes : {e.OccasionsFranches} occasions franches contre {n.OccasionsFranches}, {F2(xgE)} xG contre {F2(xgN)}. On a eu le volume, eux la qualité.";
+        else if (defaite && dangerN > dangerE + 2)
+            lecture = $"Le score est sévère : on s'est créé plus de vraies occasions ({n.OccasionsFranches} contre {e.OccasionsFranches}, {F2(xgN)} xG contre {F2(xgE)}). C'est la finition qui nous a coûté le match, pas le jeu.";
+        else if (defaite)
+            lecture = $"Ils ont été meilleurs, il faut le reconnaître : {e.Tirs} tirs contre {n.Tirs}, {F2(xgE)} xG contre {F2(xgN)}.";
+        else if (victoire && dangerE > dangerN + 2)
+            lecture = $"Soyons lucides : sur les occasions, ils méritaient mieux ({e.OccasionsFranches} occasions franches contre {n.OccasionsFranches}). On a été efficaces, pas dominants.";
+        else if (victoire)
+            lecture = $"Le score reflète le match : {n.Tirs} tirs contre {e.Tirs}, {n.OccasionsFranches} occasions franches contre {e.OccasionsFranches}.";
+        else
+            lecture = dangerN > dangerE + 1 ? $"On a eu les meilleures occasions ({n.OccasionsFranches} franches contre {e.OccasionsFranches}) : il y avait la place pour gagner."
+                    : dangerE > dangerN + 1 ? $"Ils ont eu les meilleures occasions ({e.OccasionsFranches} franches contre {n.OccasionsFranches}) : le point est bon à prendre."
+                    : "Un match équilibré, le nul est logique.";
+
         return new ConstatApresMatch
         {
             Id = "bilan", Sorte = victoire ? "plus" : defaite ? "moins" : "info", Libelle = "Le match", Min = "modeste",
             Fiab = F(2, 3, 3),
             Texte = new()
             {
-                ["modeste"] = new[] { $"{ouverture} {phys}" },
-                ["bon"] = new[] { $"{ouverture} {phys} On a tiré {n.Tirs} fois, eux {e.Tirs}." },
-                ["elite"] = new[]
-                {
-                    $"{ouverture} {phys} {n.Tirs} tirs contre {e.Tirs}, {n.TirsCadres} cadrés contre {e.TirsCadres}, {n.Xg.ToString("0.00", Fr)} xG contre {e.Xg.ToString("0.00", Fr)}.",
-                    injuste
-                        ? (victoire ? "Soyons honnêtes : sur les occasions, ils méritaient mieux. On a été efficaces, pas dominants."
-                                    : "Sur les occasions, on méritait mieux. Ce n'est pas un problème de jeu, c'est un problème de finition.")
-                        : (victoire ? "Le score reflète bien le match." : "Le score reflète ce qu'on a montré, il faut l'accepter et corriger."),
-                },
+                ["modeste"] = new[] { ouverture, Simplifier(lecture) },
+                ["bon"] = new[] { ouverture, lecture },
+                ["elite"] = new[] { ouverture, lecture },
             },
             Preuves = new()
             {
                 new("Tirs · nous / eux", $"{n.Tirs} / {e.Tirs}", Taux(n.Tirs, n.Tirs + e.Tirs)),
-                new("Tirs cadrés · nous / eux", $"{n.TirsCadres} / {e.TirsCadres}", Taux(n.TirsCadres, n.TirsCadres + e.TirsCadres)),
-                new("xG · nous / eux", $"{n.Xg.ToString("0.00", Fr)} / {e.Xg.ToString("0.00", Fr)}", n.Xg + e.Xg > 0 ? n.Xg / (n.Xg + e.Xg) : 0.5, Elite: true),
+                new("Occasions franches · nous / eux", $"{n.OccasionsFranches} / {e.OccasionsFranches}", Taux(n.OccasionsFranches, n.OccasionsFranches + e.OccasionsFranches)),
+                new("xG · nous / eux", $"{F2(xgN)} / {F2(xgE)}", xgN + xgE > 0 ? xgN / (xgN + xgE) : 0.5, Elite: true),
             },
         };
     }
@@ -237,22 +276,28 @@ public static class AdjointApresMatch
     private static ConstatApresMatch? HommeDuMatch(ResumeMatch m)
     {
         var j = Nous(m).Where(x => x.Fiable).OrderByDescending(x => x.Note).FirstOrDefault();
-        if (j == null || j.Note < 7.5)
+        if (j == null || j.Note < 6.9)
             return null;
+        bool defaite = m.ButsPour < m.ButsContre;
         string fait = string.Join(", ", j.Positifs.Take(3));
+        string titre = defaite ? "Le seul à surnager" : "Homme du match";
         return new ConstatApresMatch
         {
-            Id = "homme-du-match", Sorte = "plus", Libelle = "Homme du match", Min = "modeste",
+            Id = "homme-du-match", Sorte = "plus", Libelle = titre, Min = "modeste",
             Fiab = F(2, 3, 3),
             Texte = new()
             {
-                ["modeste"] = new[] { $"Pour moi, {j.Nom} a été notre meilleur joueur. Il faut le féliciter." },
-                ["bon"] = new[] { $"Mon homme du match : {j.Nom}, {N1(j.Note)}. {Majuscule(fait)}." },
-                ["elite"] = new[] { $"Mon homme du match : {j.Nom}, {N1(j.Note)} ({fait}).", "Un mot de félicitations devant le groupe ne serait pas de trop : ça entretient la dynamique." },
+                ["modeste"] = new[] { defaite ? $"Dans la difficulté, {j.Nom} a tenu son rang ({N1(j.Note)})." : $"Mon homme du match : {j.Nom} ({N1(j.Note)}). Il faut le féliciter." },
+                ["bon"] = new[] { (defaite ? $"Dans la difficulté, {j.Nom} a tenu son rang : {N1(j.Note)}. " : $"Mon homme du match : {j.Nom}, {N1(j.Note)}. ") + $"{Majuscule(fait)}." },
+                ["elite"] = new[]
+                {
+                    (defaite ? $"Dans la difficulté, {j.Nom} a tenu son rang : {N1(j.Note)} ({fait})." : $"Mon homme du match : {j.Nom}, {N1(j.Note)} ({fait})."),
+                    defaite ? "Il faut le lui dire : c'est sur ce genre de joueur qu'on reconstruit après une défaite." : "Un mot devant le groupe ne serait pas de trop : ça entretient la dynamique.",
+                },
             },
             Preuves = new() { new($"{j.Nom} · note de l'adjoint", N1(j.Note), j.Note / 10) },
-            Propo = new("Gestion du groupe", $"Féliciter {j.Nom} devant le groupe"),
-            Vague = $"Mon conseil : le féliciter.",
+            Propo = new("Gestion du groupe", defaite ? $"Rassurer et responsabiliser {j.Nom}" : $"Féliciter {j.Nom} devant le groupe"),
+            Vague = defaite ? "Mon conseil : s'appuyer sur lui." : "Mon conseil : le féliciter.",
         };
     }
 
@@ -558,7 +603,7 @@ public static class AdjointApresMatch
                 string fait = string.Join(", ", j.Positifs.Take(2));
                 if (j.Negatifs.Count > 0) fait += (fait.Length > 0 ? " · " : "") + string.Join(", ", j.Negatifs.Take(2));
                 return new JoueurDebrief(j.Nom, PosteLisible(j.Poste), p != null && AJoue(p) ? p.Note : null, j.Note, fait,
-                    j.Poste, j.Numero, titulaires.Contains(j.Id), j.Minutes);
+                    j.Poste, j.Numero, titulaires.Contains(j.Id), j.Minutes, j.Id);
             })
             .ToList();
     }
@@ -573,6 +618,17 @@ public static class AdjointApresMatch
         "MDC" => "MDC", "MC" => "M (C)", "MD" => "M (D)", "MG" => "M (G)", "AD" => "MO (D)", "AG" => "MO (G)",
         "MO" => "MO (C)", "BT" => "BT (C)", _ => "—",
     };
+
+    internal static string F2(double v) => v.ToString("0.00", Fr);
+
+    /// <summary>L'adjoint modeste dit la même chose, avec moins de chiffres (on garde la première phrase).</summary>
+    private static string Simplifier(string lecture)
+    {
+        int deuxPoints = lecture.IndexOf(" : ", StringComparison.Ordinal);
+        int parenthese = lecture.IndexOf(" (", StringComparison.Ordinal);
+        int coupe = new[] { deuxPoints, parenthese }.Where(i => i > 20).DefaultIfEmpty(-1).Min();
+        return coupe > 0 ? lecture[..coupe] + "." : lecture;
+    }
 
     private static string Majuscule(string s) => s.Length == 0 ? s : char.ToUpper(s[0], Fr) + s[1..];
     private static string Minuscule(string s) => s.Length == 0 ? s : char.ToLower(s[0], Fr) + s[1..];

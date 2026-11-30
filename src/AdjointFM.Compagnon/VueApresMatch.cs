@@ -145,13 +145,11 @@ public sealed class VueApresMatch
     private Control CarteConstat(ConstatApresMatch c, string cle, NiveauAdjoint niveau)
     {
         var couleur = c.Sorte switch { "plus" => Vert, "moins" => Rouge, "surv" => Orange, _ => TexteDiscret };
-        int f = c.Fiab.GetValueOrDefault(cle, 1);
         var pile = new StackPanel { Spacing = 6 };
         pile.Children.Add(new DockPanel
         {
             Children =
             {
-                Ancrer(new TextBlock { Text = f == 3 ? "Sûr ●●●" : f == 2 ? "Probable ●●○" : "Impression ●○○", Foreground = TexteDiscret, FontSize = 11 }, Dock.Right),
                 new TextBlock { Text = c.Libelle.ToUpperInvariant(), Foreground = couleur, FontWeight = FontWeight.Bold, FontSize = 12 },
             },
         });

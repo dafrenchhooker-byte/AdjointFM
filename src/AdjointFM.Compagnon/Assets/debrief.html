@@ -3,265 +3,312 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Débrief · Adjoint FM</title>
+<title>Rapport d'après-match</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700&family=Barlow:wght@400;500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap">
 <style>
-/* Habillage « soir de match » : pelouse rayée sous les projecteurs, tableau de score de diffusion,
-   stats en face-à-face, terrain avec les notes. Un seul thème, sombre, assumé. */
+/* Le bureau du staff, le lendemain du match : un plateau en bois, des panneaux de club,
+   un ticket de match, la une du journal du club, les cartes des joueurs. Un seul thème, assumé. */
 :root {
-  --nuit: #07111f;          /* tribunes de nuit */
-  --panneau: #0f1d33;
-  --panneau-2: #16284a;
-  --trait: #233a63;
-  --craie: #f4f7fb;         /* lignes du terrain */
-  --brume: #9fb0c9;
-  --brume-2: #6c7f9c;
-  --pelouse-1: #1d6b3a;
-  --pelouse-2: #1a6134;
-  --or: #ffc83d;            /* habillage télé */
-  --nous: #ffc83d;
-  --eux: #8ea3c4;
-  --vert: #3ddc84;
-  --rouge: #ff5a5f;
-  --orange: #ffa63d;
-  --titre: "Saira Condensed", "Arial Narrow", system-ui, sans-serif;
-  --texte: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bois-1: #3a2417; --bois-2: #4a2f1e; --bois-3: #2c1a10;
+  --panneau: #23262d; --panneau-2: #2c3039; --panneau-tete: #1b1e24; --filet: #3a3f4a;
+  --texte: #eef0f3; --gris: #a7adb8; --gris-2: #7d8492;
+  --papier: #ece2cc; --papier-ombre: #d6c9ab; --encre: #26221b; --encre-2: #5f5646;
+  --vert: #3fbf6f; --orange: #f0a43a; --rouge: #e25555; --jaune: #f5c518;
+  --nous: #f5c518; --nous-2: #1b1e24; --eux: #c9d3e3; --eux-2: #1b1e24;
+  --titre: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --corps: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --journal: "Libre Baskerville", Georgia, "Times New Roman", serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--nuit); color: var(--craie); font-family: var(--texte); font-size: 16px; line-height: 1.5; }
+body {
+  font-family: var(--corps); color: var(--texte); font-size: 15px; line-height: 1.5;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255,214,160,.10), transparent 60%),
+    radial-gradient(ellipse at 50% 110%, rgba(0,0,0,.55), transparent 55%),
+    repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 7px, rgba(255,255,255,.025) 7px 9px, transparent 9px 23px),
+    repeating-linear-gradient(88deg, var(--bois-1) 0 140px, var(--bois-2) 140px 230px, var(--bois-3) 230px 300px, var(--bois-1) 300px 420px);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
 h1, h2, h3 { font-family: var(--titre); margin: 0; line-height: 1; text-transform: uppercase; letter-spacing: .01em; }
 .num { font-variant-numeric: tabular-nums; }
 button { font: inherit; cursor: pointer; }
-button:focus-visible { outline: 3px solid var(--or); outline-offset: 2px; }
-.large { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
+.page { max-width: 1320px; margin: 0 auto; padding-block: 22px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 
-/* ---------------- Le stade ---------------- */
-.stade {
-  position: relative; overflow: hidden; padding-block: 34px 40px;
-  background:
-    radial-gradient(ellipse at 50% -10%, rgba(255,255,255,.22), transparent 55%),
-    radial-gradient(ellipse at 50% 120%, rgba(0,0,0,.55), transparent 60%),
-    repeating-linear-gradient(90deg, var(--pelouse-1) 0 80px, var(--pelouse-2) 80px 160px);
-  border-bottom: 4px solid var(--or);
-}
-.stade::before { /* le rond central et la ligne médiane, à la craie */
-  content: ""; position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; transform: translate(-50%, -50%);
-  border: 3px solid rgba(255,255,255,.18); border-radius: 50%; pointer-events: none;
-}
-.stade::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: rgba(255,255,255,.14); }
-.stade .large { position: relative; z-index: 1; }
-.surtitre { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; font-family: var(--titre); font-weight: 600; text-transform: uppercase; letter-spacing: .14em; font-size: 14px; color: rgba(255,255,255,.85); }
-.surtitre span { background: rgba(7,17,31,.55); padding: 3px 10px; border-radius: 2px; }
-.tableau { margin: 18px auto 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; max-width: 760px; filter: drop-shadow(0 12px 28px rgba(0,0,0,.45)); }
-.equipe { background: var(--craie); color: var(--nuit); font-family: var(--titre); font-weight: 800; font-size: clamp(20px, 3.6vw, 34px); text-transform: uppercase; display: flex; align-items: center; padding: 10px 18px; min-width: 0; }
-.equipe span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.equipe.nous { justify-content: flex-end; border-left: 8px solid var(--nous); clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%); }
-.equipe.eux { border-right: 8px solid var(--eux); clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
-.score { background: var(--nuit); color: var(--craie); font-family: var(--titre); font-weight: 800; font-size: clamp(40px, 7vw, 64px); padding: 0 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: .95; }
-.score small { font-size: 12px; letter-spacing: .2em; color: var(--or); font-weight: 700; margin-top: 4px; }
-.sous-tableau { text-align: center; margin-top: 14px; color: rgba(255,255,255,.85); font-size: 15px; }
+/* ---------------- Panneaux ---------------- */
+.panneau { background: var(--panneau); border-radius: 4px; box-shadow: 0 10px 24px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.04) inset; overflow: hidden; min-width: 0; }
+.panneau > .tete { background: var(--panneau-tete); padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--filet); }
+.panneau > .tete h2 { font-size: 21px; font-weight: 700; }
+.panneau > .tete span { color: var(--gris); font-size: 13px; margin-left: auto; }
+.panneau > .corps { padding: 14px; }
 
-/* ---------------- Face à face ---------------- */
-.bloc-titre { display: flex; align-items: baseline; gap: 12px; margin: 38px 0 14px; }
-.bloc-titre h2 { font-size: 30px; font-weight: 800; }
-.bloc-titre h2::before { content: ""; display: inline-block; width: 6px; height: 22px; background: var(--or); margin-right: 10px; vertical-align: -2px; transform: skewX(-12deg); }
-.bloc-titre span { color: var(--brume); font-size: 14px; }
-.face { background: var(--panneau); border: 1px solid var(--trait); padding: 14px 18px; display: grid; gap: 10px; }
-.face .ligne { display: grid; grid-template-columns: 70px minmax(0, 1fr) 150px minmax(0, 1fr) 70px; align-items: center; gap: 10px; }
-.face .v { font-family: var(--titre); font-weight: 700; font-size: 22px; }
-.face .v.n { text-align: right; } .face .v.e { text-align: left; color: var(--brume); }
-.face .lib { text-align: center; text-transform: uppercase; font-family: var(--titre); font-weight: 600; letter-spacing: .08em; font-size: 14px; color: var(--brume); }
-.barre { height: 10px; background: var(--panneau-2); position: relative; overflow: hidden; }
-.barre i { position: absolute; top: 0; bottom: 0; display: block; }
-.barre.n i { right: 0; background: var(--nous); }
-.barre.e i { left: 0; background: var(--eux); }
-.face .ligne.mieux .v.n { color: var(--nous); }
+/* ---------------- Bandeau du club ---------------- */
+.club { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 18px 22px; background: linear-gradient(100deg, var(--panneau-tete), #262a33 60%, var(--panneau-tete)); }
+.blason { width: 96px; height: 112px; flex: 0 0 auto; background: var(--papier); padding: 8px; border-radius: 3px; box-shadow: 0 6px 14px rgba(0,0,0,.4); }
+.blason svg { width: 100%; height: 100%; display: block; }
+.club h1 { font-size: clamp(34px, 5vw, 58px); font-weight: 800; }
+.club .ligne { color: var(--gris); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.club .ligne b { color: var(--texte); font-weight: 600; }
+.resultat-pastilles { display: flex; gap: 6px; margin-top: 10px; }
+.pastille { font-family: var(--titre); font-weight: 700; font-size: 14px; padding: 2px 9px; border-radius: 2px; color: #fff; }
+.pastille.v { background: var(--vert); } .pastille.n { background: #6a7282; } .pastille.d { background: var(--rouge); }
 
-/* ---------------- Mise en page ---------------- */
-.grille { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
-.cote { position: sticky; top: 16px; display: grid; gap: 16px; }
+/* Le ticket du match */
+.ticket { background: var(--papier); color: var(--encre); display: grid; grid-template-columns: minmax(0, 1fr) auto; min-width: 360px; border-radius: 3px; box-shadow: 0 8px 18px rgba(0,0,0,.45); position: relative; transform: rotate(-1.2deg); }
+.ticket .gauche { padding: 12px 16px; border-right: 2px dashed var(--papier-ombre); min-width: 0; }
+.ticket .comp { font-family: var(--titre); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 13px; color: var(--encre-2); }
+.ticket .eq { display: flex; align-items: center; gap: 8px; font-family: var(--titre); font-weight: 700; font-size: 22px; margin-top: 4px; text-transform: uppercase; }
+.ticket .eq i { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 2px solid var(--encre); }
+.ticket .eq .rang { margin-left: auto; font-size: 14px; color: var(--encre-2); }
+.ticket .droite { padding: 12px 18px; display: grid; place-items: center; text-align: center; background: var(--papier-ombre); }
+.ticket .score { font-family: var(--titre); font-weight: 800; font-size: 50px; line-height: .9; }
+.ticket .fini { font-family: var(--titre); font-weight: 700; font-size: 12px; letter-spacing: .2em; margin-top: 4px; }
+.ticket .buteurs { font-size: 12px; color: var(--encre-2); margin-top: 6px; }
 
-/* ---------------- Le débrief ---------------- */
-.fil { display: grid; gap: 14px; }
-.msg { background: var(--panneau); border: 1px solid var(--trait); border-left: 6px solid var(--brume-2); padding: 14px 16px; }
-.msg.plus { border-left-color: var(--vert); } .msg.moins { border-left-color: var(--rouge); }
-.msg.surv { border-left-color: var(--orange); } .msg.info { border-left-color: var(--or); }
-.msg .tete { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
-.etiquette { font-family: var(--titre); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: 13px; padding: 2px 8px; background: var(--panneau-2); }
-.msg.plus .etiquette { color: var(--vert); } .msg.moins .etiquette { color: var(--rouge); }
-.msg.surv .etiquette { color: var(--orange); } .msg.info .etiquette { color: var(--or); }
-.confiance { margin-left: auto; font-size: 13px; color: var(--brume); display: inline-flex; gap: 6px; align-items: center; }
-.confiance b { display: inline-flex; gap: 3px; } .confiance b i { width: 8px; height: 8px; background: var(--trait); transform: skewX(-12deg); display: block; }
-.confiance b i.on { background: var(--or); }
-.msg p { margin: 0; max-width: 70ch; } .msg p + p { margin-top: 6px; }
-.msg p:first-of-type::before { content: "« "; color: var(--or); font-weight: 700; }
-.preuves { margin-top: 12px; display: grid; gap: 7px; }
-.preuve { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; font-size: 14px; color: var(--brume); }
-.preuve b { color: var(--craie); font-family: var(--titre); font-size: 17px; font-weight: 700; }
-.preuve .jauge { grid-column: 1 / -1; height: 4px; background: var(--panneau-2); }
-.preuve .jauge span { display: block; height: 100%; background: var(--or); }
-.proposition { margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--panneau-2); padding: 10px 12px; }
-.proposition .quoi { flex: 1 1 220px; min-width: 0; font-weight: 600; }
-.proposition small { display: block; color: var(--brume); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
-.btn { border: 0; background: var(--or); color: var(--nuit); font-family: var(--titre); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: 15px; padding: 8px 16px; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
-.btn[aria-pressed="true"] { background: var(--vert); }
-.vague { margin-top: 10px; color: var(--brume); font-style: italic; }
-.manque { color: var(--brume-2); font-size: 14px; margin-top: 4px; }
+/* ---------------- Grille du bureau ---------------- */
+.bureau { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 300px; gap: 18px; margin-top: 18px; align-items: start; }
+.col { display: grid; gap: 18px; min-width: 0; }
 
-/* ---------------- Fiche de l'adjoint ---------------- */
-.fiche { background: linear-gradient(160deg, var(--panneau-2), var(--panneau)); border: 1px solid var(--trait); padding: 16px; }
-.fiche .haut { display: flex; gap: 14px; align-items: center; }
-.blason { width: 58px; height: 58px; background: var(--or); color: var(--nuit); display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 30px; clip-path: polygon(50% 0, 100% 18%, 100% 62%, 50% 100%, 0 62%, 0 18%); flex: 0 0 auto; }
-.fiche h3 { font-size: 24px; font-weight: 800; }
-.fiche .role { color: var(--brume); font-size: 13px; text-transform: uppercase; letter-spacing: .1em; }
-.badge-niveau { display: inline-block; margin-top: 4px; background: var(--nuit); color: var(--or); font-family: var(--titre); font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: 13px; padding: 2px 8px; }
-.attributs { margin-top: 14px; display: grid; gap: 8px; }
-.attribut { display: grid; grid-template-columns: minmax(0, 1fr) 30px; gap: 4px 10px; font-size: 14px; align-items: center; }
-.attribut b { text-align: right; font-family: var(--titre); font-size: 18px; }
-.attribut .jauge { grid-column: 1 / -1; height: 5px; background: var(--nuit); }
-.attribut .jauge span { display: block; height: 100%; }
+/* La une du journal du club */
+.journal { background: var(--papier); color: var(--encre); padding: 18px 20px 20px; border-radius: 2px; box-shadow: 0 10px 22px rgba(0,0,0,.45); transform: rotate(.4deg); font-family: var(--journal); }
+.journal .titre-journal { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double var(--encre); padding-bottom: 6px; font-family: var(--titre); text-transform: uppercase; letter-spacing: .12em; font-size: 13px; color: var(--encre-2); }
+.journal h2 { font-family: var(--journal); text-transform: none; font-size: clamp(26px, 3vw, 34px); line-height: 1.15; margin: 12px 0 6px; font-weight: 700; letter-spacing: 0; }
+.journal .signe { font-style: italic; color: var(--encre-2); font-size: 13px; margin-bottom: 10px; }
+.journal p { margin: 0 0 10px; font-size: 15px; line-height: 1.6; }
+.journal p:first-of-type::first-letter { font-size: 44px; float: left; line-height: .9; padding: 4px 6px 0 0; font-weight: 700; }
 
-/* ---------------- Plan ---------------- */
-.plan { background: var(--craie); color: var(--nuit); padding: 16px; }
-.plan h3 { font-size: 24px; font-weight: 800; }
-.plan .sous { color: #44536b; font-size: 14px; margin: 4px 0 12px; }
-.plan ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: plan; }
-.plan li { counter-increment: plan; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: start; border-bottom: 1px solid #d6deea; padding-bottom: 8px; font-size: 14px; font-weight: 600; }
-.plan li::before { content: counter(plan); font-family: var(--titre); font-weight: 800; font-size: 22px; color: var(--nuit); line-height: 1; }
-.plan li small { display: block; color: #5b6a83; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
-.plan li button { border: 0; background: none; color: #5b6a83; font-size: 20px; line-height: 1; }
-.plan .vide { border: 2px dashed #c3cede; padding: 14px; color: #5b6a83; font-size: 14px; text-align: center; }
-.plan .compte { margin-top: 10px; font-size: 13px; color: #44536b; }
+/* Chiffres du match : chaque équipe dans ses couleurs */
+.chiffres { display: grid; gap: 11px; }
+.chiffres .l { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 4px 10px; align-items: center; }
+.chiffres .lib { grid-column: 1 / -1; text-align: center; font-family: var(--titre); text-transform: uppercase; letter-spacing: .1em; font-size: 13px; color: var(--gris); }
+.chiffres .v { font-family: var(--titre); font-weight: 700; font-size: 20px; color: var(--gris); }
+.chiffres .v.n { text-align: right; } .chiffres .v.fort { color: var(--texte); }
+.chiffres .barres { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; height: 9px; }
+.chiffres .barres span { position: relative; background: var(--panneau-2); overflow: hidden; }
+.chiffres .barres i { position: absolute; top: 0; bottom: 0; }
+.chiffres .barres span:first-child i { right: 0; background: var(--nous); }
+.chiffres .barres span:last-child i { left: 0; background: var(--eux); }
 
-/* ---------------- Le terrain ---------------- */
-.terrain-carte { background: var(--panneau); border: 1px solid var(--trait); padding: 14px; }
-.terrain {
-  position: relative; width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 68 / 92;
-  background: repeating-linear-gradient(0deg, var(--pelouse-1) 0 9.09%, var(--pelouse-2) 9.09% 18.18%);
-  border: 3px solid rgba(255,255,255,.55); overflow: hidden;
-}
+/* Cartes joueurs (visage + note) */
+.cartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.carte-joueur { background: var(--panneau); border-radius: 4px; box-shadow: 0 8px 18px rgba(0,0,0,.45); overflow: hidden; }
+.carte-joueur .haut { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: var(--panneau-tete); font-family: var(--titre); font-weight: 700; text-transform: uppercase; font-size: 13px; letter-spacing: .06em; color: var(--gris); }
+.carte-joueur .note-g { background: var(--jaune); color: #111; padding: 0 7px; border-radius: 2px; font-size: 18px; }
+.carte-joueur .photo { height: 120px; display: grid; place-items: end center; background: linear-gradient(180deg, #5b6273, #31353f); position: relative; }
+.carte-joueur .photo img { height: 112px; width: auto; display: block; }
+.carte-joueur .photo .init { font-family: var(--titre); font-weight: 800; font-size: 54px; color: rgba(255,255,255,.75); align-self: center; }
+.carte-joueur .nom { padding: 7px 10px 2px; font-family: var(--titre); font-weight: 700; font-size: 19px; text-transform: uppercase; }
+.carte-joueur .fait { padding: 0 10px 10px; color: var(--gris); font-size: 13px; }
+
+/* Le terrain */
+.terrain { position: relative; width: 100%; aspect-ratio: 68 / 88; margin: 0 auto; background: repeating-linear-gradient(0deg, #2f7a43 0 10%, #2a6f3d 10% 20%); border: 3px solid rgba(255,255,255,.55); box-shadow: inset 0 0 40px rgba(0,0,0,.35); overflow: hidden; }
 .terrain .l { position: absolute; border: 2px solid rgba(255,255,255,.45); }
-.terrain .mediane { left: 0; right: 0; top: 50%; border-width: 2px 0 0 0; }
+.terrain .med { left: 0; right: 0; top: 50%; border-width: 2px 0 0; }
 .terrain .rond { left: 50%; top: 50%; width: 26%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; }
-.terrain .surface.h { left: 22%; right: 22%; top: -2px; height: 16%; }
-.terrain .surface.b { left: 22%; right: 22%; bottom: -2px; height: 16%; }
-.joueur { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 2px; width: 92px; text-align: center; }
-.maillot { width: 40px; height: 40px; border-radius: 50%; background: var(--craie); color: var(--nuit); display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 18px; border: 3px solid var(--nous); box-shadow: 0 3px 10px rgba(0,0,0,.4); position: relative; }
-.maillot .n { position: absolute; right: -16px; top: -8px; font-size: 13px; padding: 1px 5px; font-family: var(--titre); font-weight: 800; color: var(--nuit); }
-.n.h { background: var(--vert); } .n.m { background: var(--or); } .n.b { background: var(--rouge); color: #fff; }
-.joueur .nom { font-family: var(--titre); font-weight: 700; font-size: 14px; background: rgba(7,17,31,.78); padding: 0 6px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.banc { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px; color: var(--brume); }
-.banc span { background: var(--panneau-2); padding: 3px 8px; }
+.terrain .sh { left: 24%; right: 24%; top: -2px; height: 15%; } .terrain .sb { left: 24%; right: 24%; bottom: -2px; height: 15%; }
+.pion { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; width: 86px; text-align: center; }
+.pion .tete-j { width: 46px; height: 46px; border-radius: 4px; background: #5b6273; overflow: hidden; border: 2px solid rgba(255,255,255,.85); position: relative; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; color: #fff; }
+.pion .tete-j img { width: 100%; height: 100%; object-fit: cover; }
+.pion .n { position: absolute; right: -2px; top: -10px; font-family: var(--titre); font-weight: 800; font-size: 13px; padding: 0 5px; border-radius: 2px; color: #111; }
+.pion .nom { margin-top: 2px; background: rgba(240,240,240,.92); color: #111; font-family: var(--titre); font-weight: 700; font-size: 13px; padding: 0 6px; border-radius: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.n.h { background: var(--vert); } .n.m { background: var(--jaune); } .n.b { background: var(--rouge); color: #fff; }
+.entres { margin-top: 10px; color: var(--gris); font-size: 13px; }
 
-/* ---------------- Dossiers ---------------- */
-.dossiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.carte { background: var(--panneau); border: 1px solid var(--trait); padding: 16px; min-width: 0; }
-.carte h3 { font-size: 22px; font-weight: 800; }
-.carte .sous { color: var(--brume); font-size: 14px; margin: 2px 0 12px; }
-.carte svg { width: 100%; height: auto; display: block; }
-.carte svg text { fill: var(--brume); font-family: var(--texte); font-size: 12px; }
-.carte svg .fort { fill: var(--craie); font-weight: 700; }
-.legende { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--brume); margin-top: 8px; }
-.legende i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
-.vide-carte { color: var(--brume); font-size: 14px; border: 2px dashed var(--trait); padding: 16px; text-align: center; }
+/* Fil du match */
+.fil-match { display: grid; gap: 0; }
+.fait-l { display: grid; grid-template-columns: 44px 22px minmax(0, 1fr); gap: 8px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--filet); font-size: 14px; }
+.fait-l:last-child { border-bottom: 0; }
+.fait-l .mn { font-family: var(--titre); font-weight: 700; font-size: 17px; color: var(--gris); text-align: right; }
+.fait-l.eux .qui { color: var(--gris); }
+.ico { width: 18px; height: 18px; display: block; }
+.ico.carte { width: 12px; height: 17px; border-radius: 2px; margin: 0 auto; }
 
-/* ---------------- Vestiaire ---------------- */
-.tableau-wrap { overflow-x: auto; background: var(--panneau); border: 1px solid var(--trait); }
-table { border-collapse: collapse; width: 100%; min-width: 660px; font-size: 14px; }
-th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--trait); white-space: nowrap; }
-th { font-family: var(--titre); text-transform: uppercase; letter-spacing: .08em; font-size: 14px; color: var(--brume); background: var(--panneau-2); font-weight: 700; }
+/* Les points du staff */
+.points { display: grid; gap: 12px; }
+.point { background: var(--panneau-2); border-radius: 3px; padding: 12px 14px; border-top: 4px solid var(--gris-2); }
+.point.plus { border-top-color: var(--vert); } .point.moins { border-top-color: var(--rouge); }
+.point.surv { border-top-color: var(--orange); } .point.info { border-top-color: var(--jaune); }
+.point h3 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.point.plus h3 { color: var(--vert); } .point.moins h3 { color: var(--rouge); } .point.surv h3 { color: var(--orange); } .point.info h3 { color: var(--jaune); }
+.point p { margin: 0; } .point p + p { margin-top: 5px; }
+.preuves { margin-top: 10px; display: grid; gap: 6px; }
+.preuve { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-size: 13px; color: var(--gris); }
+.preuve b { color: var(--texte); font-family: var(--titre); font-size: 16px; }
+.preuve .jauge { grid-column: 1 / -1; height: 4px; background: var(--panneau); } .preuve .jauge span { display: block; height: 100%; background: var(--jaune); }
+.propo { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panneau); padding: 8px 10px; border-radius: 3px; }
+.propo .quoi { flex: 1 1 200px; min-width: 0; font-weight: 600; font-size: 14px; }
+.propo small { display: block; color: var(--gris); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.btn { border: 0; background: var(--jaune); color: #111; font-family: var(--titre); font-weight: 800; text-transform: uppercase; letter-spacing: .05em; font-size: 14px; padding: 6px 14px; border-radius: 2px; }
+.btn[aria-pressed="true"] { background: var(--vert); color: #fff; }
+.vague { margin-top: 8px; color: var(--gris); font-style: italic; font-size: 14px; }
+.manque { color: var(--gris-2); font-size: 13px; margin-top: 10px; }
+
+/* Le staff et le plan (note épinglée) */
+.staff .haut { display: flex; gap: 12px; align-items: center; }
+.staff .ecusson { width: 52px; height: 52px; border-radius: 4px; background: var(--jaune); color: #111; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 26px; }
+.staff h3 { font-size: 22px; font-weight: 700; } .staff .role { color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.staff .niv { display: inline-block; margin-top: 3px; font-family: var(--titre); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--jaune); }
+.attr { display: grid; grid-template-columns: minmax(0, 1fr) 28px; gap: 3px 8px; font-size: 13px; margin-top: 8px; align-items: center; }
+.attr b { text-align: right; font-family: var(--titre); font-size: 17px; }
+.attr .jauge { grid-column: 1 / -1; height: 5px; background: var(--panneau-tete); } .attr .jauge span { display: block; height: 100%; }
+.note-epinglee { background: #f6e9a6; color: var(--encre); padding: 18px 16px 16px; border-radius: 2px; box-shadow: 0 10px 20px rgba(0,0,0,.45); transform: rotate(-1deg); position: relative; }
+.note-epinglee::before { content: ""; position: absolute; top: -7px; left: 50%; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff7a7a, #b11d1d); transform: translateX(-50%); box-shadow: 0 2px 3px rgba(0,0,0,.4); }
+.note-epinglee h3 { font-size: 22px; font-weight: 800; color: var(--encre); }
+.note-epinglee .sous { font-size: 13px; color: var(--encre-2); margin: 3px 0 10px; }
+.note-epinglee ol { margin: 0; padding: 0; list-style: none; counter-reset: p; display: grid; gap: 7px; }
+.note-epinglee li { counter-increment: p; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 6px; font-size: 14px; font-weight: 600; border-bottom: 1px solid rgba(0,0,0,.12); padding-bottom: 6px; }
+.note-epinglee li::before { content: counter(p) "."; font-family: var(--titre); font-weight: 800; font-size: 18px; line-height: 1.1; }
+.note-epinglee li small { display: block; font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--encre-2); }
+.note-epinglee li button { border: 0; background: none; font-size: 18px; color: var(--encre-2); line-height: 1; }
+.note-epinglee .vide { font-size: 14px; color: var(--encre-2); font-style: italic; }
+.note-epinglee .compte { margin-top: 8px; font-size: 12px; color: var(--encre-2); }
+
+/* Dossiers et vestiaire */
+.dossiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
+.panneau svg { width: 100%; height: auto; display: block; }
+.panneau svg text { fill: var(--gris); font-family: var(--corps); font-size: 12px; }
+.panneau svg .fort { fill: var(--texte); font-weight: 700; }
+.legende { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--gris); margin-top: 8px; }
+.legende i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
+.vide-p { color: var(--gris); font-size: 14px; padding: 12px; text-align: center; border: 2px dashed var(--filet); }
+.tableau-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 680px; font-size: 14px; }
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--filet); white-space: nowrap; }
+th { font-family: var(--titre); text-transform: uppercase; letter-spacing: .08em; font-size: 13px; color: var(--gris); font-weight: 600; background: var(--panneau-tete); }
 td.n { text-align: right; font-variant-numeric: tabular-nums; }
 tr:last-child td { border-bottom: 0; }
-.note { display: inline-block; min-width: 40px; text-align: center; font-family: var(--titre); font-weight: 800; font-size: 16px; padding: 1px 6px; color: var(--nuit); }
-.note.h { background: var(--vert); } .note.m { background: var(--or); } .note.b { background: var(--rouge); color: #fff; }
-.tend { font-family: var(--titre); font-weight: 700; font-size: 15px; }
-.tend.up { color: var(--vert); } .tend.down { color: var(--rouge); } .tend.eq { color: var(--brume); }
+.mini { width: 26px; height: 26px; border-radius: 3px; overflow: hidden; background: #5b6273; display: inline-grid; place-items: center; vertical-align: middle; margin-right: 8px; font-family: var(--titre); font-weight: 800; font-size: 13px; }
+.mini img { width: 100%; height: 100%; object-fit: cover; }
+.note { display: inline-block; min-width: 40px; text-align: center; font-family: var(--titre); font-weight: 800; font-size: 16px; padding: 0 6px; border-radius: 2px; color: #111; }
+.note.h { background: var(--vert); } .note.m { background: var(--jaune); } .note.b { background: var(--rouge); color: #fff; }
+.tend { font-family: var(--titre); font-weight: 700; } .tend.up { color: var(--vert); } .tend.down { color: var(--rouge); } .tend.eq { color: var(--gris); }
+footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
 
-footer { color: var(--brume-2); font-size: 13px; margin: 36px 0 30px; max-width: 90ch; }
-
-@media (max-width: 980px) { .grille { grid-template-columns: minmax(0, 1fr); } .cote { position: static; } }
-@media (max-width: 640px) {
-  .face .ligne { grid-template-columns: 52px minmax(0, 1fr) 52px; }
-  .face .ligne .barre { display: none; }
-  .dossiers { grid-template-columns: minmax(0, 1fr); }
-  .joueur { width: 70px; } .maillot { width: 32px; height: 32px; font-size: 15px; } .joueur .nom { font-size: 12px; }
-  .tableau { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-  .equipe { padding: 8px 10px; }
+@media (max-width: 1180px) { .bureau { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .bureau .col.droite { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
+@media (max-width: 760px) {
+  .club { grid-template-columns: minmax(0, 1fr); } .blason { display: none; } .ticket { min-width: 0; transform: none; }
+  .bureau, .dossiers, .cartes { grid-template-columns: minmax(0, 1fr); }
+  .pion { width: 64px; } .pion .tete-j { width: 34px; height: 34px; } .pion .nom { font-size: 11px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .barre i, .preuve .jauge span, .attribut .jauge span { animation: pousse .8s ease-out both; }
-  @keyframes pousse { from { transform: scaleX(.1); } to { transform: none; } }
-  .barre.n i { transform-origin: right; } .barre.e i, .preuve .jauge span, .attribut .jauge span { transform-origin: left; }
+  .chiffres .barres i, .preuve .jauge span, .attr .jauge span { animation: pousse .8s ease-out both; }
+  @keyframes pousse { from { transform: scaleX(.05); } to { transform: none; } }
+  .chiffres .barres span:first-child i { transform-origin: right; }
+  .chiffres .barres span:last-child i, .preuve .jauge span, .attr .jauge span { transform-origin: left; }
 }
 </style>
 </head>
 <body>
+<div class="page">
 
-<header class="stade">
-  <div class="large">
-    <div class="surtitre" id="surtitre"></div>
-    <div class="tableau" id="tableau"></div>
-    <div class="sous-tableau" id="sous-tableau"></div>
-  </div>
-</header>
+  <section class="panneau club" id="club"></section>
 
-<main class="large">
-  <div class="bloc-titre"><h2>Face à face</h2><span>Les chiffres du match</span></div>
-  <div class="face" id="face"></div>
-
-  <div class="grille">
-    <div>
-      <div class="bloc-titre"><h2>Le débrief</h2><span id="compte"></span></div>
-      <div class="fil" id="fil"></div>
-      <div class="manque" id="manque"></div>
-
-      <div class="bloc-titre"><h2>Sur le terrain</h2><span>Les notes de l'adjoint, à leur poste</span></div>
-      <div class="terrain-carte" id="terrain-carte"></div>
-
-      <div class="bloc-titre"><h2>Les dossiers</h2><span>Ce que l'adjoint a sous les yeux</span></div>
-      <div class="dossiers">
-        <div class="carte"><h3>Un contre un</h3><div class="sous">Dribbles réussis, les six meilleurs du match</div><svg id="graph-dribbles" viewBox="0 0 360 190" role="img" aria-label="Dribbles réussis par joueur"></svg></div>
-        <div class="carte"><h3>Forme</h3><div class="sous">Note de l'adjoint : match d'avant → ce match</div><svg id="graph-forme" viewBox="0 0 360 190" role="img" aria-label="Évolution des notes"></svg><div class="legende" id="forme-legende"></div></div>
-      </div>
-
-      <div class="bloc-titre"><h2>Le vestiaire</h2><span>Tous les joueurs utilisés</span></div>
-      <div class="tableau-wrap">
-        <table>
-          <thead><tr><th>Joueur</th><th>Poste</th><th class="n">Match d'avant</th><th class="n">Ce match</th><th>Tendance</th><th>Ce qui ressort</th></tr></thead>
-          <tbody id="vestiaire"></tbody>
-        </table>
-      </div>
+  <div class="bureau">
+    <div class="col">
+      <article class="journal" id="journal"></article>
+      <section class="panneau">
+        <div class="tete"><h2>Les points du staff</h2><span id="compte"></span></div>
+        <div class="corps"><div class="points" id="points"></div><div class="manque" id="manque"></div></div>
+      </section>
     </div>
 
-    <aside class="cote">
-      <div class="bloc-titre" style="margin-bottom:0"><h2>Le staff</h2></div>
-      <div class="fiche" id="fiche"></div>
-      <div class="plan">
+    <div class="col">
+      <section class="panneau">
+        <div class="tete"><h2>Chiffres du match</h2></div>
+        <div class="corps"><div class="chiffres" id="chiffres"></div></div>
+      </section>
+      <div class="cartes" id="cartes"></div>
+      <section class="panneau">
+        <div class="tete"><h2>Composition</h2><span>Notes de l'adjoint</span></div>
+        <div class="corps" id="compo"></div>
+      </section>
+    </div>
+
+    <div class="col droite">
+      <section class="panneau">
+        <div class="tete"><h2>Fil du match</h2></div>
+        <div class="corps"><div class="fil-match" id="fil-match"></div></div>
+      </section>
+      <section class="panneau staff">
+        <div class="tete"><h2>Le staff</h2></div>
+        <div class="corps" id="staff"></div>
+      </section>
+      <div class="note-epinglee">
         <h3>Prochain match</h3>
         <div class="sous">Ce que tu retiens. En match, les consignes ont leur bouton « Appliquer » dans l'application.</div>
         <ol id="plan-liste"></ol>
-        <div class="vide" id="plan-vide">Rien de retenu pour l'instant. Clique sur « Retenir » sous une proposition.</div>
+        <div class="vide" id="plan-vide">Rien de retenu pour l'instant.</div>
         <div class="compte" id="plan-compte"></div>
       </div>
-    </aside>
+    </div>
   </div>
 
+  <div class="dossiers">
+    <section class="panneau"><div class="tete"><h2>Un contre un</h2><span>Dribbles réussis</span></div><div class="corps"><svg id="graph-dribbles" viewBox="0 0 360 190" role="img" aria-label="Dribbles réussis par joueur"></svg></div></section>
+    <section class="panneau"><div class="tete"><h2>Forme</h2><span>Match d'avant → ce match</span></div><div class="corps"><svg id="graph-forme" viewBox="0 0 360 190" role="img" aria-label="Évolution des notes"></svg><div class="legende" id="forme-legende"></div></div></section>
+  </div>
+
+  <section class="panneau" style="margin-top:18px">
+    <div class="tete"><h2>Le vestiaire</h2><span>Tous les joueurs utilisés</span></div>
+    <div class="tableau-wrap"><table>
+      <thead><tr><th>Joueur</th><th>Poste</th><th class="n">Match d'avant</th><th class="n">Ce match</th><th>Tendance</th><th>Ce qui ressort</th></tr></thead>
+      <tbody id="vestiaire"></tbody>
+    </table></div>
+  </section>
+
   <footer id="pied"></footer>
-</main>
+</div>
 
 <script>
-// Données du débrief, injectées par l'application Adjoint FM (null : page ouverte seule).
+// Données du rapport, injectées par l'application Adjoint FM (null : page ouverte seule).
 const D = /*__DONNEES__*/null;
 
 const echap = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const fmt = v => v == null ? "—" : Number(v).toFixed(1).replace(".", ",");
 const classe = v => v >= 7.5 ? "h" : v < 6.6 ? "b" : "m";
-const NOMS_NIVEAU = { modeste: "Adjoint modeste", bon: "Bon adjoint", elite: "Adjoint d'élite" };
+const NIVEAUX = { modeste: "Adjoint modeste", bon: "Bon adjoint", elite: "Adjoint d'élite" };
+const RANGS = { modeste: 0, bon: 1, elite: 2 };
 let plan = [];
+
+// ---------------------------------------------------------------- couleurs des clubs
+function lumi(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return null;
+  const n = parseInt(m[1], 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+}
+// Une couleur lisible sur fond sombre : le maillot, sinon son motif, sinon une couleur de secours.
+function couleurVive(c1, c2, secours) {
+  for (const c of [c1, c2]) { const l = lumi(c); if (l != null && l > .06) return c; }
+  return secours;
+}
+function couleurs() {
+  const nous = couleurVive(D.couleurNous, D.couleurNous2, "#f5c518");
+  let eux = couleurVive(D.couleurEux, D.couleurEux2, "#c9d3e3");
+  if (eux.toLowerCase() === nous.toLowerCase()) eux = couleurVive(D.couleurEux2, null, "#c9d3e3");
+  document.documentElement.style.setProperty("--nous", nous);
+  document.documentElement.style.setProperty("--eux", eux);
+  return { nous, eux };
+}
+const initiales = nom => String(nom || "?").replace(/^(FC|SC|AS|SV|VV|AFC|RC|CF|US|OGC)\s+/i, "").split(/[\s-]+/).filter(Boolean).slice(0, 3).map(m => m[0]).join("").toUpperCase();
+
+function blason(nom, c1, c2) {
+  const a = /^#/.test(c1 || "") ? c1 : "#1b4f9c", b = /^#/.test(c2 || "") ? c2 : "#ffffff";
+  return `<svg viewBox="0 0 80 96" aria-hidden="true">
+    <path d="M40 2 L76 14 V50 C76 72 60 86 40 94 C20 86 4 72 4 50 V14 Z" fill="${a}" stroke="#1b1e24" stroke-width="3"/>
+    <path d="M40 2 L76 14 V50 C76 72 60 86 40 94 Z" fill="${b}" opacity=".9"/>
+    <rect x="12" y="38" width="56" height="20" fill="#1b1e24" opacity=".85"/>
+    <text x="40" y="53" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="800" font-size="16" fill="#fff">${echap(initiales(nom))}</text></svg>`;
+}
+
+// ---------------------------------------------------------------- visages (facepack, servis par l'application)
+const visage = (j, cls) => j && j.id
+  ? `<img class="${cls || ""}" src="/visage/${encodeURIComponent(j.id)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'init',textContent:'${echap(initiales(j.nom))}'}))">`
+  : `<span class="init">${echap(initiales(j && j.nom))}</span>`;
 
 // ---------------------------------------------------------------- plan partagé avec l'application
 async function chargerPlan() {
@@ -277,75 +324,142 @@ async function basculer(item) {
   try { localStorage.setItem("adjoint-plan", JSON.stringify(plan)); } catch (e) {}
 }
 
-// ---------------------------------------------------------------- le stade et le tableau de score
-function stade() {
-  document.getElementById("surtitre").innerHTML = `<span>Après-match</span><span>${echap(D.date)}</span><span>${echap(D.resultat)}</span>`;
-  document.getElementById("tableau").innerHTML = `
-    <div class="equipe nous"><span>${echap(D.nous)}</span></div>
-    <div class="score num">${D.butsPour}–${D.butsContre}<small>Terminé</small></div>
-    <div class="equipe eux"><span>${echap(D.adversaire)}</span></div>`;
-  document.getElementById("sous-tableau").textContent = `Le débrief de ${D.adjoint ? D.adjoint.nom : D.nomAdjoint}`;
-  document.title = `${D.nous} ${D.butsPour}-${D.butsContre} ${D.adversaire} · Débrief`;
+// ---------------------------------------------------------------- en-tête : le club et le ticket
+function club(c) {
+  const v = D.butsPour > D.butsContre, d = D.butsPour < D.butsContre;
+  const buteurs = camp => D.faits.filter(f => f.type === "but" && f.nous === camp).map(f => `${f.joueur || "?"} ${f.minute}'`).join(", ");
+  const domicile = D.domicile;
+  const eqNous = `<div class="eq"><i style="background:${c.nous}"></i>${echap(D.nous)}<span class="rang">${D.rangNous ? D.rangNous + "e" : ""}</span></div>`;
+  const eqEux = `<div class="eq"><i style="background:${c.eux}"></i>${echap(D.adversaire)}<span class="rang">${D.rangEux ? D.rangEux + "e" : ""}</span></div>`;
+  const bn = buteurs(true), be = buteurs(false);
+  document.getElementById("club").innerHTML = `
+    <div class="blason">${blason(D.nous, D.couleurNous, D.couleurNous2)}</div>
+    <div>
+      <h1>${echap(D.nous)}</h1>
+      <div class="ligne"><span>Rapport d'après-match</span><span><b>${echap(D.competition || "Match")}</b></span><span>${echap(D.date)}</span><span>${domicile ? "À domicile" : "À l'extérieur"}</span></div>
+      <div class="resultat-pastilles"><span class="pastille ${v ? "v" : d ? "d" : "n"}">${v ? "Victoire" : d ? "Défaite" : "Match nul"}</span></div>
+    </div>
+    <div class="ticket">
+      <div class="gauche">
+        <div class="comp">${echap(D.competition || "Match")} · ${echap(D.date)}</div>
+        ${domicile ? eqNous + eqEux : eqEux + eqNous}
+        <div class="buteurs">${bn ? `${echap(D.nous)} : ${echap(bn)}` : ""}${bn && be ? "<br>" : ""}${be ? `${echap(D.adversaire)} : ${echap(be)}` : ""}</div>
+      </div>
+      <div class="droite"><div><div class="score num">${domicile ? `${D.butsPour}-${D.butsContre}` : `${D.butsContre}-${D.butsPour}`}</div><div class="fini">Terminé</div></div></div>
+    </div>`;
+  document.title = `${D.nous} ${D.butsPour}-${D.butsContre} ${D.adversaire} · Rapport d'après-match`;
 }
 
-function faceAFace() {
-  document.getElementById("face").innerHTML = D.faceAFace.map(l => {
-    const total = l.nous + l.eux;
-    const pn = total > 0 ? l.nous / total : .5, pe = total > 0 ? l.eux / total : .5;
-    return `<div class="ligne ${l.nous > l.eux ? "mieux" : ""}">
-      <div class="v n num">${echap(l.texteNous)}</div>
-      <div class="barre n"><i style="width:${Math.round(pn * 100)}%"></i></div>
-      <div class="lib">${echap(l.libelle)}</div>
-      <div class="barre e"><i style="width:${Math.round(pe * 100)}%"></i></div>
-      <div class="v e num">${echap(l.texteEux)}</div></div>`;
-  }).join("");
+// ---------------------------------------------------------------- la une : le mot de l'adjoint
+function journal() {
+  const v = D.butsPour > D.butsContre, d = D.butsPour < D.butsContre, ecart = Math.abs(D.butsPour - D.butsContre);
+  const titre = v ? (ecart >= 3 ? `${D.nous} déroule face à ${D.adversaire}` : `${D.nous} s'impose face à ${D.adversaire}`)
+    : d ? (ecart >= 3 ? `Soirée noire face à ${D.adversaire}` : `${D.nous} s'incline face à ${D.adversaire}`)
+    : `Partage des points avec ${D.adversaire}`;
+  const bilan = D.constats.find(c => c.id === "bilan"), buts = D.constats.find(c => c.id === "les-buts");
+  const paras = [...(bilan ? bilan.texte[D.niveau] || [] : []), ...(buts ? (buts.texte[D.niveau] || []) : [])];
+  const nom = D.adjoint ? D.adjoint.nom : D.nomAdjoint;
+  document.getElementById("journal").innerHTML = `
+    <div class="titre-journal"><span>Le mot du staff</span><span>${echap(D.date)}</span></div>
+    <h2>${echap(titre)}</h2>
+    <div class="signe">Par ${echap(nom)}, entraîneur adjoint</div>
+    ${paras.map(p => `<p>${echap(p)}</p>`).join("")}`;
 }
 
-// ---------------------------------------------------------------- le débrief (au niveau de ton adjoint)
-function debrief() {
-  const rangs = { modeste: 0, bon: 1, elite: 2 }, n = D.niveau, r = rangs[n];
-  const elite = n === "elite", modeste = n === "modeste";
-  const liste = D.constats.filter(c => rangs[c.min] <= r && c.texte[n]);
-  document.getElementById("fil").innerHTML = liste.map(c => {
-    const f = c.fiab[n] || 1;
-    const preuves = modeste || !c.preuves.length ? "" : `<div class="preuves">${c.preuves.filter(p => elite || !p.elite).map(p => `
+// ---------------------------------------------------------------- chiffres : chaque équipe dans ses couleurs
+function chiffres() {
+  document.getElementById("chiffres").innerHTML = D.faceAFace.map(l => {
+    const t = l.nous + l.eux, pn = t > 0 ? l.nous / t : .5, pe = t > 0 ? l.eux / t : .5;
+    return `<div class="l"><div class="lib">${echap(l.libelle)}</div>
+      <div class="v n num ${l.nous >= l.eux ? "fort" : ""}">${echap(l.texteNous)}</div>
+      <div class="barres"><span><i style="width:${Math.round(pn * 100)}%"></i></span><span><i style="width:${Math.round(pe * 100)}%"></i></span></div>
+      <div class="v num ${l.eux >= l.nous ? "fort" : ""}">${echap(l.texteEux)}</div></div>`;
+  }).join("") + `<div class="legende" style="justify-content:space-between"><span><i style="background:var(--nous)"></i>${echap(D.nous)}</span><span><i style="background:var(--eux)"></i>${echap(D.adversaire)}</span></div>`;
+}
+
+// ---------------------------------------------------------------- cartes : homme du match et leur homme fort
+function cartes() {
+  const notre = [...D.joueurs].sort((a, b) => b.apres - a.apres)[0];
+  const carte = (titre, j) => j ? `<div class="carte-joueur"><div class="haut"><span>${titre}</span><span class="note-g num">${fmt(j.apres)}</span></div>
+      <div class="photo">${visage(j)}</div><div class="nom">${echap(j.nom)}</div><div class="fait">${echap(j.fait || "")}</div></div>` : "";
+  document.getElementById("cartes").innerHTML = carte(D.butsPour < D.butsContre ? "Le meilleur des nôtres" : "Homme du match", notre) + carte("Leur homme fort", D.leurMeilleur);
+}
+
+// ---------------------------------------------------------------- composition (notre équipe attaque vers le haut)
+const LIGNES = { GB: [91, "c"], DC: [76, "c"], DD: [73, "d"], DG: [73, "g"], DLD: [63, "d"], DLG: [63, "g"], MDC: [62, "c"], MC: [48, "c"], MD: [46, "d"], MG: [46, "g"], MO: [32, "c"], AD: [28, "d"], AG: [28, "g"], BT: [13, "c"] };
+function compo() {
+  const zone = document.getElementById("compo"), onze = D.joueurs.filter(j => j.titulaire), places = onze.filter(j => LIGNES[j.code]);
+  if (places.length < 7) {
+    zone.innerHTML = `<div class="tableau-wrap"><table><tbody>${onze.map(j => `<tr><td><span class="mini">${visage(j)}</span>${echap(j.nom)}</td><td class="n"><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span></td></tr>`).join("")}</tbody></table></div>
+      <div class="entres">Les postes s'afficheront sur le terrain pour les matchs joués avec la dernière version du plugin.</div>`;
+    return;
+  }
+  const groupes = {};
+  places.forEach(j => { const [y, c] = LIGNES[j.code]; (groupes[`${y}|${c}`] ||= []).push(j); });
+  let h = `<div class="terrain"><div class="l med"></div><div class="l rond"></div><div class="l sh"></div><div class="l sb"></div>`;
+  Object.entries(groupes).forEach(([cle, js]) => {
+    const [y, c] = cle.split("|");
+    js.forEach((j, i) => {
+      const x = c === "g" ? 14 : c === "d" ? 86 : (js.length === 1 ? 50 : 30 + (40 * i) / (js.length - 1));
+      h += `<div class="pion" style="left:${x}%;top:${y}%"><div class="tete-j">${visage(j)}<span class="n ${classe(j.apres)}">${fmt(j.apres)}</span></div><div class="nom">${echap(j.nom)}</div></div>`;
+    });
+  });
+  h += `</div>`;
+  const autres = D.joueurs.filter(j => !j.titulaire || !LIGNES[j.code]);
+  if (autres.length) h += `<div class="entres">Entrés en jeu : ${autres.map(j => `${echap(j.nom)} (${fmt(j.apres)})`).join(", ")}</div>`;
+  zone.innerHTML = h;
+}
+
+// ---------------------------------------------------------------- fil du match
+const ICONES = {
+  but: `<svg class="ico" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5" fill="#fff" stroke="#111"/><path d="M10 5.5l3.2 2.3-1.2 3.8H8l-1.2-3.8z" fill="#111"/></svg>`,
+  jaune: `<span class="ico carte" style="background:var(--jaune)"></span>`,
+  rouge: `<span class="ico carte" style="background:var(--rouge)"></span>`,
+  changement: `<svg class="ico" viewBox="0 0 20 20"><path d="M6 3v9H3l4 5 4-5H8V3z" fill="var(--rouge)"/><path d="M14 17V8h3l-4-5-4 5h3v9z" fill="var(--vert)"/></svg>`,
+};
+function filDuMatch() {
+  const f = D.faits.filter(x => x.type !== "changement" || x.nous);
+  document.getElementById("fil-match").innerHTML = f.length ? f.map(x => {
+    const qui = x.type === "changement" ? `${echap(x.autre || "?")} remplace ${echap(x.joueur)}` : echap(x.joueur || (x.nous ? D.nous : D.adversaire));
+    const equipe = x.nous ? D.nous : D.adversaire;
+    return `<div class="fait-l ${x.nous ? "nous" : "eux"}"><div class="mn num">${x.minute}'</div>${ICONES[x.type] || ""}<div class="qui">${qui}<span style="color:var(--gris-2)"> · ${echap(equipe)}</span></div></div>`;
+  }).join("") : `<div class="vide-p">Le fil du match apparaîtra pour les matchs joués avec la dernière version de l'application.</div>`;
+}
+
+// ---------------------------------------------------------------- les points du staff (au niveau de ton adjoint)
+function points() {
+  const n = D.niveau, r = RANGS[n], elite = n === "elite", modeste = n === "modeste";
+  const liste = D.constats.filter(c => RANGS[c.min] <= r && c.texte[n] && c.id !== "bilan");
+  document.getElementById("points").innerHTML = liste.map(c => {
+    const preuves = !c.preuves.length ? "" : `<div class="preuves">${c.preuves.filter(p => elite || !p.elite).slice(0, modeste ? 1 : 4).map(p => `
       <div class="preuve"><span>${echap(p.l)}</span><b class="num">${echap(elite ? p.v : arrondi(p.v))}</b>
         <div class="jauge" aria-hidden="true"><span style="width:${Math.round(Math.max(0, Math.min(1, p.p)) * 100)}%"></span></div></div>`).join("")}</div>`;
     let propo = "";
-    if (modeste) propo = c.vague ? `<div class="vague">${echap(c.vague)}</div>` : "";
-    else if (c.propo) {
+    if (c.propo && (!modeste || c.propo.consigne)) {
       const retenu = plan.some(x => x.id === c.id);
-      propo = `<div class="proposition"><div class="quoi"><small>${echap(c.propo.genre)}${c.propo.consigne ? " · applicable en match" : ""}</small>${echap(c.propo.quoi)}</div>
+      propo = `<div class="propo"><div class="quoi"><small>${echap(c.propo.genre)}${c.propo.consigne ? " · applicable en match" : ""}</small>${echap(c.propo.quoi)}</div>
         <button type="button" class="btn" id="ret-${echap(c.id)}" data-retenir="${echap(c.id)}" aria-pressed="${retenu}">${retenu ? "✓ Retenu" : "Retenir"}</button></div>`;
-    }
-    return `<article class="msg ${echap(c.sorte)}">
-      <div class="tete"><span class="etiquette">${echap(c.libelle)}</span>
-        <span class="confiance">${f === 3 ? "Sûr" : f === 2 ? "Probable" : "Impression"}<b>${[1, 2, 3].map(i => `<i class="${i <= f ? "on" : ""}"></i>`).join("")}</b></span></div>
-      ${c.texte[n].map(t => `<p>${echap(t)}</p>`).join("")}${preuves}${propo}</article>`;
-  }).join("") || `<div class="vide-carte">L'adjoint n'a rien de marquant à dire sur ce match.</div>`;
-  document.getElementById("compte").textContent = `${liste.length} remarque${liste.length > 1 ? "s" : ""} de ton adjoint`;
+    } else if (modeste && c.vague) propo = `<div class="vague">${echap(c.vague)}</div>`;
+    return `<article class="point ${echap(c.sorte)}"><h3>${echap(c.libelle)}</h3>${c.texte[n].map(t => `<p>${echap(t)}</p>`).join("")}${preuves}${propo}</article>`;
+  }).join("");
+  document.getElementById("compte").textContent = `${liste.length} point${liste.length > 1 ? "s" : ""}`;
   document.getElementById("manque").textContent = D.remarquesManquees > 0
-    ? `Un adjoint plus fort aurait relevé ${D.remarquesManquees} chose${D.remarquesManquees > 1 ? "s" : ""} de plus sur ce match.` : "";
+    ? `Un adjoint plus expérimenté aurait creusé ${D.remarquesManquees} point${D.remarquesManquees > 1 ? "s" : ""} de plus (comparaisons entre matchs, choix d'effectif).` : "";
 }
-
-// Le bon adjoint arrondit : il a les grandes tendances, pas le détail.
 function arrondi(v) {
   if (/→/.test(v)) return v.replace(/(\d+),(\d)/g, (m, a) => a);
   if (/^\d+$/.test(v) && +v > 9) return "≈ " + Math.round(+v / 5) * 5;
   return v;
 }
 
-function fiche() {
+function staff() {
   const a = D.adjoint;
-  if (!a) { document.getElementById("fiche").innerHTML = `<div class="role">Adjoint</div><h3>${echap(D.nomAdjoint)}</h3>`; return; }
-  document.getElementById("fiche").innerHTML = `
-    <div class="haut"><div class="blason" aria-hidden="true">${echap(a.nom.trim().charAt(0).toUpperCase() || "A")}</div>
-      <div><div class="role">Entraîneur adjoint</div><h3>${echap(a.nom)}</h3><span class="badge-niveau">${echap(NOMS_NIVEAU[a.niveau] || a.niveau)}</span></div></div>
-    <div class="attributs">${a.attributs.map(([l, v]) => {
-      const n = +v, c = n >= 15 ? "var(--vert)" : n >= 10 ? "var(--or)" : "var(--rouge)";
-      return `<div class="attribut"><span>${echap(l)}</span><b class="num" style="color:${c}">${n}</b>
-        <div class="jauge"><span style="width:${n * 5}%;background:${c}"></span></div></div>`;
-    }).join("")}</div>`;
+  if (!a) { document.getElementById("staff").innerHTML = `<div class="role">Entraîneur adjoint</div><h3>${echap(D.nomAdjoint)}</h3>`; return; }
+  document.getElementById("staff").innerHTML = `
+    <div class="haut"><div class="ecusson">${echap(initiales(a.nom) || "A")}</div>
+      <div><div class="role">Entraîneur adjoint</div><h3>${echap(a.nom)}</h3><span class="niv">${echap(NIVEAUX[a.niveau] || a.niveau)}</span></div></div>
+    ${a.attributs.map(([l, v]) => { const x = +v, c = x >= 15 ? "var(--vert)" : x >= 10 ? "var(--jaune)" : "var(--rouge)";
+      return `<div class="attr"><span>${echap(l)}</span><b class="num" style="color:${c}">${x}</b><div class="jauge"><span style="width:${x * 5}%;background:${c}"></span></div></div>`; }).join("")}`;
 }
 
 function rendrePlan() {
@@ -353,118 +467,58 @@ function rendrePlan() {
     <button type="button" id="ret-plan-${echap(p.id)}" data-retirer="${echap(p.id)}" aria-label="Retirer : ${echap(p.quoi)}">×</button></li>`).join("");
   document.getElementById("plan-vide").hidden = plan.length > 0;
   const enMatch = plan.filter(p => p.consigne).length;
-  document.getElementById("plan-compte").textContent = plan.length
-    ? `${enMatch} applicable${enMatch > 1 ? "s" : ""} en match depuis l'application · ${plan.length - enMatch} à faire toi-même` : "";
+  document.getElementById("plan-compte").textContent = plan.length ? `${enMatch} applicable${enMatch > 1 ? "s" : ""} en match · ${plan.length - enMatch} à faire toi-même` : "";
 }
 
 document.addEventListener("click", async e => {
   const r = e.target.closest("[data-retenir]");
-  if (r) {
-    const c = D.constats.find(x => x.id === r.dataset.retenir);
-    await basculer({ id: c.id, genre: c.propo.genre, quoi: c.propo.quoi, consigne: c.propo.consigne || null });
-    debrief(); rendrePlan(); return;
-  }
+  if (r) { const c = D.constats.find(x => x.id === r.dataset.retenir); await basculer({ id: c.id, genre: c.propo.genre, quoi: c.propo.quoi, consigne: c.propo.consigne || null }); points(); rendrePlan(); return; }
   const d = e.target.closest("[data-retirer]");
-  if (d) { const p = plan.find(x => x.id === d.dataset.retirer); if (p) await basculer(p); debrief(); rendrePlan(); }
+  if (d) { const p = plan.find(x => x.id === d.dataset.retirer); if (p) await basculer(p); points(); rendrePlan(); }
 });
 
-// ---------------------------------------------------------------- le terrain (notre équipe attaque vers le haut)
-const LIGNES = {   // hauteur (% depuis le haut) et couloir : g, c, d
-  GB: [92, "c"], DC: [77, "c"], DD: [74, "d"], DG: [74, "g"], DLD: [64, "d"], DLG: [64, "g"],
-  MDC: [62, "c"], MC: [49, "c"], MD: [47, "d"], MG: [47, "g"], MO: [32, "c"], AD: [28, "d"], AG: [28, "g"], BT: [13, "c"],
-};
-function terrain() {
-  const zone = document.getElementById("terrain-carte");
-  const onze = D.joueurs.filter(j => j.titulaire);
-  const places = onze.filter(j => LIGNES[j.code]);
-  if (places.length < 7) {
-    // Pas de postes (ancien match) : les onze en cartes.
-    zone.innerHTML = `<div class="banc">${onze.map(j => `<span>${echap(j.nom)} · <b class="note ${classe(j.apres)}">${fmt(j.apres)}</b></span>`).join("")}</div>
-      <div class="vide-carte" style="margin-top:12px">Les postes s'afficheront sur le terrain pour les matchs joués avec la dernière version du plugin.</div>`;
-    return;
-  }
-  // Plusieurs joueurs au même endroit (deux DC, deux BT…) : on les écarte.
-  const groupes = {};
-  places.forEach(j => { const [y, c] = LIGNES[j.code]; (groupes[`${y}|${c}`] ||= []).push(j); });
-  let html = `<div class="terrain"><div class="l mediane"></div><div class="l rond"></div><div class="l surface h"></div><div class="l surface b"></div>`;
-  Object.entries(groupes).forEach(([cle, js]) => {
-    const [y, c] = cle.split("|");
-    js.forEach((j, i) => {
-      const base = c === "g" ? 14 : c === "d" ? 86 : 50;
-      const x = c === "c" ? (js.length === 1 ? 50 : 32 + (36 * i) / (js.length - 1)) : base;
-      html += `<div class="joueur" style="left:${x}%;top:${y}%"><div class="maillot">${j.numero || "·"}<span class="n ${classe(j.apres)}">${fmt(j.apres)}</span></div><div class="nom">${echap(j.nom)}</div></div>`;
-    });
-  });
-  html += `</div>`;
-  const autres = D.joueurs.filter(j => !j.titulaire || !LIGNES[j.code]);
-  if (autres.length) html += `<div class="banc"><span style="background:none;padding-left:0">Entrés en jeu :</span>${autres.map(j => `<span>${echap(j.nom)} · ${fmt(j.apres)}</span>`).join("")}</div>`;
-  zone.innerHTML = html;
-}
-
-// ---------------------------------------------------------------- graphiques (une échelle par graphique)
-function graphDribbles() {
+// ---------------------------------------------------------------- dossiers et vestiaire
+function graphDribbles(c) {
   const svg = document.getElementById("graph-dribbles"), L = D.dribbles;
-  if (!L.length) { svg.outerHTML = `<div class="vide-carte">Aucun dribble réussi dans ce match.</div>`; return; }
-  const x0 = 122, x1 = 330, max = Math.max(5, Math.ceil(Math.max(...L.map(d => d.v)) / 5) * 5), h = 22, y0 = 8;
-  const X = v => x0 + (v / max) * (x1 - x0);
+  if (!L.length) { svg.outerHTML = `<div class="vide-p">Aucun dribble réussi dans ce match.</div>`; return; }
+  const x0 = 122, x1 = 330, max = Math.max(5, Math.ceil(Math.max(...L.map(d => d.v)) / 5) * 5), h = 22, y0 = 8, X = v => x0 + (v / max) * (x1 - x0);
   let s = "";
-  for (let t = 0; t <= max; t += 5) {
-    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0 - 2}" y2="${y0 + L.length * (h + 6)}" stroke="#233a63" />`;
-    s += `<text x="${X(t)}" y="${y0 + L.length * (h + 6) + 14}" text-anchor="middle">${t}</text>`;
-  }
+  for (let t = 0; t <= max; t += 5) s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0 - 2}" y2="${y0 + L.length * (h + 6)}" stroke="#3a3f4a"/><text x="${X(t)}" y="${y0 + L.length * (h + 6) + 14}" text-anchor="middle">${t}</text>`;
   L.forEach((d, i) => {
     const y = y0 + i * (h + 6);
-    s += `<text x="${x0 - 8}" y="${y + h / 2 + 4}" text-anchor="end" class="${d.nous ? "fort" : ""}">${echap(d.nom)}</text>`;
-    s += `<rect x="${x0}" y="${y}" width="${Math.max(1, X(d.v) - x0)}" height="${h}" fill="${d.nous ? "#ffc83d" : "#8ea3c4"}" />`;
-    s += `<text x="${X(d.v) + 6}" y="${y + h / 2 + 4}" class="fort">${d.v}</text>`;
+    s += `<text x="${x0 - 8}" y="${y + h / 2 + 4}" text-anchor="end" class="${d.nous ? "fort" : ""}">${echap(d.nom)}</text><rect x="${x0}" y="${y}" width="${Math.max(1, X(d.v) - x0)}" height="${h}" rx="2" fill="${d.nous ? c.nous : c.eux}"/><text x="${X(d.v) + 6}" y="${y + h / 2 + 4}" class="fort">${d.v}</text>`;
   });
-  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * (h + 6) + 20}`);
-  svg.innerHTML = s;
+  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * (h + 6) + 20}`); svg.innerHTML = s;
 }
-
-function graphForme() {
+function graphForme(c) {
   const svg = document.getElementById("graph-forme"), L = D.joueurs.filter(j => j.avant != null).slice(0, 9);
-  if (!L.length) { svg.outerHTML = `<div class="vide-carte">La comparaison apparaîtra après le prochain match.</div>`; return; }
-  const notes = L.flatMap(j => [j.avant, j.apres]);
-  const min = Math.floor(Math.min(6, ...notes)), max = Math.ceil(Math.max(8, ...notes));
+  if (!L.length) { svg.outerHTML = `<div class="vide-p">La comparaison apparaîtra après le prochain match.</div>`; return; }
+  const notes = L.flatMap(j => [j.avant, j.apres]), min = Math.floor(Math.min(6, ...notes)), max = Math.ceil(Math.max(8, ...notes));
   const x0 = 122, x1 = 336, h = 22, y0 = 4, X = v => x0 + ((v - min) / (max - min)) * (x1 - x0);
   let s = "";
-  for (let t = min; t <= max; t++) {
-    s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + L.length * h}" stroke="#233a63" />`;
-    s += `<text x="${X(t)}" y="${y0 + L.length * h + 14}" text-anchor="middle">${t}</text>`;
-  }
+  for (let t = min; t <= max; t++) s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + L.length * h}" stroke="#3a3f4a"/><text x="${X(t)}" y="${y0 + L.length * h + 14}" text-anchor="middle">${t}</text>`;
   L.forEach((j, i) => {
     const y = y0 + i * h + h / 2, monte = j.apres >= j.avant;
-    s += `<text x="${x0 - 8}" y="${y + 4}" text-anchor="end">${echap(j.nom)}</text>`;
-    s += `<line x1="${X(j.avant)}" x2="${X(j.apres)}" y1="${y}" y2="${y}" stroke="${monte ? "#3ddc84" : "#ff5a5f"}" stroke-width="3" />`;
-    s += `<circle cx="${X(j.avant)}" cy="${y}" r="4.5" fill="#8ea3c4" /><circle cx="${X(j.apres)}" cy="${y}" r="5.5" fill="#ffc83d" />`;
+    s += `<text x="${x0 - 8}" y="${y + 4}" text-anchor="end">${echap(j.nom)}</text><line x1="${X(j.avant)}" x2="${X(j.apres)}" y1="${y}" y2="${y}" stroke="${monte ? "#3fbf6f" : "#e25555"}" stroke-width="3"/><circle cx="${X(j.avant)}" cy="${y}" r="4.5" fill="#7d8492"/><circle cx="${X(j.apres)}" cy="${y}" r="5.5" fill="${c.nous}"/>`;
   });
-  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * h + 22}`);
-  svg.innerHTML = s;
-  document.getElementById("forme-legende").innerHTML =
-    `<span><i style="background:#8ea3c4"></i>${echap(D.libellePrecedent)}</span><span><i style="background:#ffc83d"></i>${D.butsPour}-${D.butsContre} contre ${echap(D.adversaire)}</span>`;
+  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * h + 22}`); svg.innerHTML = s;
+  document.getElementById("forme-legende").innerHTML = `<span><i style="background:#7d8492"></i>${echap(D.libellePrecedent)}</span><span><i style="background:${c.nous}"></i>Ce match</span>`;
 }
-
 function vestiaire() {
   document.getElementById("vestiaire").innerHTML = D.joueurs.map(j => {
-    const t = j.avant == null ? `<span class="tend eq">—</span>`
-      : j.apres - j.avant >= .3 ? `<span class="tend up">▲ ${fmt(j.apres - j.avant)}</span>`
-      : j.avant - j.apres >= .3 ? `<span class="tend down">▼ ${fmt(j.avant - j.apres)}</span>`
-      : `<span class="tend eq">= stable</span>`;
-    return `<tr><td><b>${echap(j.nom)}</b></td><td>${echap(j.poste)}</td>
-      <td class="n">${j.avant == null ? "—" : `<span class="note ${classe(j.avant)}">${fmt(j.avant)}</span>`}</td>
-      <td class="n"><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span></td>
-      <td>${t}</td><td style="white-space:normal;min-width:220px;color:var(--brume)">${echap(j.fait)}</td></tr>`;
+    const t = j.avant == null ? `<span class="tend eq">—</span>` : j.apres - j.avant >= .3 ? `<span class="tend up">▲ ${fmt(j.apres - j.avant)}</span>` : j.avant - j.apres >= .3 ? `<span class="tend down">▼ ${fmt(j.avant - j.apres)}</span>` : `<span class="tend eq">= stable</span>`;
+    return `<tr><td><span class="mini">${visage(j)}</span><b>${echap(j.nom)}</b></td><td>${echap(j.poste)}</td>
+      <td class="n">${j.avant == null ? "—" : `<span class="note ${classe(j.avant)}">${fmt(j.avant)}</span>`}</td><td class="n"><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span></td>
+      <td>${t}</td><td style="white-space:normal;min-width:240px;color:var(--gris)">${echap(j.fait)}</td></tr>`;
   }).join("");
 }
 
 (async () => {
-  if (!D) { document.body.innerHTML = "<p style='padding:24px'>Ce débrief s'ouvre depuis l'application Adjoint FM.</p>"; return; }
+  if (!D) { document.body.innerHTML = "<p style='padding:24px;color:#fff'>Ce rapport s'ouvre depuis l'application Adjoint FM.</p>"; return; }
   await chargerPlan();
-  stade(); faceAFace(); debrief(); fiche(); terrain(); graphDribbles(); graphForme(); vestiaire(); rendrePlan();
-  document.getElementById("pied").textContent =
-    `Débrief rédigé par ${D.adjoint ? D.adjoint.nom : D.nomAdjoint} à partir de l'historique de tes matchs (${D.matchsCompares} match${D.matchsCompares > 1 ? "s" : ""} comparé${D.matchsCompares > 1 ? "s" : ""}). ` +
-    `Les chiffres viennent du commentaire du match ; les notes sont celles de l'adjoint.`;
+  const c = couleurs();
+  club(c); journal(); chiffres(); cartes(); compo(); filDuMatch(); points(); staff(); rendrePlan(); graphDribbles(c); graphForme(c); vestiaire();
+  document.getElementById("pied").textContent = `Rapport rédigé par ${D.adjoint ? D.adjoint.nom : D.nomAdjoint} à partir de l'historique de tes matchs (${D.matchsCompares} match${D.matchsCompares > 1 ? "s" : ""} comparé${D.matchsCompares > 1 ? "s" : ""}). Chiffres tirés du commentaire du match ; notes de l'adjoint.`;
 })();
 </script>
 </body>

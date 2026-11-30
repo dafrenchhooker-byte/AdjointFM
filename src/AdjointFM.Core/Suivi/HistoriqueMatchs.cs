@@ -33,6 +33,13 @@ public sealed class HistoriqueMatchs
             Conseils = conseils.ToList(),
             ConsignesAppliquees = consignesAppliquees.Distinct().ToList(),
             Adjoint = adjoint,
+            Competition = fin.Competition,
+            Domicile = fin.Domicile,
+            CouleurNous = fin.Nous.Couleur,
+            CouleurNous2 = fin.Nous.CouleurSecondaire,
+            CouleurEux = fin.Adversaire.Couleur,
+            CouleurEux2 = fin.Adversaire.CouleurSecondaire,
+            Faits = FaitsDe(fin),
         };
         Matchs.RemoveAll(m => m.MatchId == resume.MatchId);
         Matchs.Add(resume);
@@ -41,6 +48,20 @@ public sealed class HistoriqueMatchs
 
     /// <summary>Les N derniers matchs, du plus récent au plus ancien.</summary>
     public IEnumerable<ResumeMatch> Derniers(int n) => Matchs.OrderByDescending(m => m.Date).ThenByDescending(m => m.MatchId).Take(n);
+
+    /// <summary>Buts, cartons et changements, avec les noms (le fil du match).</summary>
+    private static List<FaitDeMatch> FaitsDe(EtatMatch fin)
+    {
+        var noms = fin.Nous.Joueurs.Concat(fin.Adversaire.Joueurs).GroupBy(j => j.Id).ToDictionary(g => g.Key, g => g.First().Nom);
+        string? Nom(string? id) => id != null && noms.TryGetValue(id, out var n) ? n : null;
+        return fin.Evenements
+            .Where(e => e.Type is TypeEvenement.But or TypeEvenement.CartonJaune or TypeEvenement.CartonRouge or TypeEvenement.Remplacement)
+            .Select(e => new FaitDeMatch(e.Minute,
+                e.Type switch { TypeEvenement.But => "but", TypeEvenement.CartonJaune => "jaune", TypeEvenement.CartonRouge => "rouge", _ => "changement" },
+                e.Camp == Camp.Nous, Nom(e.JoueurId) ?? "", Nom(e.JoueurEntrantId)))
+            .OrderBy(f => f.Minute)
+            .ToList();
+    }
 
     private static StatsResume StatsDe(StatsEquipe s) => new()
     {
@@ -106,6 +127,14 @@ public sealed record ResumeMatch
     public List<ConseilDonne> Conseils { get; init; } = new();
     public List<string> ConsignesAppliquees { get; init; } = new();
 
+    public string Competition { get; init; } = "";
+    public bool Domicile { get; init; } = true;
+    public string CouleurNous { get; init; } = "";
+    public string CouleurNous2 { get; init; } = "";
+    public string CouleurEux { get; init; } = "";
+    public string CouleurEux2 { get; init; } = "";
+    public List<FaitDeMatch> Faits { get; init; } = new();
+
     /// <summary>L'adjoint de ce match (son niveau décide de ce qu'il dit au débrief).</summary>
     public AdjointFM.Core.Adjoint.ProfilAdjoint? Adjoint { get; init; }
 
@@ -158,3 +187,6 @@ public sealed record JoueurResume
 
 /// <summary>Un conseil donné pendant le match (pour repérer ceux qui reviennent d'un match à l'autre).</summary>
 public sealed record ConseilDonne(int Minute, string Titre, string Texte, string? Joueur, string? Conseil);
+
+/// <summary>Un fait du match : but, carton ou changement (Joueur : buteur, averti, ou sortant ; Autre : entrant).</summary>
+public sealed record FaitDeMatch(int Minute, string Type, bool Nous, string Joueur, string? Autre = null);

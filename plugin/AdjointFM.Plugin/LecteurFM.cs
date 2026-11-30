@@ -34,6 +34,7 @@ internal static class LecteurFM
 
     private sealed class Session
     {
+        public bool CouleursLues;
         public Session(string matchId) => MatchId = matchId;
         public string MatchId { get; }
         public AgregateurCommentaire Agregateur { get; } = new();
@@ -78,6 +79,24 @@ internal static class LecteurFM
         // La feuille de match (noms, numéros, gardiens), dès qu'elle est disponible.
         if (!s.EffectifLu)
             s.EffectifLu = LireEffectif(ecran, s.Agregateur, s.Journal);
+
+        // Noms, compétition et couleurs des deux équipes.
+        if (_domicile != null)
+        {
+            s.Agregateur.NomDomicile = _domicile;
+            s.Agregateur.NomExterieur = _exterieur ?? "";
+            s.Agregateur.Competition = _competition ?? "";
+        }
+        if (!s.CouleursLues)
+        {
+            var setup = ecran.m_controller?.Setup;
+            if (setup != null)
+            {
+                s.Agregateur.CouleursDomicile = CouleursKit(setup.HomeCrowdKits);
+                s.Agregateur.CouleursExterieur = CouleursKit(setup.AwayCrowdKits);
+                s.CouleursLues = s.Agregateur.CouleursDomicile[0].Length > 0;
+            }
+        }
 
         // Minute toujours croissante : +1 à chaque changement de l'horloge du jeu
         // (le temps additionnel et la reprise de la 2e mi-temps ne la font pas reculer).
@@ -202,7 +221,76 @@ internal static class LecteurFM
     }
 
     /// <summary>Pas encore lu (version 2).</summary>
-    public static DateTime? LireDateDuJeu() => null;
+    /// <summary>La date du match dans le jeu (lue dans la fiche du match), sinon null.</summary>
+    public static DateTime? LireDateDuJeu() => _dateDuJeu;
+
+    // ------------------------------------------------------------ fiche du match (noms, compétition, date)
+
+    private const uint ChampLibelleMatch = 1464423249;
+    private static string? _domicile, _exterieur, _competition;
+    private static DateTime? _dateDuJeu;
+
+    /// <summary>
+    /// FM écrit au coup d'envoi une fiche du match dont le libellé est
+    /// « FC Emmen vs FC Den Bosch - Keuken Kampioen Divisie - 1/11/2026 » (relevé avec l'espion) :
+    /// les vrais noms (domicile, extérieur), la compétition et la date dans le jeu.
+    /// </summary>
+    internal static void ObserverFicheDuMatch(SI.Core.Record fiche)
+    {
+        try
+        {
+            if (!LireLibelle(fiche))
+                foreach (var paire in fiche)
+                    if (paire.Value?.Get()?.TryCast<SI.Core.Record>() is { } sous && LireLibelle(sous))
+                        break;
+            RechercheClassement.Observer(fiche);
+        }
+        catch (Exception)
+        {
+            // Jamais gêner le jeu.
+        }
+    }
+
+    private static bool LireLibelle(SI.Core.Record fiche)
+    {
+        if (!fiche.ContainsKey(ChampLibelleMatch))
+            return false;
+        string texte = fiche[ChampLibelleMatch]?.AsString() ?? "";
+        int vs = texte.IndexOf(" vs ", StringComparison.Ordinal);
+        if (vs <= 0)
+            return false;
+        var morceaux = texte[(vs + 4)..].Split(" - ");
+        string domicile = texte[..vs].Trim(), exterieur = morceaux[0].Trim();
+        if (domicile == _domicile && exterieur == _exterieur)
+            return true;
+        _domicile = domicile;
+        _exterieur = exterieur;
+        _competition = morceaux.Length > 1 ? morceaux[1].Trim() : "";
+        if (morceaux.Length > 2 && DateTime.TryParse(morceaux[^1].Trim(), System.Globalization.CultureInfo.GetCultureInfo("fr-FR"),
+                System.Globalization.DateTimeStyles.None, out var date))
+            _dateDuJeu = date;
+        Plugin.Journal.LogInfo($"Match : {_domicile} - {_exterieur} ({_competition}, {_dateDuJeu?.ToString("dd/MM/yyyy") ?? "date inconnue"}).");
+        return true;
+    }
+
+    /// <summary>Couleurs des maillots (configuration du match) : « #RRGGBB » fond et motif.</summary>
+    private static string[] CouleursKit(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<SI.Match.CrowdKitSetup>? kits)
+    {
+        try
+        {
+            if (kits == null || kits.Length == 0)
+                return new[] { "", "" };
+            var k = kits[0];
+            return new[] { Hex(k.shirtBackgroundColor), Hex(k.shirtForegroundColor) };
+        }
+        catch (Exception)
+        {
+            return new[] { "", "" };
+        }
+    }
+
+    private static string Hex(UnityEngine.Color c) =>
+        $"#{(int)Math.Round(Math.Clamp(c.r, 0, 1) * 255):X2}{(int)Math.Round(Math.Clamp(c.g, 0, 1) * 255):X2}{(int)Math.Round(Math.Clamp(c.b, 0, 1) * 255):X2}";
 
     /// <summary>Correction manuelle depuis l'application : on échange nous et l'adversaire.</summary>
     public static void InverserEquipes()

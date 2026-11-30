@@ -87,10 +87,15 @@ public sealed class ServeurDebrief : IDisposable
     };
 
     private readonly PlanDuMatch _plan;
+    private readonly Visages? _visages;
     private readonly Dictionary<string, DebriefApresMatch> _debriefs = new();
     private HttpListener? _ecoute;
 
-    public ServeurDebrief(PlanDuMatch plan) => _plan = plan;
+    public ServeurDebrief(PlanDuMatch plan, Visages? visages = null)
+    {
+        _plan = plan;
+        _visages = visages;
+    }
 
     public bool Demarrer()
     {
@@ -156,6 +161,25 @@ public sealed class ServeurDebrief : IDisposable
                     _plan.Basculer(element);
             }
             Envoyer(ctx, JsonSerializer.Serialize(_plan.Elements, Json), "application/json");
+            return;
+        }
+        if (chemin.StartsWith("/visage/"))
+        {
+            // Les visages des joueurs, pris dans le facepack installé pour FM.
+            string id = Uri.UnescapeDataString(chemin["/visage/".Length..]);
+            string? fichier = _visages?.Chemin(id);
+            if (fichier != null && File.Exists(fichier))
+            {
+                var octets = File.ReadAllBytes(fichier);
+                ctx.Response.ContentType = "image/png";
+                ctx.Response.Headers["Cache-Control"] = "max-age=86400";
+                ctx.Response.ContentLength64 = octets.Length;
+                ctx.Response.OutputStream.Write(octets);
+                ctx.Response.Close();
+                return;
+            }
+            ctx.Response.StatusCode = 404;
+            ctx.Response.Close();
             return;
         }
         if (chemin.StartsWith("/debrief/"))

@@ -27,6 +27,12 @@ public sealed record EtatMatch
     /// <summary>Coup de sifflet final entendu dans le commentaire (le match est vraiment terminé).</summary>
     public bool Termine { get; init; }
 
+    /// <summary>La compétition (lue dans la fiche du match de FM), vide si inconnue.</summary>
+    public string Competition { get; init; } = "";
+
+    /// <summary>Joue-t-on à domicile ?</summary>
+    public bool Domicile { get; init; } = true;
+
     public EtatEquipe Nous { get; init; } = new();
     public EtatEquipe Adversaire { get; init; } = new();
 
@@ -43,6 +49,10 @@ public sealed record EtatEquipe
 
     /// <summary>Formation affichée par le jeu, par exemple « 4-2-3-1 ».</summary>
     public string Formation { get; init; } = "";
+
+    /// <summary>Couleurs du maillot (« #RRGGBB »), lues dans la configuration du match ; vides si inconnues.</summary>
+    public string Couleur { get; init; } = "";
+    public string CouleurSecondaire { get; init; } = "";
 
     /// <summary>Statistiques cumulées depuis le coup d'envoi.</summary>
     public StatsEquipe Stats { get; init; } = new();

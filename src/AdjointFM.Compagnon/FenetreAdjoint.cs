@@ -234,7 +234,7 @@ public sealed class FenetreAdjoint : Window
             },
         };
 
-        _serveurDebrief = new ServeurDebrief(_plan);
+        _serveurDebrief = new ServeurDebrief(_plan, _visages);
         _serveurDebrief.Demarrer();
         _vueApres = new VueApresMatch(_historique, _plan, _serveurDebrief, NiveauDuMatch, AdjointDuMatch);
         _vueApres.Racine.IsVisible = false;

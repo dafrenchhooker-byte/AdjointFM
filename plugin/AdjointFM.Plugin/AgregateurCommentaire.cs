@@ -101,6 +101,13 @@ public sealed class AgregateurCommentaire
     /// </summary>
     public bool Termine { get; private set; }
 
+    /// <summary>Noms, couleurs et compétition (lus dans FM par le plugin) ; vides si inconnus.</summary>
+    public string NomDomicile { get; set; } = "";
+    public string NomExterieur { get; set; } = "";
+    public string Competition { get; set; } = "";
+    public string[] CouleursDomicile { get; set; } = { "", "" };
+    public string[] CouleursExterieur { get; set; } = { "", "" };
+
     public static bool EstFinDeMatch(string nom) =>
         nom.StartsWith("EventFullTime") || nom.Contains("HadBetterOfMatch") || nom.Contains("FinalWhistle")
         || nom.StartsWith("EventEndOfMatch") || nom.StartsWith("EventMatchEnd");
@@ -382,6 +389,14 @@ public sealed class AgregateurCommentaire
     }
 
     /// <summary>Photo de l'état du match, vue depuis notre équipe.</summary>
+    private string Nom(bool exterieur, string parDefaut)
+    {
+        string nom = exterieur ? NomExterieur : NomDomicile;
+        return string.IsNullOrWhiteSpace(nom) ? parDefaut : nom;
+    }
+
+    private string[] Couleurs(bool exterieur) => exterieur ? CouleursExterieur : CouleursDomicile;
+
     public EtatMatch Photo(string matchId, int minute, string minuteAffichee, int butsDomicile, int butsExterieur, bool nousExterieur)
     {
         // Index interne de notre équipe (corrigé si le jeu code les équipes à l'envers).
@@ -394,8 +409,12 @@ public sealed class AgregateurCommentaire
             Minute = minute,
             MinuteAffichee = minuteAffichee,
             Termine = Termine,
-            Nous = PhotoEquipe(nous, "Nous", nousExterieur ? butsExterieur : butsDomicile, minute),
-            Adversaire = PhotoEquipe(adv, "Adversaire", nousExterieur ? butsDomicile : butsExterieur, minute),
+            Competition = Competition,
+            Domicile = !nousExterieur,
+            Nous = PhotoEquipe(nous, Nom(nousExterieur, "Nous"), nousExterieur ? butsExterieur : butsDomicile, minute)
+                with { Couleur = Couleurs(nousExterieur)[0], CouleurSecondaire = Couleurs(nousExterieur)[1] },
+            Adversaire = PhotoEquipe(adv, Nom(!nousExterieur, "Adversaire"), nousExterieur ? butsDomicile : butsExterieur, minute)
+                with { Couleur = Couleurs(!nousExterieur)[0], CouleurSecondaire = Couleurs(!nousExterieur)[1] },
             Evenements = _evenements.Select(x => x.Brouillon with { Camp = CampDe(x.Equipe) }).ToArray(),
         };
     }

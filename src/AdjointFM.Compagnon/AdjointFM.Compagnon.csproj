@@ -15,7 +15,7 @@
     <!-- L'icône de l'exécutable (explorateur Windows, barre des tâches). -->
     <ApplicationIcon>Assets\adjoint.ico</ApplicationIcon>
     <Product>Adjoint FM</Product>
-    <Version>0.9.3</Version>
+    <Version>0.9.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
