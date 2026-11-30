@@ -678,7 +678,7 @@ public sealed class FenetreAdjoint : Window
         {
             _config.Sauvegarder();
             var n = AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(a.Profil(DateTime.Today));
-            niveau.Text = $"Niveau au débrief : {VueApresMatch.NomNiveau(n)} (d'après connaissance tactique, jugement des capacités et entraînement tactique).";
+            niveau.Text = $"Niveau au débrief : {VueApresMatch.NomNiveau(n)} (d'après notions tactiques, évaluation joueurs et tactique).";
             _vueApres?.Actualiser();
         }
 
@@ -705,17 +705,30 @@ public sealed class FenetreAdjoint : Window
             grille.Children.Add(texte); grille.Children.Add(valeur);
             ligne++;
         }
-        Attribut("Connaissance tactique", () => a.ConnaissanceTactique, v => a.ConnaissanceTactique = v);
-        Attribut("Jugement des capacités", () => a.JugementDesCapacites, v => a.JugementDesCapacites = v);
-        Attribut("Entraînement tactique", () => a.EntrainementTactique, v => a.EntrainementTactique = v);
-        Attribut("Entraînement technique", () => a.EntrainementTechnique, v => a.EntrainementTechnique = v);
-        Attribut("Entraînement physique", () => a.EntrainementPhysique, v => a.EntrainementPhysique = v);
-        Attribut("Entraînement mental", () => a.EntrainementMental, v => a.EntrainementMental = v);
-        Attribut("Gestion des hommes", () => a.GestionDesHommes, v => a.GestionDesHommes = v);
+        void Rubrique(string titre)
+        {
+            grille.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var t = new TextBlock { Text = titre.ToUpperInvariant(), Foreground = TexteDiscret, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 8, 0, 2) };
+            Grid.SetRow(t, ligne); Grid.SetColumnSpan(t, 3);
+            grille.Children.Add(t);
+            ligne++;
+        }
+        Rubrique("Connaissances");
+        Attribut("Notions tactiques", () => a.NotionsTactiques, v => a.NotionsTactiques = v);
+        Attribut("Évaluation joueurs", () => a.EvaluationJoueurs, v => a.EvaluationJoueurs = v);
+        Rubrique("Attributs de préparateur");
+        Attribut("Tactique", () => a.Tactique, v => a.Tactique = v);
+        Attribut("Technique", () => a.Technique, v => a.Technique = v);
+        Attribut("Préparation physique", () => a.PreparationPhysique, v => a.PreparationPhysique = v);
+        Rubrique("Attributs mentaux");
+        Attribut("Capacité à motiver", () => a.CapaciteAMotiver, v => a.CapaciteAMotiver = v);
+        Attribut("Détermination", () => a.Determination, v => a.Determination = v);
+        Attribut("Gestion des personnes", () => a.GestionDesPersonnes, v => a.GestionDesPersonnes = v);
+        Rubrique("Au club");
         Attribut("Saisons ensemble", () => a.SaisonsEnsemble, v => a.SaisonsEnsemble = v, max: 30);
 
         var n0 = AdjointFM.Core.ApresMatch.AdjointApresMatch.NiveauDe(a.Profil(DateTime.Today));
-        niveau.Text = $"Niveau au débrief : {VueApresMatch.NomNiveau(n0)} (d'après connaissance tactique, jugement des capacités et entraînement tactique).";
+        niveau.Text = $"Niveau au débrief : {VueApresMatch.NomNiveau(n0)} (d'après notions tactiques, évaluation joueurs et tactique).";
         return new Expander
         {
             Header = "Mon adjoint (attributs de sa fiche FM)",
@@ -725,7 +738,7 @@ public sealed class FenetreAdjoint : Window
                 Spacing = 6,
                 Children =
                 {
-                    new TextBlock { Text = "Recopie les attributs de ta fiche d'adjoint. Change-les si tu changes d'adjoint : les anciens matchs gardent celui de leur époque.", Foreground = TexteDiscret, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = "Recopie sa fiche FM (Personnel → ton adjoint → onglet Entraînement). Change-les si tu changes d'adjoint : les anciens matchs gardent celui de leur époque.", Foreground = TexteDiscret, FontSize = 12, TextWrapping = TextWrapping.Wrap },
                     nom, grille, niveau,
                 },
             },

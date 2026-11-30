@@ -125,32 +125,46 @@ public sealed class ConfigurationCompagnon
     };
 }
 
-/// <summary>Les attributs de ton adjoint, saisis dans l'application (comme sur sa fiche dans FM).</summary>
+/// <summary>
+/// Les attributs de ton adjoint, saisis dans l'application avec les noms de sa fiche FM27
+/// (onglet Entraînement : « Attributs de préparateur », « Attributs mentaux », « Connaissances »).
+/// </summary>
 public sealed class AdjointSaisi
 {
     public string Nom { get; set; } = "Mon adjoint";
-    public int ConnaissanceTactique { get; set; } = 12;
-    public int JugementDesCapacites { get; set; } = 12;
-    public int EntrainementTactique { get; set; } = 12;
-    public int EntrainementTechnique { get; set; } = 12;
-    public int EntrainementPhysique { get; set; } = 12;
-    public int EntrainementMental { get; set; } = 12;
-    public int GestionDesHommes { get; set; } = 12;
+
+    // Connaissances
+    public int NotionsTactiques { get; set; } = 10;
+    public int EvaluationJoueurs { get; set; } = 10;
+    // Attributs de préparateur
+    public int Tactique { get; set; } = 10;
+    public int Technique { get; set; } = 10;
+    public int PreparationPhysique { get; set; } = 10;
+    // Attributs mentaux
+    public int CapaciteAMotiver { get; set; } = 10;
+    public int Determination { get; set; } = 10;
+    public int GestionDesPersonnes { get; set; } = 10;
+
     /// <summary>Depuis combien de saisons il travaille avec toi (connaissance de l'équipe).</summary>
     public int SaisonsEnsemble { get; set; } = 1;
 
     public static AdjointSaisi Uniforme(int note) => new()
     {
-        ConnaissanceTactique = note, JugementDesCapacites = note, EntrainementTactique = note,
-        EntrainementTechnique = note, EntrainementPhysique = note, EntrainementMental = note, GestionDesHommes = note,
+        NotionsTactiques = note, EvaluationJoueurs = note, Tactique = note, Technique = note,
+        PreparationPhysique = note, CapaciteAMotiver = note, Determination = note, GestionDesPersonnes = note,
     };
 
+    /// <summary>Le profil utilisé par l'adjoint, à partir des attributs FM.</summary>
     public ProfilAdjoint Profil(DateTime date) => new()
     {
         Nom = string.IsNullOrWhiteSpace(Nom) ? "Mon adjoint" : Nom.Trim(),
-        TacticalKnowledge = ConnaissanceTactique, JudgingPlayerAbility = JugementDesCapacites,
-        CoachingTactical = EntrainementTactique, CoachingTechnical = EntrainementTechnique,
-        CoachingFitness = EntrainementPhysique, CoachingMental = EntrainementMental, ManManagement = GestionDesHommes,
+        TacticalKnowledge = NotionsTactiques,
+        JudgingPlayerAbility = EvaluationJoueurs,
+        CoachingTactical = Tactique,
+        CoachingTechnical = Technique,
+        CoachingFitness = PreparationPhysique,
+        CoachingMental = (int)Math.Round((CapaciteAMotiver + Determination) / 2.0),
+        ManManagement = GestionDesPersonnes,
         DateArrivee = date.AddYears(-Math.Max(0, SaisonsEnsemble)), MatchsEnsemble = Math.Max(0, SaisonsEnsemble) * 40,
     };
 }

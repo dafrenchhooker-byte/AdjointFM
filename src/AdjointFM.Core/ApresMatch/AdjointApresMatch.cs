@@ -84,7 +84,7 @@ public static class AdjointApresMatch
 {
     private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
 
-    /// <summary>Le niveau d'après ses attributs : connaissance tactique, jugement des joueurs, entraînement tactique.</summary>
+    /// <summary>Le niveau d'après ses attributs FM : notions tactiques, évaluation joueurs, tactique.</summary>
     public static NiveauAdjoint NiveauDe(ProfilAdjoint? profil)
     {
         if (profil == null)
@@ -130,10 +130,11 @@ public static class AdjointApresMatch
             FaceAFace = FaceAFaceDe(m),
             Adjoint = profil == null ? null : new FicheAdjoint(profil.Nom, Cle(niveau), new()
             {
-                new[] { "Connaissance tactique", $"{profil.TacticalKnowledge}" },
-                new[] { "Jugement des capacités", $"{profil.JudgingPlayerAbility}" },
-                new[] { "Entraînement tactique", $"{profil.CoachingTactical}" },
-                new[] { "Gestion des hommes", $"{profil.ManManagement}" },
+                new[] { "Notions tactiques", $"{profil.TacticalKnowledge}" },
+                new[] { "Évaluation joueurs", $"{profil.JudgingPlayerAbility}" },
+                new[] { "Tactique", $"{profil.CoachingTactical}" },
+                new[] { "Préparation physique", $"{profil.CoachingFitness}" },
+                new[] { "Gestion des personnes", $"{profil.ManManagement}" },
             }),
             RemarquesManquees = constats.Count(c => !c.VisiblePar(niveau)),
             Constats = constats,
