@@ -154,6 +154,27 @@ public class ApresMatchTests
     }
 
     [Fact]
+    public void La_forme_se_compare_a_la_moyenne_de_la_saison_dans_la_competition_du_match()
+    {
+        var h = Saison().Matchs;
+        var championnat = h[0] with { Competition = "KKD", Date = new DateTime(2026, 9, 1) };
+        var coupe = h[1] with { Competition = "Coupe", Date = new DateTime(2026, 10, 1) };
+        var saisonPassee = h[2] with { Competition = "KKD", Date = new DateTime(2026, 5, 1) };
+        var ceMatch = h[3] with { Competition = "KKD", Date = new DateTime(2026, 11, 1) };
+        var tous = new[] { championnat, coupe, saisonPassee, ceMatch };
+
+        var d = AdjointFM.Core.ApresMatch.AdjointApresMatch.Analyser(ceMatch, tous, AdjointFM.Core.ApresMatch.NiveauAdjoint.Bon);
+
+        var j = d.Joueurs.First(x => x.Moyenne != null);
+        var attendu = championnat.Joueurs.First(x => x.Id == j.Id && x.Camp == AdjointFM.Core.Match.Camp.Nous).Note;
+        Assert.Equal(1, j.MatchsSaison);
+        Assert.Equal(Math.Round(attendu, 2), j.Moyenne);
+        Assert.Contains("KKD", d.LibelleSaison);
+        Assert.Contains("2026-2027", d.LibelleSaison);
+        Assert.NotEmpty(d.Duels);
+    }
+
+    [Fact]
     public void L_adjoint_modeste_voit_moins_mais_parle_de_chaque_match()
     {
         var h = Saison();

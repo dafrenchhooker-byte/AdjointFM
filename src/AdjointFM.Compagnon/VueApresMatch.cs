@@ -130,10 +130,11 @@ public sealed class VueApresMatch
             },
         }));
 
-        var visibles = debrief.Constats.Where(c => c.VisiblePar(niveau) && c.Texte.ContainsKey(cle)).ToList();
+        // Les buts sont déjà dans le résumé du match : pas besoin d'une carte pour ça.
+        var visibles = debrief.Constats.Where(c => c.Id != "les-buts" && c.VisiblePar(niveau) && c.Texte.ContainsKey(cle)).ToList();
         foreach (var c in visibles)
             _contenu.Children.Add(CarteConstat(c, cle, niveau));
-        int caches = debrief.Constats.Count - visibles.Count;
+        int caches = debrief.Constats.Count(c => c.Id != "les-buts" && !c.VisiblePar(niveau));
         if (caches > 0)
             _contenu.Children.Add(new TextBlock
             {

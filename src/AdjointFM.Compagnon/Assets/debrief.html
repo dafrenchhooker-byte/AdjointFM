@@ -142,10 +142,11 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .point h3 { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
 .point.plus h3 { color: var(--vert); } .point.moins h3 { color: var(--rouge); } .point.surv h3 { color: var(--orange); } .point.info h3 { color: var(--jaune); }
 .point p { margin: 0; } .point p + p { margin-top: 5px; }
-.preuves { margin-top: 10px; display: grid; gap: 6px; }
-.preuve { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-size: 13px; color: var(--gris); }
-.preuve b { color: var(--texte); font-family: var(--titre); font-size: 16px; }
-.preuve .jauge { grid-column: 1 / -1; height: 4px; background: var(--panneau); } .preuve .jauge span { display: block; height: 100%; background: var(--jaune); }
+.preuves { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+.preuve { flex: 1 1 120px; min-width: 0; background: var(--panneau); border-radius: 3px; padding: 7px 10px 8px; display: grid; gap: 2px; align-content: start; }
+.preuve b { color: var(--texte); font-family: var(--titre); font-size: 22px; font-weight: 800; line-height: 1.05; justify-self: start; }
+.preuve b.note { font-size: 19px; padding: 1px 7px; }
+.preuve span { font-size: 12px; color: var(--gris); line-height: 1.3; }
 .propo { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: var(--panneau); padding: 8px 10px; border-radius: 3px; }
 .propo .quoi { flex: 1 1 200px; min-width: 0; font-weight: 600; font-size: 14px; }
 .propo small { display: block; color: var(--gris); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
@@ -159,9 +160,10 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .staff .ecusson { width: 52px; height: 52px; border-radius: 4px; background: var(--jaune); color: #111; display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 26px; }
 .staff h3 { font-size: 22px; font-weight: 700; } .staff .role { color: var(--gris); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
 .staff .niv { display: inline-block; margin-top: 3px; font-family: var(--titre); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--jaune); }
-.attr { display: grid; grid-template-columns: minmax(0, 1fr) 28px; gap: 3px 8px; font-size: 13px; margin-top: 8px; align-items: center; }
-.attr b { text-align: right; font-family: var(--titre); font-size: 17px; }
-.attr .jauge { grid-column: 1 / -1; height: 5px; background: var(--panneau-tete); } .attr .jauge span { display: block; height: 100%; }
+.attrs { margin-top: 12px; display: grid; }
+.attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; font-size: 14px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--filet); }
+.attr:last-child { border-bottom: 0; }
+.attr b { min-width: 30px; text-align: center; font-family: var(--titre); font-size: 17px; font-weight: 800; color: #111; border-radius: 2px; padding: 0 5px; }
 .note-epinglee { background: #f6e9a6; color: var(--encre); padding: 18px 16px 16px; border-radius: 2px; box-shadow: 0 10px 20px rgba(0,0,0,.45); transform: rotate(-1deg); position: relative; }
 .note-epinglee::before { content: ""; position: absolute; top: -7px; left: 50%; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff7a7a, #b11d1d); transform: translateX(-50%); box-shadow: 0 2px 3px rgba(0,0,0,.4); }
 .note-epinglee h3 { font-size: 22px; font-weight: 800; color: var(--encre); }
@@ -184,6 +186,32 @@ button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
 .legende { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--gris); margin-top: 8px; }
 .legende i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; }
 .vide-p { color: var(--gris); font-size: 14px; padding: 12px; text-align: center; border: 2px dashed var(--filet); }
+/* Les duels du match : notre meilleur | le compartiment | leur meilleur */
+.duels { display: grid; gap: 8px; }
+.duel { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; background: var(--panneau-2); border-radius: 3px; padding: 8px 10px; }
+.duel .qui { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.duel .qui.eux { flex-direction: row-reverse; text-align: right; }
+.duel .qui .mini { margin: 0; flex: 0 0 auto; }
+.duel .qui .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14px; }
+.duel .qui .val { font-family: var(--titre); font-weight: 800; font-size: 22px; color: var(--gris); margin-left: auto; }
+.duel .qui.eux .val { margin-left: 0; margin-right: auto; }
+.duel .qui.gagne .val { color: var(--texte); }
+.duel .centre { text-align: center; min-width: 112px; }
+.duel .centre .lib { font-family: var(--titre); text-transform: uppercase; letter-spacing: .08em; font-size: 13px; color: var(--gris); }
+.duel .centre .tot { font-family: var(--titre); font-weight: 800; font-size: 18px; }
+.duel .centre .tot span { padding: 0 6px; border-radius: 2px; }
+.duel .vide-n { color: var(--gris-2); font-size: 13px; }
+/* La forme : une case par joueur, ce match contre sa moyenne de la saison */
+.forme { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.tuile { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; background: var(--panneau-2); border-radius: 3px; padding: 8px 10px; border-left: 4px solid var(--gris-2); }
+.tuile.up { border-left-color: var(--vert); } .tuile.down { border-left-color: var(--rouge); }
+.tuile .mini { width: 38px; height: 38px; margin: 0; grid-row: span 2; }
+.tuile .nm { font-weight: 600; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tuile .moy { font-size: 12px; color: var(--gris); }
+.tuile .note { grid-row: 1; grid-column: 3; }
+.tuile .ecart { grid-row: 2; grid-column: 3; text-align: center; font-family: var(--titre); font-weight: 800; font-size: 15px; }
+.tuile.up .ecart { color: var(--vert); } .tuile.down .ecart { color: var(--rouge); } .tuile .ecart { color: var(--gris); }
+.legende-saison { margin-top: 10px; color: var(--gris); font-size: 12px; }
 .tableau-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; min-width: 680px; font-size: 14px; }
 th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--filet); white-space: nowrap; }
@@ -212,10 +240,10 @@ footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
   .pion { width: 64px; } .pion .tete-j { width: 36px; height: 36px; } .pion .n { font-size: 13px; left: calc(100% - 10px); } .pion .nom { font-size: 11px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .chiffres .barres i, .preuve .jauge span, .attr .jauge span { animation: pousse .8s ease-out both; }
+  .chiffres .barres i { animation: pousse .8s ease-out both; }
   @keyframes pousse { from { transform: scaleX(.05); } to { transform: none; } }
   .chiffres .barres span:first-child i { transform-origin: right; }
-  .chiffres .barres span:last-child i, .preuve .jauge span, .attr .jauge span { transform-origin: left; }
+  .chiffres .barres span:last-child i { transform-origin: left; }
 }
 </style>
 </head>
@@ -266,14 +294,14 @@ footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
 
   <div class="bas">
   <div class="dossiers">
-    <section class="panneau"><div class="tete"><h2>Un contre un</h2><span>Dribbles réussis</span></div><div class="corps"><svg id="graph-dribbles" viewBox="0 0 360 190" role="img" aria-label="Dribbles réussis par joueur"></svg></div></section>
-    <section class="panneau"><div class="tete"><h2>Forme</h2><span>Match d'avant → ce match</span></div><div class="corps"><svg id="graph-forme" viewBox="0 0 360 190" role="img" aria-label="Évolution des notes"></svg><div class="legende" id="forme-legende"></div></div></section>
+    <section class="panneau"><div class="tete"><h2>Les duels du match</h2><span>Le meilleur de chaque camp</span></div><div class="corps"><div class="duels" id="duels"></div></div></section>
+    <section class="panneau"><div class="tete"><h2>Forme</h2><span>Ce match face à sa moyenne</span></div><div class="corps"><div class="forme" id="forme"></div><div class="legende-saison" id="forme-legende"></div></div></section>
   </div>
 
   <section class="panneau">
     <div class="tete"><h2>Le vestiaire</h2><span>Tous les joueurs utilisés</span></div>
     <div class="tableau-wrap"><table>
-      <thead><tr><th>Joueur</th><th>Poste</th><th class="n">Match d'avant</th><th class="n">Ce match</th><th>Tendance</th><th>Ce qui ressort</th></tr></thead>
+      <thead><tr><th>Joueur</th><th>Poste</th><th class="n">Moy. saison</th><th class="n">Ce match</th><th>Tendance</th><th>Ce qui ressort</th></tr></thead>
       <tbody id="vestiaire"></tbody>
     </table></div>
   </section>
@@ -447,11 +475,11 @@ function filDuMatch() {
 // ---------------------------------------------------------------- les points du staff (au niveau de ton adjoint)
 function points() {
   const n = D.niveau, r = RANGS[n], elite = n === "elite", modeste = n === "modeste";
-  const liste = D.constats.filter(c => RANGS[c.min] <= r && c.texte[n] && c.id !== "bilan");
+  // Le bilan et les buts sont déjà dans le journal du staff.
+  const liste = D.constats.filter(c => RANGS[c.min] <= r && c.texte[n] && c.id !== "bilan" && c.id !== "les-buts");
   document.getElementById("points").innerHTML = liste.map(c => {
     const preuves = !c.preuves.length ? "" : `<div class="preuves">${c.preuves.filter(p => elite || !p.elite).slice(0, modeste ? 1 : 4).map(p => `
-      <div class="preuve"><span>${echap(p.l)}</span><b class="num">${echap(elite ? p.v : arrondi(p.v))}</b>
-        <div class="jauge" aria-hidden="true"><span style="width:${Math.round(Math.max(0, Math.min(1, p.p)) * 100)}%"></span></div></div>`).join("")}</div>`;
+      <div class="preuve">${valeurPreuve(p, elite)}<span>${echap(p.l.replace(/\s*·\s*note( de l'adjoint)?$/i, ""))}</span></div>`).join("")}</div>`;
     let propo = "";
     if (c.propo && (!modeste || c.propo.consigne)) {
       const retenu = plan.some(x => x.id === c.id);
@@ -463,6 +491,12 @@ function points() {
   document.getElementById("compte").textContent = `${liste.length} point${liste.length > 1 ? "s" : ""}`;
   document.getElementById("manque").textContent = D.remarquesManquees > 0
     ? `Un adjoint plus expérimenté aurait creusé ${D.remarquesManquees} point${D.remarquesManquees > 1 ? "s" : ""} de plus (comparaisons entre matchs, choix d'effectif).` : "";
+}
+// Une note s'affiche comme dans le vestiaire (pastille de couleur) ; le reste en gros chiffres.
+function valeurPreuve(p, elite) {
+  const note = /·\s*note( de l'adjoint)?$/i.test(p.l) && /^\d+,\d$/.test(p.v);
+  if (note) { const x = parseFloat(p.v.replace(",", ".")); return `<b class="note ${classe(x)}">${echap(p.v)}</b>`; }
+  return `<b class="num">${echap(elite ? p.v : arrondi(p.v))}</b>`;
 }
 function arrondi(v) {
   if (/→/.test(v)) return v.replace(/(\d+),(\d)/g, (m, a) => a);
@@ -476,8 +510,8 @@ function staff() {
   document.getElementById("staff").innerHTML = `
     <div class="haut"><div class="ecusson">${echap(initiales(a.nom) || "A")}</div>
       <div><div class="role">Entraîneur adjoint</div><h3>${echap(a.nom)}</h3><span class="niv">${echap(NIVEAUX[a.niveau] || a.niveau)}</span></div></div>
-    ${a.attributs.map(([l, v]) => { const x = +v, c = x >= 15 ? "var(--vert)" : x >= 10 ? "var(--jaune)" : "var(--rouge)";
-      return `<div class="attr"><span>${echap(l)}</span><b class="num" style="color:${c}">${x}</b><div class="jauge"><span style="width:${x * 5}%;background:${c}"></span></div></div>`; }).join("")}`;
+    <div class="attrs">${a.attributs.map(([l, v]) => { const x = +v, c = x >= 15 ? "var(--vert)" : x >= 10 ? "var(--jaune)" : "var(--rouge)";
+      return `<div class="attr"><span>${echap(l)}</span><b class="num" style="background:${c}${x < 10 ? ";color:#fff" : ""}">${x}</b></div>`; }).join("")}</div>`;
 }
 
 function rendrePlan() {
@@ -496,37 +530,43 @@ document.addEventListener("click", async e => {
 });
 
 // ---------------------------------------------------------------- dossiers et vestiaire
-function graphDribbles(c) {
-  const svg = document.getElementById("graph-dribbles"), L = D.dribbles;
-  if (!L.length) { svg.outerHTML = `<div class="vide-p">Aucun dribble réussi dans ce match.</div>`; return; }
-  const x0 = 122, x1 = 330, max = Math.max(5, Math.ceil(Math.max(...L.map(d => d.v)) / 5) * 5), h = 22, y0 = 8, X = v => x0 + (v / max) * (x1 - x0);
-  let s = "";
-  for (let t = 0; t <= max; t += 5) s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0 - 2}" y2="${y0 + L.length * (h + 6)}" stroke="#3a3f4a"/><text x="${X(t)}" y="${y0 + L.length * (h + 6) + 14}" text-anchor="middle">${t}</text>`;
-  L.forEach((d, i) => {
-    const y = y0 + i * (h + 6);
-    s += `<text x="${x0 - 8}" y="${y + h / 2 + 4}" text-anchor="end" class="${d.nous ? "fort" : ""}">${echap(d.nom)}</text><rect x="${x0}" y="${y}" width="${Math.max(1, X(d.v) - x0)}" height="${h}" rx="2" fill="${d.nous ? c.nous : c.eux}"/><text x="${X(d.v) + 6}" y="${y + h / 2 + 4}" class="fort">${d.v}</text>`;
-  });
-  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * (h + 6) + 20}`); svg.innerHTML = s;
+function duels(c) {
+  const L = D.duels || [];
+  const zone = document.getElementById("duels");
+  if (!L.length) { zone.innerHTML = `<div class="vide-p">Pas assez de données sur ce match.</div>`; return; }
+  const qui = (nom, id, v, eux, gagne) => !nom ? `<div class="qui ${eux ? "eux" : ""}"><span class="vide-n">Personne</span></div>`
+    : `<div class="qui ${eux ? "eux" : ""} ${gagne ? "gagne" : ""}"><span class="mini">${visage({ id, nom })}</span><span class="nm">${echap(nom)}</span><span class="val num">${v}</span></div>`;
+  zone.innerHTML = L.map(d => {
+    const nous = d.totalNous > d.totalEux, eux = d.totalEux > d.totalNous;
+    const fond = (gagne, coul) => gagne ? `background:${coul};color:${lumi(coul) > .35 ? "#111" : "#fff"}` : "color:var(--gris)";
+    return `<div class="duel">${qui(d.nomNous, d.idNous, d.nous, false, d.nous >= d.eux)}
+      <div class="centre"><div class="lib">${echap(d.libelle)}</div><div class="tot num"><span style="${fond(nous, c.nous)}">${d.totalNous}</span> – <span style="${fond(eux, c.eux)}">${d.totalEux}</span></div></div>
+      ${qui(d.nomEux, d.idEux, d.eux, true, d.eux >= d.nous)}</div>`;
+  }).join("");
 }
-function graphForme(c) {
-  const svg = document.getElementById("graph-forme"), L = D.joueurs.filter(j => j.avant != null).slice(0, 9);
-  if (!L.length) { svg.outerHTML = `<div class="vide-p">La comparaison apparaîtra après le prochain match.</div>`; return; }
-  const notes = L.flatMap(j => [j.avant, j.apres]), min = Math.floor(Math.min(6, ...notes)), max = Math.ceil(Math.max(8, ...notes));
-  const x0 = 122, x1 = 336, h = 22, y0 = 4, X = v => x0 + ((v - min) / (max - min)) * (x1 - x0);
-  let s = "";
-  for (let t = min; t <= max; t++) s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y0}" y2="${y0 + L.length * h}" stroke="#3a3f4a"/><text x="${X(t)}" y="${y0 + L.length * h + 14}" text-anchor="middle">${t}</text>`;
-  L.forEach((j, i) => {
-    const y = y0 + i * h + h / 2, monte = j.apres >= j.avant;
-    s += `<text x="${x0 - 8}" y="${y + 4}" text-anchor="end">${echap(j.nom)}</text><line x1="${X(j.avant)}" x2="${X(j.apres)}" y1="${y}" y2="${y}" stroke="${monte ? "#3fbf6f" : "#e25555"}" stroke-width="3"/><circle cx="${X(j.avant)}" cy="${y}" r="4.5" fill="#7d8492"/><circle cx="${X(j.apres)}" cy="${y}" r="5.5" fill="${c.nous}"/>`;
-  });
-  svg.setAttribute("viewBox", `0 0 360 ${y0 + L.length * h + 22}`); svg.innerHTML = s;
-  document.getElementById("forme-legende").innerHTML = `<span><i style="background:#7d8492"></i>${echap(D.libellePrecedent)}</span><span><i style="background:${c.nous}"></i>Ce match</span>`;
+function forme() {
+  const L = D.joueurs.filter(j => j.moyenne != null).sort((a, b) => (b.apres - b.moyenne) - (a.apres - a.moyenne));
+  const nouveaux = D.joueurs.filter(j => j.moyenne == null);
+  const zone = document.getElementById("forme");
+  if (!L.length) {
+    zone.innerHTML = `<div class="vide-p">Premier match de la saison${D.competition ? ` en ${echap(D.competition)}` : ""} : la comparaison viendra au prochain.</div>`;
+  } else {
+    zone.innerHTML = L.map(j => {
+      const e = j.apres - j.moyenne, sens = e >= .3 ? "up" : e <= -.3 ? "down" : "eq";
+      const ecart = sens === "eq" ? "=" : (e > 0 ? "+" : "−") + fmt(Math.abs(e));
+      return `<div class="tuile ${sens}"><span class="mini">${visage(j)}</span><span class="nm">${echap(j.nom)}</span><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span>
+        <span class="moy">moy. ${fmt(j.moyenne)} · ${j.matchsSaison} match${j.matchsSaison > 1 ? "s" : ""}</span><span class="ecart num">${ecart}</span></div>`;
+    }).join("");
+  }
+  document.getElementById("forme-legende").textContent = (D.libelleSaison || "Moyenne de la saison")
+    + (nouveaux.length && L.length ? ` · Premier match pour ${nouveaux.map(j => j.nom).join(", ")}.` : ".");
 }
 function vestiaire() {
   document.getElementById("vestiaire").innerHTML = D.joueurs.map(j => {
-    const t = j.avant == null ? `<span class="tend eq">—</span>` : j.apres - j.avant >= .3 ? `<span class="tend up">▲ ${fmt(j.apres - j.avant)}</span>` : j.avant - j.apres >= .3 ? `<span class="tend down">▼ ${fmt(j.avant - j.apres)}</span>` : `<span class="tend eq">= stable</span>`;
+    const m = j.moyenne;
+    const t = m == null ? `<span class="tend eq">—</span>` : j.apres - m >= .3 ? `<span class="tend up">▲ ${fmt(j.apres - m)}</span>` : m - j.apres >= .3 ? `<span class="tend down">▼ ${fmt(m - j.apres)}</span>` : `<span class="tend eq">= dans sa moyenne</span>`;
     return `<tr><td><span class="mini">${visage(j)}</span><b>${echap(j.nom)}</b></td><td>${echap(j.poste)}</td>
-      <td class="n">${j.avant == null ? "—" : `<span class="note ${classe(j.avant)}">${fmt(j.avant)}</span>`}</td><td class="n"><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span></td>
+      <td class="n">${m == null ? "—" : `<span class="note ${classe(m)}">${fmt(m)}</span>`}</td><td class="n"><span class="note ${classe(j.apres)}">${fmt(j.apres)}</span></td>
       <td>${t}</td><td style="white-space:normal;min-width:240px;color:var(--gris)">${echap(j.fait)}</td></tr>`;
   }).join("");
 }
@@ -535,7 +575,7 @@ function vestiaire() {
   if (!D) { document.body.innerHTML = "<p style='padding:24px;color:#fff'>Ce rapport s'ouvre depuis l'application Adjoint FM.</p>"; return; }
   await chargerPlan();
   const c = couleurs();
-  club(c); journal(); chiffres(); cartes(); compo(); filDuMatch(); points(); staff(); rendrePlan(); graphDribbles(c); graphForme(c); vestiaire();
+  club(c); journal(); chiffres(); cartes(); compo(); filDuMatch(); points(); staff(); rendrePlan(); duels(c); forme(); vestiaire();
   document.getElementById("pied").textContent = `Rapport rédigé par ${D.adjoint ? D.adjoint.nom : D.nomAdjoint} à partir de l'historique de tes matchs (${D.matchsCompares} match${D.matchsCompares > 1 ? "s" : ""} comparé${D.matchsCompares > 1 ? "s" : ""}). Chiffres tirés du commentaire du match ; notes de l'adjoint.`;
 })();
 </script>

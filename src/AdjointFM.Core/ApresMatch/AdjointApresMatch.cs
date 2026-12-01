@@ -71,11 +71,20 @@ public sealed record DebriefApresMatch
     public List<DribbleDebrief> Dribbles { get; init; } = new();
     public string LibellePrecedent { get; init; } = "";
     public int MatchsCompares { get; init; }
+    /// <summary>Contre quoi on compare la note de chaque joueur (sa moyenne de la saison dans la compétition du match).</summary>
+    public string LibelleSaison { get; init; } = "";
+    /// <summary>Qui a gagné chaque compartiment : notre meilleur contre leur meilleur.</summary>
+    public List<DuelDebrief> Duels { get; init; } = new();
 }
 
 /// <summary>Code : poste brut (« DC », « BT »…) pour le placer sur le terrain ; Titulaire : parmi les onze les plus utilisés.</summary>
 public sealed record JoueurDebrief(string Nom, string Poste, double? Avant, double Apres, string Fait,
-    string Code = "", int Numero = 0, bool Titulaire = false, int Minutes = 0, string Id = "");
+    string Code = "", int Numero = 0, bool Titulaire = false, int Minutes = 0, string Id = "",
+    double? Moyenne = null, int MatchsSaison = 0);
+
+/// <summary>Un compartiment du match (dribbles, duels…) : le total de chaque équipe et son meilleur joueur.</summary>
+public sealed record DuelDebrief(string Libelle, int TotalNous, int TotalEux,
+    string NomNous, string IdNous, int Nous, string NomEux, string IdEux, int Eux);
 
 /// <summary>Une ligne du face-à-face (comme à la télé) : valeurs brutes et texte affiché.</summary>
 public sealed record FaceAFace(string Libelle, double Nous, double Eux, string TexteNous, string TexteEux);
@@ -163,11 +172,64 @@ public static class AdjointApresMatch
             }),
             RemarquesManquees = constats.Count(c => !c.VisiblePar(niveau)),
             Constats = constats,
-            Joueurs = Vestiaire(m, precedent),
+            Joueurs = Vestiaire(m, precedent, Saison(m, historique)),
             Dribbles = Dribbles(m),
             LibellePrecedent = precedent == null ? "" : $"{precedent.ButsPour}-{precedent.ButsContre} contre {precedent.Adversaire}",
             MatchsCompares = avant.Count,
+            LibelleSaison = LibelleSaison(m),
+            Duels = DuelsDe(m),
         };
+    }
+
+    // ------------------------------------------------------------------ la saison
+
+    /// <summary>Une saison commence le 1er juillet.</summary>
+    internal static DateTime DebutSaison(DateTime d) => new(d.Month >= 7 ? d.Year : d.Year - 1, 7, 1);
+
+    /// <summary>
+    /// Les matchs d'avant, dans la même saison et la même compétition que ce match. Les vieux matchs
+    /// enregistrés sans compétition comptent (c'est presque toujours le championnat).
+    /// </summary>
+    internal static List<ResumeMatch> Saison(ResumeMatch m, IReadOnlyList<ResumeMatch> historique)
+    {
+        var debut = DebutSaison(m.Date);
+        return historique.Where(x => x.MatchId != m.MatchId && x.Date <= m.Date && x.Date >= debut
+                && (string.IsNullOrEmpty(m.Competition) || string.IsNullOrEmpty(x.Competition) || x.Competition == m.Competition))
+            .ToList();
+    }
+
+    private static string LibelleSaison(ResumeMatch m)
+    {
+        var debut = DebutSaison(m.Date);
+        string saison = $"saison {debut.Year}-{debut.Year + 1}";
+        return string.IsNullOrEmpty(m.Competition) ? $"Moyenne de la {saison}" : $"Moyenne en {m.Competition}, {saison}";
+    }
+
+    // ------------------------------------------------------------------ les duels du match
+
+    private static List<DuelDebrief> DuelsDe(ResumeMatch m)
+    {
+        var liste = new List<DuelDebrief>();
+        void Duel(string libelle, Func<JoueurResume, int> v)
+        {
+            var nous = m.Joueurs.Where(j => j.Camp == Camp.Nous).ToList();
+            var eux = m.Joueurs.Where(j => j.Camp == Camp.Adversaire).ToList();
+            int tn = nous.Sum(v), te = eux.Sum(v);
+            if (tn + te == 0)
+                return;
+            var bn = nous.OrderByDescending(v).ThenByDescending(j => j.Note).FirstOrDefault();
+            var be = eux.OrderByDescending(v).ThenByDescending(j => j.Note).FirstOrDefault();
+            liste.Add(new DuelDebrief(libelle, tn, te,
+                bn != null && v(bn) > 0 ? bn.Nom : "", bn?.Id ?? "", bn == null ? 0 : v(bn),
+                be != null && v(be) > 0 ? be.Nom : "", be?.Id ?? "", be == null ? 0 : v(be)));
+        }
+        Duel("Dribbles réussis", j => j.DribblesReussis);
+        Duel("Duels gagnés", j => j.DuelsGagnes);
+        Duel("Ballons récupérés", j => j.Interceptions);
+        Duel("Passes clés", j => j.PassesCles);
+        Duel("Tirs cadrés", j => j.TirsCadres);
+        Duel("Arrêts", j => j.Arrets);
+        return liste;
     }
 
     // ------------------------------------------------------------------ outils
@@ -592,7 +654,7 @@ public static class AdjointApresMatch
 
     // ------------------------------------------------------------------ dossiers
 
-    private static List<JoueurDebrief> Vestiaire(ResumeMatch m, ResumeMatch? avant)
+    private static List<JoueurDebrief> Vestiaire(ResumeMatch m, ResumeMatch? avant, List<ResumeMatch> saison)
     {
         // Les onze qui ont le plus joué (pour le terrain).
         var titulaires = Nous(m).OrderByDescending(j => j.Minutes).ThenByDescending(j => j.Poste == "GB").Take(11).Select(j => j.Id).ToHashSet();
@@ -602,8 +664,10 @@ public static class AdjointApresMatch
                 var p = avant == null ? null : Dans(avant, j.Id);
                 string fait = string.Join(", ", j.Positifs.Take(2));
                 if (j.Negatifs.Count > 0) fait += (fait.Length > 0 ? " · " : "") + string.Join(", ", j.Negatifs.Take(2));
+                var notes = saison.Select(x => Dans(x, j.Id)).Where(x => x != null && AJoue(x) && x.Note > 0).Select(x => x!.Note).ToList();
                 return new JoueurDebrief(j.Nom, PosteLisible(j.Poste), p != null && AJoue(p) ? p.Note : null, j.Note, fait,
-                    j.Poste, j.Numero, titulaires.Contains(j.Id), j.Minutes, j.Id);
+                    j.Poste, j.Numero, titulaires.Contains(j.Id), j.Minutes, j.Id,
+                    notes.Count > 0 ? Math.Round(notes.Average(), 2) : null, notes.Count);
             })
             .ToList();
     }
