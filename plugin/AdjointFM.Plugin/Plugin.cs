@@ -95,8 +95,8 @@ public sealed class ComportementAdjoint : MonoBehaviour
             return;
         }
 
-        // L'espion du centre de données ne note rien pendant un match en direct.
-        EspionCentreDeDonnees.HorsMatch = etat == null || etat.Termine;
+        // L'espion du centre de données note la minute du match sur chaque relevé.
+        EspionCentreDeDonnees.MinuteDuMatch = etat == null ? -1 : etat.Minute;
 
         if (etat == null)
         {

@@ -26,18 +26,19 @@ internal static class EspionCentreDeDonnees
 {
     private static StreamWriter? _fichier;
     private static int _lignes;
-    private const int MaxLignes = 1500;
+    private const int MaxLignes = 4000;
 
     /// <summary>Le dernier « Bindings » vu (pour relire la donnée liée à un composant).</summary>
     internal static Bindings? DernieresLiaisons;
 
-    /// <summary>Faux pendant un match en direct (on ne note rien qui ralentirait le match).</summary>
-    internal static volatile bool HorsMatch = true;
+    /// <summary>La minute du match en direct (-1 hors match) : notée sur chaque relevé pour suivre l'évolution.</summary>
+    internal static volatile int MinuteDuMatch = -1;
 
     private static readonly Dictionary<IntPtr, float> ProchainRelevé = new();
     private static readonly HashSet<string> DejaNotes = new();
     private static readonly Dictionary<IntPtr, bool> TypesAnalyse = new();
     private static readonly Dictionary<string, int> NotesParChemin = new();
+    private static readonly Dictionary<string, float> DernierParChemin = new();
 
     private static readonly string[] MotsAnalyse =
     {
@@ -93,7 +94,7 @@ internal static class EspionCentreDeDonnees
         float maintenant = Time.unscaledTime;
         if (ProchainRelevé.TryGetValue(cle, out float prochain) && maintenant < prochain)
             return false;
-        ProchainRelevé[cle] = maintenant + 3f;
+        ProchainRelevé[cle] = maintenant + 3f; // en match, la carte est relevée à nouveau dès qu'elle change
         return true;
     }
 
@@ -204,11 +205,15 @@ internal static class EspionCentreDeDonnees
 
     // ------------------------------------------------------------------ 2. les données d'analyse écrites pour l'interface
 
-    /// <summary>Appelé par l'espion des écritures (Bindings.SetInternal), seulement hors match en direct.</summary>
+    /// <summary>
+    /// Appelé par l'espion des écritures (Bindings.SetInternal), en match comme hors match. Chaque
+    /// chemin est noté au plus 20 fois, et pas plus d'une fois toutes les 30 secondes (pour suivre
+    /// l'évolution pendant le match sans ralentir le jeu).
+    /// </summary>
     internal static void ObserverEcriture(Bindings liaisons, ulong cle, TypedValue? valeur)
     {
         DernieresLiaisons = liaisons;
-        if (!HorsMatch || _lignes >= MaxLignes || valeur == null)
+        if (_lignes >= MaxLignes || valeur == null)
             return;
         try
         {
@@ -228,9 +233,11 @@ internal static class EspionCentreDeDonnees
             string type = objet.GetIl2CppType().Name;
             string chemin = liaisons.m_nodes != null && liaisons.m_nodes.TryGetValue(cle, out var noeud) && noeud != null ? Chemin(noeud) : $"clé {cle}";
             NotesParChemin.TryGetValue(chemin, out int deja);
-            if (deja >= 3)
+            float maintenant = Time.unscaledTime;
+            if (deja >= 20 || (DernierParChemin.TryGetValue(chemin, out float dernier) && maintenant - dernier < 30f))
                 return;
             NotesParChemin[chemin] = deja + 1;
+            DernierParChemin[chemin] = maintenant;
             Noter($"DONNÉE {type} | {chemin} = {Decrire(valeur, 0)}");
         }
         catch (Exception)
@@ -322,7 +329,8 @@ internal static class EspionCentreDeDonnees
         // Le même contenu n'est noté qu'une fois (FM redessine souvent).
         if (!DejaNotes.Add(texte))
             return;
-        Ecrire($"{System.DateTime.Now:HH:mm:ss} {texte}");
+        int minute = MinuteDuMatch;
+        Ecrire($"{System.DateTime.Now:HH:mm:ss}{(minute >= 0 ? $" [match {minute}']" : "")} {texte}");
         _lignes++;
     }
 
