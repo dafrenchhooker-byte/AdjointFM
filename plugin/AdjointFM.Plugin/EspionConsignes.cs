@@ -35,6 +35,8 @@ internal static class EspionConsignes
             // viennent de l'interface (option UpdateHandler = « transmettre au jeu »).
             var ecriture = AccessTools.Method(typeof(Bindings), nameof(Bindings.SetInternal));
             harmony.Patch(ecriture, prefix: new HarmonyMethod(typeof(EspionConsignes), nameof(AvantEcriture)));
+            // v8 : le centre de données (cartes de chaleur, des passes, positions moyennes, xG…).
+            EspionCentreDeDonnees.Installer(harmony);
             // Espions v6 (nœuds de la tactique) et v7 (pont du jeu) : recherches terminées, coupés
             // (ils alourdissaient FM et le fichier). Pour les relancer : EspionPont.Installer(harmony)
             // et RechercheV6 = true.
@@ -111,6 +113,9 @@ internal static class EspionConsignes
                 if (cheminV6.Contains("/Tactic/") || cheminV6.EndsWith("/Tactic"))
                     DetaillerTactique(__instance, key.m_key, cheminV6, value, flags);
             }
+
+            // v8 : données d'analyse du centre de données (hors match en direct uniquement).
+            EspionCentreDeDonnees.ObserverEcriture(__instance, key.m_key, value);
 
             if (((int)flags & (int)Bindings.SetFlags.UpdateHandler) == 0)
                 return;

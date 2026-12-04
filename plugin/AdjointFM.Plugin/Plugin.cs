@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.9.0";
+    public const string Version = "0.9.1";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -94,6 +94,9 @@ public sealed class ComportementAdjoint : MonoBehaviour
             _erreurSignalee = true;
             return;
         }
+
+        // L'espion du centre de données ne note rien pendant un match en direct.
+        EspionCentreDeDonnees.HorsMatch = etat == null || etat.Termine;
 
         if (etat == null)
         {
