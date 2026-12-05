@@ -40,10 +40,25 @@ public sealed class HistoriqueMatchs
             CouleurEux = fin.Adversaire.Couleur,
             CouleurEux2 = fin.Adversaire.CouleurSecondaire,
             Faits = FaitsDe(fin),
+            Centre = fin.Centre is { Vide: false } c ? c : Matchs.FirstOrDefault(m => m.MatchId == fin.MatchId)?.Centre,
         };
         Matchs.RemoveAll(m => m.MatchId == resume.MatchId);
         Matchs.Add(resume);
         return resume;
+    }
+
+    /// <summary>
+    /// Ajoute au match les données du centre de données lues après coup (carte des passes
+    /// ouverte après le coup de sifflet…). Renvoie faux si le match n'est pas dans l'historique.
+    /// </summary>
+    public bool AjouterCentre(string matchId, AdjointFM.Core.Centre.DonneesCentre donnees)
+    {
+        int i = Matchs.FindIndex(m => m.MatchId == matchId);
+        if (i < 0)
+            return false;
+        var m = Matchs[i];
+        Matchs[i] = m with { Centre = (m.Centre ?? new AdjointFM.Core.Centre.DonneesCentre()).Avec(donnees) };
+        return true;
     }
 
     /// <summary>Les N derniers matchs, du plus récent au plus ancien.</summary>
@@ -137,6 +152,9 @@ public sealed record ResumeMatch
 
     /// <summary>L'adjoint de ce match (son niveau décide de ce qu'il dit au débrief).</summary>
     public AdjointFM.Core.Adjoint.ProfilAdjoint? Adjoint { get; init; }
+
+    /// <summary>Ce que le mod a lu dans le centre de données de FM (classement, xG, zones, passes).</summary>
+    public AdjointFM.Core.Centre.DonneesCentre? Centre { get; init; }
 
     public string Resultat => ButsPour > ButsContre ? "Victoire" : ButsPour < ButsContre ? "Défaite" : "Nul";
 }

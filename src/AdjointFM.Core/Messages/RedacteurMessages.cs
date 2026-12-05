@@ -713,6 +713,8 @@ public sealed class RedacteurMessages
         TypeProbleme.GardienDecisif => "On concède trop",
         TypeProbleme.JoueurAbsent => "Il faut le remettre dans le match",
         TypeProbleme.ErreursIndividuelles => "Il faut le rassurer",
+        TypeProbleme.Territoire => "Il faut sortir de notre camp",
+        TypeProbleme.ScoreTrompeur => "Le score ne dit pas tout",
         _ => "Il faut réagir",
     };
 
@@ -758,6 +760,8 @@ public sealed class RedacteurMessages
         TypeProbleme.GardienDecisif => "Notre gardien nous sauve",
         TypeProbleme.JoueurAbsent => "Joueur absent",
         TypeProbleme.ErreursIndividuelles => "Joueur fébrile",
+        TypeProbleme.Territoire => "Enfermés dans notre camp",
+        TypeProbleme.ScoreTrompeur => "Le score trompe",
         _ => "Adjoint",
     };
 

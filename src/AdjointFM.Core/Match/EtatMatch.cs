@@ -36,6 +36,9 @@ public sealed record EtatMatch
     public EtatEquipe Nous { get; init; } = new();
     public EtatEquipe Adversaire { get; init; } = new();
 
+    /// <summary>Ce que le centre de données de FM a montré jusqu'ici (zones d'action, xG, classement), ou null.</summary>
+    public AdjointFM.Core.Centre.DonneesCentre? Centre { get; init; }
+
     /// <summary>Tous les événements depuis le coup d'envoi.</summary>
     public IReadOnlyList<EvenementMatch> Evenements { get; init; } = Array.Empty<EvenementMatch>();
 

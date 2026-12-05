@@ -35,6 +35,8 @@ public static class ReglesAvancees
         new RegleJoueurAbsent(),
         new RegleErreursIndividuelles(),
         new RegleFinisseurMaladroit(),
+        new RegleTerritoire(),
+        new RegleScoreTrompeur(),
     };
 
     internal static double Taux(StatsEquipe s) => s.PassesTentees == 0 ? 0 : (double)s.PassesReussies / s.PassesTentees;

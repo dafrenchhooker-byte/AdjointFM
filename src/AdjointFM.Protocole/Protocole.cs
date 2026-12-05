@@ -29,6 +29,12 @@ public sealed record MessageProtocole
 
     public EtatMatch? Etat { get; init; }
 
+    /// <summary>
+    /// Plugin → application, « centre » : ce que le mod a lu dans le centre de données de FM
+    /// (classement, xG, zones d'action, carte des passes…), pour le match MatchId.
+    /// </summary>
+    public AdjointFM.Core.Centre.DonneesCentre? Centre { get; init; }
+
     /// <summary>Texte libre (version du plugin, message d'erreur, texte de la bulle…).</summary>
     public string? Texte { get; init; }
 

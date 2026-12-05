@@ -75,6 +75,8 @@ public sealed record DebriefApresMatch
     public string LibelleSaison { get; init; } = "";
     /// <summary>Qui a gagné chaque compartiment : notre meilleur contre leur meilleur.</summary>
     public List<DuelDebrief> Duels { get; init; } = new();
+    /// <summary>Ce que le centre de données de FM a montré (classement, xG, zones, passes, positions).</summary>
+    public AdjointFM.Core.Centre.DonneesCentre? Centre { get; init; }
 }
 
 /// <summary>Code : poste brut (« DC », « BT »…) pour le placer sur le terrain ; Titulaire : parmi les onze les plus utilisés.</summary>
@@ -134,6 +136,10 @@ public static class AdjointApresMatch
         Ajouter(ApresMatchPro.Discipline(m));
         Ajouter(ApresMatchPro.Contres(m));
         Ajouter(FinDeMatch(m));
+        Ajouter(ApresMatchCentre.XgParPeriode(m));
+        Ajouter(ApresMatchCentre.Territoire(m));
+        Ajouter(ApresMatchCentre.PlaqueTournante(m));
+        Ajouter(ApresMatchCentre.Bloc(m));
         Ajouter(Finition(m, avant.FirstOrDefault()));
         foreach (var c in Recurrents(m, avant).Take(2)) constats.Add(c);
         Ajouter(Forme(m, avant));
@@ -178,6 +184,7 @@ public static class AdjointApresMatch
             MatchsCompares = avant.Count,
             LibelleSaison = LibelleSaison(m),
             Duels = DuelsDe(m),
+            Centre = m.Centre,
         };
     }
 

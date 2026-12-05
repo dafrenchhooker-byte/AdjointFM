@@ -244,6 +244,7 @@ internal static class LecteurFM
                     if (paire.Value?.Get()?.TryCast<SI.Core.Record>() is { } sous && LireLibelle(sous))
                         break;
             RechercheClassement.Observer(fiche);
+            LecteurCentre.ObserverFiche(fiche);
         }
         catch (Exception)
         {

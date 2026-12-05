@@ -19,7 +19,7 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.9.1";
+    public const string Version = "0.9.2";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
 
@@ -44,6 +44,8 @@ public sealed class ComportementAdjoint : MonoBehaviour
     private int _derniereMinute = -1;
     private bool _finEnvoyee;
     private string? _matchId;
+    private string? _dernierMatchId;
+    private float _prochainCentre;
     private bool _erreurSignalee;
 
     public ComportementAdjoint(IntPtr pointeur) : base(pointeur) { }
@@ -98,6 +100,14 @@ public sealed class ComportementAdjoint : MonoBehaviour
         // L'espion du centre de données note la minute du match sur chaque relevé.
         EspionCentreDeDonnees.MinuteDuMatch = etat == null ? -1 : etat.Minute;
 
+        if (etat != null && etat.MatchId != _dernierMatchId)
+        {
+            // Nouveau match : le classement d'avant le coup d'envoi est figé.
+            LecteurCentre.NouveauMatch();
+            EspionCentreDeDonnees.OublierComposants();
+        }
+        EnvoyerCentre(etat);
+
         if (etat == null)
         {
             if (_matchId != null)
@@ -109,6 +119,7 @@ public sealed class ComportementAdjoint : MonoBehaviour
         if (etat.MatchId != _matchId)
         {
             _matchId = etat.MatchId;
+            _dernierMatchId = etat.MatchId;
             _derniereMinute = -1;
             _finEnvoyee = false;
             AppliquerConsignes.NouveauMatch();
@@ -128,6 +139,36 @@ public sealed class ComportementAdjoint : MonoBehaviour
             _derniereMinute = Math.Max(_derniereMinute, etat.Minute);
             _finEnvoyee = etat.Termine;
             _client.Envoyer(new MessageProtocole { Type = "etat", Etat = etat, Date = LecteurFM.LireDateDuJeu() });
+        }
+    }
+
+    /// <summary>
+    /// Toutes les deux secondes : ce que le centre de données de FM a montré pour ce match (classement,
+    /// xG, zones d'action, passes, positions) part vers l'application. Après le coup de sifflet, on continue
+    /// pour le dernier match (la carte des passes s'ouvre souvent après le match).
+    /// </summary>
+    private void EnvoyerCentre(EtatMatch? etat)
+    {
+        if (Time.unscaledTime < _prochainCentre)
+            return;
+        _prochainCentre = Time.unscaledTime + 2f;
+        try
+        {
+            if (etat != null)
+            {
+                LecteurCentre.Domicile = etat.Domicile;
+                LecteurCentre.NomNous = etat.Nous.Nom;
+                LecteurCentre.NomEux = etat.Adversaire.Nom;
+                LecteurCentre.Equipes(etat.Nous.Joueurs.Select(j => j.Id), etat.Adversaire.Joueurs.Select(j => j.Id));
+            }
+            EspionCentreDeDonnees.Relire();
+            string? match = etat?.MatchId ?? _dernierMatchId;
+            if (match != null && LecteurCentre.Prendre() is { } centre)
+                _client.Envoyer(new MessageProtocole { Type = "centre", MatchId = match, Centre = centre });
+        }
+        catch (Exception e)
+        {
+            Plugin.Journal.LogWarning($"Centre de données : {e.Message}");
         }
     }
 

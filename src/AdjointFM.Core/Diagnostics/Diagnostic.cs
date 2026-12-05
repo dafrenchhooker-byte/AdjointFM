@@ -35,6 +35,10 @@ public enum TypeProbleme
     GardienDecisif,
     JoueurAbsent,
     ErreursIndividuelles,
+
+    // Lu dans le centre de données de FM (zones d'action, courbe des xG).
+    Territoire,
+    ScoreTrompeur,
 }
 
 /// <summary>

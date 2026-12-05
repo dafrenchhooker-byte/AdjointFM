@@ -12,21 +12,35 @@ using UnityEngine.UIElements;
 namespace AdjointFM.Plugin;
 
 /// <summary>
-/// Espion v8 (centre de données) : quand FM affiche une carte de chaleur, une carte des passes,
+/// Espion v9 (centre de données) : quand FM affiche une carte de chaleur, une carte des passes,
 /// les positions moyennes, les zones d'action ou la courbe des xG, on note ce qu'il dessine dans
 /// BepInEx\AdjointFM-centre-donnees.txt. Lecture seule : rien n'est modifié dans le jeu.
 ///
-/// Deux relevés :
-///  1. Les composants de dessin du centre de données (au moment où FM les dessine) : la grille de
-///     la carte de chaleur, la position et les passes de chaque joueur, les zones d'action, les xG.
-///  2. Hors match en direct, toute donnée écrite pour l'interface dont le type parle d'analyse
-///     (HeatMap, PassMap, Xg, ActionZone…), au plus quelques fois par chemin.
+/// Trois choses :
+///  1. Les composants de dessin du centre de données (au moment où FM les dessine), avec les données
+///     voisines de la carte de chaleur (pour savoir de quelle équipe ou de quel joueur elle parle).
+///     Les listes sont notées en entier.
+///  2. Hors match, chaque fiche ou liste écrite pour l'interface (centre de données de la saison),
+///     une fois par emplacement.
+///  3. La lecture utile : en match, les xG, zones, passes et positions sont transmis à LecteurCentre.
 /// </summary>
 internal static class EspionCentreDeDonnees
 {
     private static StreamWriter? _fichier;
     private static int _lignes;
     private const int MaxLignes = 4000;
+    private static int _lignesSaison;
+    private const int MaxLignesSaison = 3000, MaxParVue = 60, MaxCaracteres = 6000;
+    private static readonly Dictionary<ulong, (int Fois, float Prochain)> ClesVues = new();
+    private static readonly Dictionary<IntPtr, float> ProchaineLecture = new();
+    private static readonly Dictionary<string, int> NotesParVue = new();
+    private static readonly Dictionary<IntPtr, bool> ClassesUtiles = new();
+
+    // Les derniers composants affichés : relus régulièrement par LecteurCentre (Relire).
+    private static FMXGMatchStoryChart? _xg;
+    private static FMActionZonesPanel? _zones;
+    private static FMPassMapPanel? _passes;
+    private static FMAveragePositionsMap? _positions;
 
     /// <summary>Le dernier « Bindings » vu (pour relire la donnée liée à un composant).</summary>
     internal static Bindings? DernieresLiaisons;
@@ -36,15 +50,6 @@ internal static class EspionCentreDeDonnees
 
     private static readonly Dictionary<IntPtr, float> ProchainRelevé = new();
     private static readonly HashSet<string> DejaNotes = new();
-    private static readonly Dictionary<IntPtr, bool> TypesAnalyse = new();
-    private static readonly Dictionary<string, int> NotesParChemin = new();
-    private static readonly Dictionary<string, float> DernierParChemin = new();
-
-    private static readonly string[] MotsAnalyse =
-    {
-        "HeatMap", "PassMap", "AveragePosition", "ActionZone", "ShotMap", "Xg", "XG", "Analysis",
-        "Visualisation", "Visulisation", "DataHub", "MatchStat", "PlayerStat", "TeamStat", "Polygon", "Segment",
-    };
 
     public static void Installer(Harmony harmony)
     {
@@ -106,7 +111,8 @@ internal static class EspionCentreDeDonnees
             int lignes = __instance.m_gridCellsAlongLength, colonnes = __instance.m_gridCellsAcrossWidth;
             var texte = new StringBuilder();
             texte.Append($"CARTE DE CHALEUR {lignes}x{colonnes} | donnée = {Liee(__instance.m_bindingDataKey.m_key)}");
-            if (lignes > 0 && colonnes > 0 && lignes <= 64 && colonnes <= 64)
+            texte.Append(Voisins(__instance.m_bindingDataKey.m_key));
+            if (lignes > 0 && colonnes > 0 && lignes <= 128 && colonnes <= 128)
             {
                 texte.Append("\n    grille (longueur x largeur, intensité 0-1) :");
                 for (int l = 0; l < lignes; l++)
@@ -125,6 +131,8 @@ internal static class EspionCentreDeDonnees
     {
         try
         {
+            _passes = __instance;
+            if (PeutLire(__instance)) LecteurCentre.Passes(Valeur(__instance.m_bindingDataKey.m_key));
             if (!Pret(__instance)) return;
             var texte = new StringBuilder($"CARTE DES PASSES | donnée = {Liee(__instance.m_bindingDataKey.m_key)}");
             var points = __instance.m_playerDataPoints;
@@ -151,6 +159,8 @@ internal static class EspionCentreDeDonnees
     {
         try
         {
+            _positions = __instance;
+            if (PeutLire(__instance)) LecteurCentre.Positions(Valeur(__instance.m_bindingDataKey.m_key));
             if (!Pret(__instance)) return;
             var texte = new StringBuilder($"POSITIONS MOYENNES | donnée = {Liee(__instance.m_bindingDataKey.m_key)}");
             var points = __instance.m_playerDataPoints;
@@ -170,6 +180,8 @@ internal static class EspionCentreDeDonnees
     {
         try
         {
+            _zones = __instance;
+            if (PeutLire(__instance)) LecteurCentre.Zones(Valeur(__instance.m_bindingDataKey.m_key));
             if (!Pret(__instance)) return;
             Noter($"ZONES D'ACTION | donnée = {Liee(__instance.m_bindingDataKey.m_key)}" +
                   $"\n    domicile = {Decrire(__instance.m_homeDataRef, 0)}\n    extérieur = {Decrire(__instance.m_awayDataRef, 0)}");
@@ -181,10 +193,94 @@ internal static class EspionCentreDeDonnees
     {
         try
         {
+            _xg = __instance;
+            if (PeutLire(__instance)) LecteurCentre.Xg(Valeur(__instance.m_xgDatasetKey.m_key));
             if (!Pret(__instance)) return;
             Noter($"COURBE DES XG | donnée = {Liee(__instance.m_xgDatasetKey.m_key)}");
         }
         catch (Exception e) { Noter($"COURBE DES XG erreur : {e.Message}"); }
+    }
+
+    /// <summary>
+    /// Appelé par le plugin toutes les deux secondes : relit la donnée des composants encore affichés
+    /// et la transmet à LecteurCentre (qui ne garde que ce qui concerne le match en cours).
+    /// </summary>
+    internal static void Relire()
+    {
+        try
+        {
+            if (Affiche(_xg)) LecteurCentre.Xg(Valeur(_xg!.m_xgDatasetKey.m_key));
+            if (Affiche(_zones)) LecteurCentre.Zones(Valeur(_zones!.m_bindingDataKey.m_key));
+            if (Affiche(_passes)) LecteurCentre.Passes(Valeur(_passes!.m_bindingDataKey.m_key));
+            if (Affiche(_positions)) LecteurCentre.Positions(Valeur(_positions!.m_bindingDataKey.m_key));
+        }
+        catch (Exception)
+        {
+            // Jamais gêner le jeu.
+        }
+    }
+
+    /// <summary>Nouveau match : on oublie les composants du match précédent.</summary>
+    internal static void OublierComposants()
+    {
+        _xg = null;
+        _zones = null;
+        _passes = null;
+        _positions = null;
+    }
+
+    /// <summary>Lecture pour l'adjoint : au plus une fois par seconde et par composant.</summary>
+    private static bool PeutLire(Il2CppSystem.Object composant)
+    {
+        float maintenant = Time.unscaledTime;
+        if (ProchaineLecture.TryGetValue(composant.Pointer, out float prochaine) && maintenant < prochaine)
+            return false;
+        ProchaineLecture[composant.Pointer] = maintenant + 1f;
+        return true;
+    }
+
+    private static bool Affiche(VisualElement? composant)
+    {
+        try { return composant != null && composant.panel != null; }
+        catch (Exception) { return false; }
+    }
+
+    private static TypedValue? Valeur(ulong cle)
+    {
+        var liaisons = DernieresLiaisons;
+        if (cle == 0 || liaisons?.m_nodes == null || !liaisons.m_nodes.TryGetValue(cle, out var noeud) || noeud == null)
+            return null;
+        return noeud.Value;
+    }
+
+    /// <summary>Les données voisines de la carte de chaleur (parent et grand-parent) : de qui parle-t-elle ?</summary>
+    private static string Voisins(ulong cle)
+    {
+        try
+        {
+            var liaisons = DernieresLiaisons;
+            if (cle == 0 || liaisons?.m_nodes == null || !liaisons.m_nodes.TryGetValue(cle, out var noeud) || noeud == null)
+                return "";
+            var texte = new StringBuilder();
+            var parent = noeud.Parent;
+            for (int niveau = 1; niveau <= 2 && parent != null; niveau++, parent = parent.Parent)
+            {
+                texte.Append($"\n    voisins niveau {niveau} ({Chemin(parent)}) :");
+                int n = 0;
+                for (var enfant = parent.FirstChild; enfant != null && n < 40; enfant = enfant.NextSibling, n++)
+                {
+                    if (enfant.Pointer == noeud.Pointer) continue;
+                    string valeur = Decrire(enfant.Value, 3);
+                    if (valeur.Length > 1500) valeur = valeur.Substring(0, 1500) + " …";
+                    texte.Append($"\n        {enfant.Name} = {valeur}");
+                }
+            }
+            return texte.ToString();
+        }
+        catch (Exception e)
+        {
+            return $"\n    voisins : ? ({e.Message})";
+        }
     }
 
     /// <summary>La donnée que l'interface a liée à ce composant (relue dans les liaisons de FM).</summary>
@@ -203,42 +299,54 @@ internal static class EspionCentreDeDonnees
         }
     }
 
-    // ------------------------------------------------------------------ 2. les données d'analyse écrites pour l'interface
+    // ------------------------------------------------------------------ 2. le centre de données de la saison
 
     /// <summary>
-    /// Appelé par l'espion des écritures (Bindings.SetInternal), en match comme hors match. Chaque
-    /// chemin est noté au plus 20 fois, et pas plus d'une fois toutes les 30 secondes (pour suivre
-    /// l'évolution pendant le match sans ralentir le jeu).
+    /// Appelé par l'espion des écritures (Bindings.SetInternal). Hors match, chaque fiche ou liste
+    /// écrite pour l'interface est notée une fois par emplacement (au plus 60 par écran, 3000 en tout),
+    /// pour décoder les pages « saison » du centre de données.
     /// </summary>
     internal static void ObserverEcriture(Bindings liaisons, ulong cle, TypedValue? valeur)
     {
         DernieresLiaisons = liaisons;
-        if (_lignes >= MaxLignes || valeur == null)
+        if (MinuteDuMatch >= 0 || _lignesSaison >= MaxLignesSaison || valeur == null)
+            return;
+        // Un même emplacement sert à plusieurs pages : noté au plus 3 fois, à 5 secondes d'intervalle.
+        float maintenant = Time.unscaledTime;
+        if (ClesVues.TryGetValue(cle, out var vu) && (vu.Fois >= 3 || maintenant < vu.Prochain))
             return;
         try
         {
             var objet = valeur.Get();
             if (objet == null)
                 return;
-            // Le type de chaque classe n'est examiné qu'une fois (FM écrit beaucoup de données).
+            // Seules les fiches et les listes nous intéressent (le type de chaque classe n'est examiné qu'une fois).
             IntPtr classe = IL2CPP.il2cpp_object_get_class(objet.Pointer);
-            if (!TypesAnalyse.TryGetValue(classe, out bool analyse))
+            if (!ClassesUtiles.TryGetValue(classe, out bool utile))
             {
-                string nom = objet.GetIl2CppType().Name;
-                analyse = MotsAnalyse.Any(m => nom.Contains(m, StringComparison.Ordinal));
-                TypesAnalyse[classe] = analyse;
+                utile = objet.TryCast<Record>() != null || objet.TryCast<Il2CppSystem.Collections.Generic.List<TypedValue>>() != null;
+                ClassesUtiles[classe] = utile;
             }
-            if (!analyse)
+            ClesVues[cle] = (vu.Fois + 1, maintenant + 5f);
+            if (!utile || liaisons.m_nodes == null || !liaisons.m_nodes.TryGetValue(cle, out var noeud) || noeud == null)
                 return;
-            string type = objet.GetIl2CppType().Name;
-            string chemin = liaisons.m_nodes != null && liaisons.m_nodes.TryGetValue(cle, out var noeud) && noeud != null ? Chemin(noeud) : $"clé {cle}";
-            NotesParChemin.TryGetValue(chemin, out int deja);
-            float maintenant = Time.unscaledTime;
-            if (deja >= 20 || (DernierParChemin.TryGetValue(chemin, out float dernier) && maintenant - dernier < 30f))
+            string chemin = Chemin(noeud);
+            var morceaux = chemin.Split('/');
+            string vue = string.Join("/", morceaux.Take(Math.Min(3, morceaux.Length)));
+            NotesParVue.TryGetValue(vue, out int deja);
+            if (deja >= MaxParVue)
                 return;
-            NotesParChemin[chemin] = deja + 1;
-            DernierParChemin[chemin] = maintenant;
-            Noter($"DONNÉE {type} | {chemin} = {Decrire(valeur, 0)}");
+            string description = Decrire(valeur, 0);
+            if (description.Length < 40)
+                return; // fiche vide ou presque
+            NotesParVue[vue] = deja + 1;
+            if (description.Length > MaxCaracteres)
+                description = description.Substring(0, MaxCaracteres) + " …(coupé)";
+            if (DejaNotes.Add(chemin + description))
+            {
+                Ecrire($"{System.DateTime.Now:HH:mm:ss} SAISON | {chemin} = {description}");
+                _lignesSaison++;
+            }
         }
         catch (Exception)
         {
@@ -300,9 +408,9 @@ internal static class EspionCentreDeDonnees
             if (objet.TryCast<Il2CppSystem.Collections.Generic.List<TypedValue>>() is { } liste)
             {
                 var morceaux = new List<string>();
-                for (int i = 0; i < liste.Count && i < 80; i++)
+                for (int i = 0; i < liste.Count && i < 200; i++)
                     morceaux.Add(Decrire(liste[i], profondeur + 1));
-                return $"[{liste.Count} : {string.Join(" | ", morceaux)}{(liste.Count > 80 ? " | …" : "")}]";
+                return $"[{liste.Count} : {string.Join(" | ", morceaux)}{(liste.Count > 200 ? " | …" : "")}]";
             }
             if (objet.TryCast<Il2CppSystem.Collections.IEnumerable>() is { } enumerable && type != "String")
             {

@@ -237,6 +237,11 @@ public static class ImportMatchs
                 // Seulement les matchs allés au bout, et pas déjà dans l'historique.
                 if (fin.Minute < 85 || historique.Matchs.Any(x => x.MatchId == fin.MatchId))
                     continue;
+                // Ce que le centre de données de FM a montré pendant le match.
+                var centre = messages.Where(m => m.Type == "centre" && m.Centre != null && m.MatchId == fin.MatchId)
+                    .Aggregate(new AdjointFM.Core.Centre.DonneesCentre(), (total, m) => total.Avec(m.Centre));
+                if (!centre.Vide)
+                    fin = fin with { Centre = centre.Redresser(fin.Nous.Joueurs.Select(j => j.Numero), fin.Adversaire.Joueurs.Select(j => j.Numero)) };
                 var debut = messages.FirstOrDefault(m => m.Type == "debut");
                 var date = debut?.Date ?? messages.FirstOrDefault(m => m.Date != null)?.Date ?? File.GetLastWriteTime(fichier);
                 var profil = adjointDu(date);

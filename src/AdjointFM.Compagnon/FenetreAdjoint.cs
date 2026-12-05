@@ -375,7 +375,11 @@ public sealed class FenetreAdjoint : Window
                     NouveauMatchDuJeu(message.Etat.MatchId,
                         _config.ProfilDeMonAdjoint(aujourdhui), aujourdhui);
                 }
-                Traiter(message.Etat);
+                Traiter(AvecCentre(message.Etat));
+                break;
+
+            case "centre" when message.Centre != null && !string.IsNullOrEmpty(message.MatchId):
+                RecevoirCentre(message.MatchId!, message.Centre);
                 break;
 
             case "resultat":
@@ -394,6 +398,38 @@ public sealed class FenetreAdjoint : Window
 
         if (_config.EnregistrerMatchs && _enregistrement != null)
             _enregistrement.WriteLine(ligne);
+    }
+
+    /// <summary>Ce que le centre de données de FM a montré, par match (classement, xG, zones, passes).</summary>
+    private readonly Dictionary<string, AdjointFM.Core.Centre.DonneesCentre> _centres = new();
+
+    private EtatMatch AvecCentre(EtatMatch etat) =>
+        _centres.TryGetValue(etat.MatchId, out var centre) ? etat with { Centre = Redresse(centre, etat) } : etat;
+
+    private static AdjointFM.Core.Centre.DonneesCentre Redresse(AdjointFM.Core.Centre.DonneesCentre centre, EtatMatch etat) =>
+        centre.Redresser(etat.Nous.Joueurs.Select(j => j.Numero), etat.Adversaire.Joueurs.Select(j => j.Numero));
+
+    /// <summary>
+    /// Le plugin a lu du nouveau dans le centre de données : on le garde pour l'adjoint en match et,
+    /// si le match est déjà dans l'historique (carte des passes ouverte après le match), on l'y ajoute.
+    /// </summary>
+    private void RecevoirCentre(string matchId, AdjointFM.Core.Centre.DonneesCentre recu)
+    {
+        var centre = (_centres.TryGetValue(matchId, out var ancien) ? ancien : new AdjointFM.Core.Centre.DonneesCentre()).Avec(recu);
+        _centres[matchId] = centre;
+        if (_dernierEtat != null && _dernierEtat.MatchId == matchId)
+        {
+            _dernierEtat = AvecCentre(_dernierEtat);
+            return;
+        }
+        var deja = _historique.Matchs.FirstOrDefault(m => m.MatchId == matchId);
+        if (deja != null && _historique.AjouterCentre(matchId, centre.Redresser(
+                deja.Joueurs.Where(j => j.Camp == Camp.Nous).Select(j => j.Numero),
+                deja.Joueurs.Where(j => j.Camp == Camp.Adversaire).Select(j => j.Numero))))
+        {
+            HistoriqueFichier.Sauvegarder(_historique);
+            _vueApres.Actualiser();
+        }
     }
 
     private void NouveauMatchDuJeu(string matchId, ProfilAdjoint profil, DateTime date)
