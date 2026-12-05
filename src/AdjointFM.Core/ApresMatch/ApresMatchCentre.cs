@@ -184,7 +184,7 @@ public static class ApresMatchCentre
             $"Entre notre défenseur le plus bas et notre joueur le plus haut : {F0(longueur)} m ; largeur {F0(largeur)} m.",
         };
         string sorte = "info";
-        if (longueur > 45)
+        if (longueur > 32)
         {
             textes.Add("C'est beaucoup : l'équipe était étirée, avec des espaces entre les lignes.");
             sorte = "surv";
@@ -208,10 +208,10 @@ public static class ApresMatchCentre
             Preuves = new()
             {
                 new("Ligne défensive · m de notre but", F0(ligne), Math.Min(1, ligne / 52.5)),
-                new("Longueur du bloc · m", F0(longueur), Math.Min(1, longueur / 60)),
+                new("Longueur du bloc · m", F0(longueur), Math.Min(1, longueur / 45)),
                 new("Largeur · m", F0(largeur), Math.Min(1, largeur / 68), Elite: true),
             },
-            Propo = longueur > 45
+            Propo = longueur > 32
                 ? new PropositionApresMatch("Tactique", "Resserrer les lignes : un bloc plus compact laisse moins d'espaces entre défense et milieu.")
                 : perdu && ligne >= 45 && m.StatsEux.OccasionsFranches >= 3
                     ? new PropositionApresMatch("Tactique", "Ligne haute et occasions concédées : la reculer d'un cran contre ce genre d'équipe.",

@@ -225,17 +225,55 @@ tr:last-child td { border-bottom: 0; }
 .tend { font-family: var(--titre); font-weight: 700; } .tend.up { color: var(--vert); } .tend.down { color: var(--rouge); } .tend.eq { color: var(--gris); }
 footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
 
+/* ---------------- Le centre de données de FM ---------------- */
+.centre-fm { display: grid; gap: 18px; margin-top: 18px; align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas: "xg cartes" "zones cartes"; }
+.centre-fm .z-xg { grid-area: xg; } .centre-fm .z-zones { grid-area: zones; } .centre-fm .z-cartes { grid-area: cartes; }
+.centre-fm .vide-p { text-align: left; }
+.ticket .eq .rang small { font-size: 12px; margin-left: 4px; }
+.ticket .eq .rang .monte { color: #1f7a43; } .ticket .eq .rang .baisse { color: #b02a2a; }
+.courbe-xg svg .axe { stroke: var(--filet); stroke-width: 1; }
+.courbe-xg svg .grille { stroke: rgba(255,255,255,.06); stroke-width: 1; }
+.courbe-xg svg .trait { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.courbe-xg svg .tir { stroke: var(--panneau); stroke-width: 2; }
+.courbe-xg svg .cible { fill: transparent; cursor: help; }
+.courbe-xg svg .but { font-size: 13px; }
+.courbe-xg .periodes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+.courbe-xg .periodes div { background: var(--panneau-2); border-radius: 3px; padding: 5px 4px; text-align: center; font-size: 12px; color: var(--gris); }
+.courbe-xg .periodes b { display: block; font-family: var(--titre); font-size: 16px; color: var(--texte); }
+.texte-fm { margin-top: 10px; font-size: 13px; color: var(--gris); font-style: italic; }
+.zones { display: grid; gap: 10px; }
+.zone-l { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 10px; align-items: center; }
+.zone-l .lib { font-family: var(--titre); text-transform: uppercase; letter-spacing: .06em; font-size: 13px; color: var(--gris); line-height: 1.15; }
+.zone-l .lib b { display: block; color: var(--texte); font-size: 18px; }
+.zone-l .barre { display: flex; height: 26px; gap: 2px; border-radius: 3px; overflow: hidden; background: var(--panneau-2); }
+.zone-l .barre span { display: grid; place-items: center; font-family: var(--titre); font-weight: 800; font-size: 14px; min-width: 0; overflow: hidden; }
+.onglets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.onglets button { border: 1px solid var(--filet); background: var(--panneau-2); color: var(--gris); font-family: var(--titre); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; font-size: 13px; padding: 4px 10px; border-radius: 2px; }
+.onglets button[aria-pressed="true"] { background: var(--jaune); color: #111; border-color: var(--jaune); }
+.pelouse { max-width: 420px; margin: 0 auto; }
+.pelouse svg .fond { fill: #2c7340; } .pelouse svg .bande { fill: #2f7a43; }
+.pelouse svg .ligne-t { fill: none; stroke: rgba(255,255,255,.5); stroke-width: .35; }
+.pelouse svg .lien { stroke-linecap: round; }
+.pelouse svg .pt { stroke: #111; stroke-width: .35; cursor: help; }
+.pelouse svg text.num { font-family: var(--titre); font-weight: 800; font-size: 3.1px; fill: #111; }
+.pelouse svg text.nm { font-family: var(--titre); font-weight: 700; font-size: 2.6px; fill: #fff; paint-order: stroke; stroke: rgba(0,0,0,.65); stroke-width: .5px; }
+.sens { text-align: center; font-size: 12px; color: var(--gris); margin-top: 6px; }
+
 @media (max-width: 1600px) {
   .bureau { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 300px; grid-template-areas: "journal stats droite" "compo points points"; }
   .z-droite { position: static; }
 }
+@media (max-width: 1180px) { .centre-fm { grid-template-columns: minmax(0, 1fr); grid-template-areas: "xg" "zones" "cartes"; } }
 @media (max-width: 1500px) { .bas { grid-template-columns: minmax(0, 1fr); } .bas .dossiers { display: grid; margin-top: 0; } }
 @media (max-width: 1180px) {
   .bureau { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "journal stats" "compo droite" "points points"; }
 }
 @media (max-width: 760px) {
   .club { grid-template-columns: minmax(0, 1fr); } .blason { display: none; } .ticket { min-width: 0; transform: none; }
-  .bureau, .dossiers, .bas .dossiers, .cartes { grid-template-columns: minmax(0, 1fr); }
+  .bureau, .dossiers, .bas .dossiers, .cartes, .centre-fm { grid-template-columns: minmax(0, 1fr); }
+  .courbe-xg .periodes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .zone-l { grid-template-columns: 84px minmax(0, 1fr); }
   .bureau { grid-template-areas: "journal" "stats" "points" "compo" "droite"; }
   .pion { width: 64px; } .pion .tete-j { width: 36px; height: 36px; } .pion .n { font-size: 13px; left: calc(100% - 10px); } .pion .nom { font-size: 11px; }
 }
@@ -290,6 +328,12 @@ footer { color: rgba(255,255,255,.55); font-size: 12px; margin-top: 22px; }
         <div class="compte" id="plan-compte"></div>
       </div>
     </div>
+  </div>
+
+  <div class="centre-fm" id="centre-fm">
+    <section class="panneau z-xg courbe-xg"><div class="tete"><h2>Le match en xG</h2><span>Courbe des xG de FM, tir par tir</span></div><div class="corps" id="xg"></div></section>
+    <section class="panneau z-zones"><div class="tete"><h2>Zones d'action</h2><span>Où le match s'est joué</span></div><div class="corps" id="zones"></div></section>
+    <section class="panneau z-cartes"><div class="tete"><h2>Réseau de passes</h2><span>Et positions moyennes</span></div><div class="corps" id="reseau"></div></section>
   </div>
 
   <div class="bas">
@@ -375,8 +419,9 @@ function club(c) {
   const v = D.butsPour > D.butsContre, d = D.butsPour < D.butsContre;
   const buteurs = camp => D.faits.filter(f => f.type === "but" && f.nous === camp).map(f => `${f.joueur || "?"} ${f.minute}'`).join(", ");
   const domicile = D.domicile;
-  const eqNous = `<div class="eq"><i style="background:${c.nous}"></i>${echap(D.nous)}<span class="rang">${D.rangNous ? D.rangNous + "e" : ""}</span></div>`;
-  const eqEux = `<div class="eq"><i style="background:${c.eux}"></i>${echap(D.adversaire)}<span class="rang">${D.rangEux ? D.rangEux + "e" : ""}</span></div>`;
+  const C = D.centre || {};
+  const eqNous = `<div class="eq"><i style="background:${c.nous}"></i>${echap(D.nous)}<span class="rang">${rang(C.classementNous, C.classementNousApres)}</span></div>`;
+  const eqEux = `<div class="eq"><i style="background:${c.eux}"></i>${echap(D.adversaire)}<span class="rang">${rang(C.classementEux, C.classementEuxApres)}</span></div>`;
   const bn = buteurs(true), be = buteurs(false);
   document.getElementById("club").innerHTML = `
     <div class="blason">${blason(D.nous, D.couleurNous, D.couleurNous2)}</div>
@@ -394,6 +439,20 @@ function club(c) {
       <div class="droite"><div><div class="score num">${domicile ? `${D.butsPour}-${D.butsContre}` : `${D.butsContre}-${D.butsPour}`}</div><div class="fini">Terminé</div></div></div>
     </div>`;
   document.title = `${D.nous} ${D.butsPour}-${D.butsContre} ${D.adversaire} · Rapport d'après-match`;
+}
+
+// Le classement au coup d'envoi, et ce que le match a changé (classement en direct de FM).
+function rang(avant, apres) {
+  const l = avant || apres;
+  if (!l) return "";
+  const pts = p => `${p} pt${p > 1 ? "s" : ""}`;
+  let t = `${l.rang}e · ${pts(l.points)}`;
+  if (avant && apres && apres.joues > avant.joues) {
+    const gain = apres.points - avant.points, places = avant.rang - apres.rang;
+    const fleche = places > 0 ? `<span class="monte">▲ ${apres.rang}e</span>` : places < 0 ? `<span class="baisse">▼ ${apres.rang}e</span>` : `= ${apres.rang}e`;
+    t += `<small>${fleche} · ${gain > 0 ? "+" : ""}${gain} pt${gain > 1 ? "s" : ""}</small>`;
+  }
+  return t;
 }
 
 // ---------------------------------------------------------------- la une : le mot de l'adjoint
@@ -529,6 +588,132 @@ document.addEventListener("click", async e => {
   if (d) { const p = plan.find(x => x.id === d.dataset.retirer); if (p) await basculer(p); points(); rendrePlan(); }
 });
 
+// ---------------------------------------------------------------- le centre de données de FM
+const fr2 = v => Number(v).toFixed(2).replace(".", ",");
+const nomDuNumero = n => (D.joueurs.find(j => j.numero === n) || {}).nom || `n°${n}`;
+
+function courbeXg(c) {
+  const zone = document.getElementById("xg"), C = D.centre || {}, T = C.tirs || [];
+  if (T.length < 2) { zone.innerHTML = `<div class="vide-p">Garde le panneau « xG » du centre de données affiché pendant le match : la courbe apparaîtra ici.</div>`; return false; }
+  const fin = Math.max(90, ...T.map(t => t.minute)) + 1;
+  const total = camp => T.filter(t => t.nous === camp).reduce((a, t) => a + t.xg, 0);
+  const max = Math.max(.5, total(true), total(false)) * 1.12;
+  const L = 640, H = 230, g = 34, d = 50, h = 12, b = 26;
+  const X = m => g + (m / fin) * (L - g - d), Y = v => H - b - (v / max) * (H - b - h);
+  let svg = `<svg viewBox="0 0 ${L} ${H}" role="img" aria-label="xG cumulés des deux équipes, minute par minute">`;
+  for (let v = 0; v <= max; v += max > 2.5 ? 1 : .5) svg += `<line class="grille" x1="${g}" x2="${L - d}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${g - 6}" y="${Y(v) + 4}" text-anchor="end">${fr2(v).replace(",00", "")}</text>`;
+  for (const m of [0, 15, 30, 45, 60, 75, 90]) svg += `<text x="${X(m)}" y="${H - 8}" text-anchor="middle">${m}'</text>`;
+  svg += `<line class="axe" x1="${X(45)}" x2="${X(45)}" y1="${h}" y2="${H - b}" stroke-dasharray="3 4"/>`;
+  for (const camp of [false, true]) {
+    const coul = camp ? c.nous : c.eux;
+    let cumul = 0, chemin = `M${X(0)},${Y(0)}`, points = "";
+    for (const t of T.filter(t => t.nous === camp)) {
+      chemin += ` H${X(t.minute)}`; const avant = cumul; cumul += t.xg; chemin += ` V${Y(cumul)}`;
+      const titre = `${camp ? D.nous : D.adversaire} · ${Math.floor(t.minute)}' · tir à ${fr2(t.xg)} xG (total ${fr2(cumul)})`;
+      points += `<circle class="tir" cx="${X(t.minute)}" cy="${Y(cumul)}" r="${3.5 + Math.min(5, t.xg * 9)}" fill="${coul}"/><circle class="cible" cx="${X(t.minute)}" cy="${(Y(cumul) + Y(avant)) / 2}" r="12"><title>${echap(titre)}</title></circle>`;
+    }
+    chemin += ` H${X(fin)}`;
+    svg += `<path class="trait" d="${chemin}" stroke="${coul}"/>${points}`;
+    svg += `<text class="fort" x="${L - d + 6}" y="${Y(cumul) + 4}">${fr2(cumul)}</text>`;
+  }
+  // Les buts, en haut du graphique.
+  for (const f of (D.faits || []).filter(f => f.type === "but")) svg += `<text class="but" x="${X(f.minute)}" y="${h + 2}" text-anchor="middle"><title>${echap(`But ${f.nous ? D.nous : D.adversaire} · ${f.joueur || ""} ${f.minute}'`)}</title>⚽</text>`;
+  svg += `</svg>`;
+  const per = [[0, 15, "0-15'"], [15, 30, "15-30'"], [30, 46, "30-45'"], [46, 60, "45-60'"], [60, 75, "60-75'"], [75, 200, "75-90'"]]
+    .map(([a, z, l]) => { const s = camp => T.filter(t => t.nous === camp && t.minute >= a && t.minute < z).reduce((x, t) => x + t.xg, 0); return `<div>${l}<b class="num">${fr2(s(true))} – ${fr2(s(false))}</b></div>`; }).join("");
+  zone.innerHTML = svg + `<div class="periodes" aria-label="xG par quart d'heure, nous – eux">${per}</div>
+    <div class="legende"><span><i style="background:${c.nous}"></i>${echap(D.nous)}</span><span><i style="background:${c.eux}"></i>${echap(D.adversaire)}</span><span>Un point = un tir (plus il est gros, plus l'occasion était nette). Survole pour le détail.</span></div>
+    ${C.texteXg ? `<div class="texte-fm">FM : « ${echap(C.texteXg)} »</div>` : ""}`;
+  return true;
+}
+
+function zonesAction(c) {
+  const zone = document.getElementById("zones"), C = D.centre || {}, n = C.zonesNous, e = C.zonesEux;
+  if (!n || !e) { zone.innerHTML = `<div class="vide-p">Garde le panneau « Zones d'action » affiché pendant le match : le partage du terrain apparaîtra ici.</div>`; return false; }
+  // Chaque tiers du terrain vu de chez nous : nos actions et les leurs dans ce tiers (en % de toutes les actions du match).
+  const tiers = [["Leur camp", n.attaque, e.defense], ["Milieu", n.milieu, e.milieu], ["Notre camp", n.defense, e.attaque]];
+  const ink = coul => lumi(coul) > .35 ? "#111" : "#fff";
+  zone.innerHTML = `<div class="zones">${tiers.map(([l, a, b]) => {
+    const t = a + b || 1;
+    return `<div class="zone-l"><div class="lib">${l}<b class="num">${Math.round(a + b)} %</b></div>
+      <div class="barre" title="${echap(`${l} : ${Math.round(a)} % des actions du match pour ${D.nous}, ${Math.round(b)} % pour ${D.adversaire}`)}">
+        <span style="width:${(a / t) * 100}%;background:${c.nous};color:${ink(c.nous)}">${Math.round(a)}</span>
+        <span style="width:${(b / t) * 100}%;background:${c.eux};color:${ink(c.eux)}">${Math.round(b)}</span></div></div>`;
+  }).join("")}</div>
+  <div class="legende"><span><i style="background:${c.nous}"></i>${echap(D.nous)}</span><span><i style="background:${c.eux}"></i>${echap(D.adversaire)}</span><span>% de toutes les actions du match</span></div>
+  ${C.texteZones ? `<div class="texte-fm">FM : « ${echap(C.texteZones)} »</div>` : ""}`;
+  return true;
+}
+
+// Un terrain vertical en mètres (68 x 105), but de l'équipe en bas.
+function pelouse(contenu, etiquette) {
+  let bandes = ""; for (let i = 0; i < 105; i += 21) bandes += `<rect class="bande" x="0" y="${i}" width="68" height="10.5"/>`;
+  return `<svg viewBox="-2 -2 72 109" role="img" aria-label="${echap(etiquette)}"><rect class="fond" x="0" y="0" width="68" height="105"/>${bandes}
+    <rect class="ligne-t" x="0" y="0" width="68" height="105"/><line class="ligne-t" x1="0" x2="68" y1="52.5" y2="52.5"/><circle class="ligne-t" cx="34" cy="52.5" r="9.15"/>
+    <rect class="ligne-t" x="13.85" y="0" width="40.3" height="16.5"/><rect class="ligne-t" x="13.85" y="88.5" width="40.3" height="16.5"/>
+    <rect class="ligne-t" x="24.85" y="0" width="18.3" height="5.5"/><rect class="ligne-t" x="24.85" y="99.5" width="18.3" height="5.5"/>${contenu}</svg>`;
+}
+const px = j => j.x + 34, py = j => 52.5 - j.y;
+
+function reseau(c) {
+  const zone = document.getElementById("reseau"), C = D.centre || {};
+  const vues = [];
+  if ((C.passesNous || []).length) vues.push(["Passes · nous", () => passes(C.passesNous, c.nous, true)]);
+  if ((C.passesEux || []).length) vues.push(["Passes · eux", () => passes(C.passesEux, c.eux, false)]);
+  if ((C.positionsNous || []).length || (C.positionsEux || []).length) vues.push(["Positions moyennes", () => positions(C.positionsNous || [], C.positionsEux || [], c)]);
+  if (!vues.length) { zone.innerHTML = `<div class="vide-p">Après le coup de sifflet, ouvre la « Carte des passes » et les « Positions moyennes » dans le centre de données du match (de chaque équipe) : elles apparaîtront ici.</div>`; return false; }
+  const montrer = i => {
+    zone.innerHTML = `<div class="onglets" role="group" aria-label="Choix de la carte">${vues.map((v, k) => `<button type="button" aria-pressed="${k === i}" data-vue="${k}">${v[0]}</button>`).join("")}</div>${vues[i][1]()}`;
+    zone.querySelectorAll("[data-vue]").forEach(b => b.addEventListener("click", () => montrer(+b.dataset.vue)));
+  };
+  montrer(0);
+  return true;
+}
+
+function passes(L, coul, nous) {
+  const parNum = new Map(L.map(j => [j.numero, j])), maxP = Math.max(1, ...L.map(j => j.passes));
+  const nom = j => nous ? nomDuNumero(j.numero) : `n°${j.numero}`;
+  let liens = "";
+  for (const j of L) for (const l of (j.liens || [])) {
+    const v = parNum.get(l.numero); if (!v || v === j || l.part < .15) continue;
+    liens += `<line class="lien" x1="${px(j)}" y1="${py(j)}" x2="${px(v)}" y2="${py(v)}" stroke="${coul}" stroke-opacity="${.25 + l.part * .6}" stroke-width="${.3 + l.part * 1.6}"><title>${echap(`${nom(j)} → ${nom(v)}`)}</title></line>`;
+  }
+  const ink = lumi(coul) > .35 ? "#111" : "#fff";
+  // Les noms ne se chevauchent pas : les joueurs qui touchent le plus de ballons passent en premier.
+  const places = [], avecNom = new Set();
+  for (const j of [...L].sort((a, b) => b.passes - a.passes)) {
+    const x = px(j), y = py(j) + 1.6 + 1.6 * Math.sqrt(j.passes / maxP) + 2.8, larg = nom(j).split(" ").slice(-1)[0].length * 1.3 + 1;
+    if (L.some(k => k !== j && Math.abs(px(k) - x) < 2.6 && Math.abs(py(k) - y + 1) < 3)) continue;
+    if (places.some(p => Math.abs(p.x - x) < (p.l + larg) / 2 && Math.abs(p.y - y) < 3)) continue;
+    places.push({ x, y, l: larg }); avecNom.add(j);
+  }
+  const pts = L.map(j => { const r = 1.6 + 1.6 * Math.sqrt(j.passes / maxP);
+    return `<g><circle class="pt" cx="${px(j)}" cy="${py(j)}" r="${r}" fill="${coul}"><title>${echap(`${nom(j)} · ${j.passes} passes, ${j.reussite} % réussies`)}</title></circle>
+      <text class="num" x="${px(j)}" y="${py(j) + 1.1}" text-anchor="middle" style="fill:${ink}" pointer-events="none">${j.numero}</text>
+      ${nous && avecNom.has(j) ? `<text class="nm" x="${px(j)}" y="${py(j) + r + 2.8}" text-anchor="middle" pointer-events="none">${echap(nom(j).split(" ").slice(-1)[0])}</text>` : ""}</g>`; }).join("");
+  const plaque = [...L].sort((a, b) => b.passes - a.passes)[0];
+  return `<div class="pelouse">${pelouse(liens + pts, `Réseau de passes de ${nous ? D.nous : D.adversaire}`)}</div>
+    <div class="sens">${nous ? D.nous : D.adversaire} attaque vers le haut · un rond = position moyenne avec le ballon, sa taille = passes · un trait = passes entre deux joueurs</div>
+    <div class="legende"><span>Plaque tournante : <b style="color:var(--texte)">${echap(nom(plaque))}</b> (${plaque.passes} passes)</span></div>`;
+}
+
+function positions(N, E, c) {
+  // Nous attaquons vers le haut, eux vers le bas (leurs positions sont retournées).
+  const point = (j, coul, nous) => { const x = nous ? px(j) : 68 - px(j), y = nous ? py(j) : 105 - py(j), ink = lumi(coul) > .35 ? "#111" : "#fff";
+    const nom = nous ? nomDuNumero(j.numero) : `n°${j.numero}`;
+    return `<circle class="pt" cx="${x}" cy="${y}" r="2.6" fill="${coul}"><title>${echap(`${nous ? D.nous : D.adversaire} · ${nom}`)}</title></circle><text class="num" x="${x}" y="${y + 1.1}" text-anchor="middle" style="fill:${ink}" pointer-events="none">${j.numero}</text>`; };
+  return `<div class="pelouse">${pelouse(E.map(j => point(j, c.eux, false)).join("") + N.map(j => point(j, c.nous, true)).join(""), "Positions moyennes des deux équipes")}</div>
+    <div class="sens">${echap(D.nous)} attaque vers le haut, ${echap(D.adversaire)} vers le bas · moyenne sur tout le match</div>
+    <div class="legende"><span><i style="background:${c.nous}"></i>${echap(D.nous)}</span><span><i style="background:${c.eux}"></i>${echap(D.adversaire)}</span></div>`;
+}
+
+function centreFM(c) {
+  const a = courbeXg(c), b = zonesAction(c), r = reseau(c);
+  // Rien du tout : un seul panneau explique quoi afficher dans FM.
+  if (!a && !b && !r) document.getElementById("centre-fm").innerHTML = `<section class="panneau" style="grid-column:1/-1"><div class="tete"><h2>Centre de données de FM</h2></div>
+    <div class="corps"><div class="vide-p">Pendant le match, garde les panneaux « xG » et « Zones d'action » du centre de données affichés ; après le coup de sifflet, ouvre la carte des passes et les positions moyennes. Ce rapport montrera alors la courbe des xG, le partage du terrain et le réseau de passes.</div></div></section>`;
+}
+
 // ---------------------------------------------------------------- dossiers et vestiaire
 function duels(c) {
   const L = D.duels || [];
@@ -575,7 +760,7 @@ function vestiaire() {
   if (!D) { document.body.innerHTML = "<p style='padding:24px;color:#fff'>Ce rapport s'ouvre depuis l'application Adjoint FM.</p>"; return; }
   await chargerPlan();
   const c = couleurs();
-  club(c); journal(); chiffres(); cartes(); compo(); filDuMatch(); points(); staff(); rendrePlan(); duels(c); forme(); vestiaire();
+  club(c); journal(); chiffres(); cartes(); compo(); filDuMatch(); points(); staff(); rendrePlan(); centreFM(c); duels(c); forme(); vestiaire();
   document.getElementById("pied").textContent = `Rapport rédigé par ${D.adjoint ? D.adjoint.nom : D.nomAdjoint} à partir de l'historique de tes matchs (${D.matchsCompares} match${D.matchsCompares > 1 ? "s" : ""} comparé${D.matchsCompares > 1 ? "s" : ""}). Chiffres tirés du commentaire du match ; notes de l'adjoint.`;
 })();
 </script>
