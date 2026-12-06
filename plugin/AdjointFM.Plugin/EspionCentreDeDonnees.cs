@@ -55,14 +55,18 @@ internal static class EspionCentreDeDonnees
     {
         try
         {
-            _fichier = new StreamWriter(Path.Combine(Paths.BepInExRootPath, "AdjointFM-centre-donnees.txt"), append: true) { AutoFlush = true };
-            _fichier.WriteLine($"# AdjointFM {Plugin.Version} — espion du centre de données — {System.DateTime.Now:yyyy-MM-dd HH:mm}");
-            Accrocher(harmony, typeof(FMHeatMap), nameof(FMHeatMap.OnGenerateVisualContent), nameof(ApresCarteDeChaleur));
+            if (Plugin.Espions)
+            {
+                _fichier = new StreamWriter(Path.Combine(Paths.BepInExRootPath, "AdjointFM-centre-donnees.txt"), append: true) { AutoFlush = true };
+                _fichier.WriteLine($"# AdjointFM {Plugin.Version} — espion du centre de données — {System.DateTime.Now:yyyy-MM-dd HH:mm}");
+            }
+            if (Plugin.Espions) // la carte de chaleur n'est pas encore décodée : relevée seulement pour la recherche
+                Accrocher(harmony, typeof(FMHeatMap), nameof(FMHeatMap.OnGenerateVisualContent), nameof(ApresCarteDeChaleur));
             Accrocher(harmony, typeof(FMPassMapPanel), nameof(FMPassMapPanel.OnGenerateVisualContent), nameof(ApresCarteDesPasses));
             Accrocher(harmony, typeof(FMAveragePositionsMap), nameof(FMAveragePositionsMap.OnGenerateVisualContent), nameof(ApresPositionsMoyennes));
             Accrocher(harmony, typeof(FMActionZonesPanel), nameof(FMActionZonesPanel.OnGenerateVisualContent), nameof(ApresZonesDAction));
             Accrocher(harmony, typeof(FMXGMatchStoryChart), nameof(FMXGMatchStoryChart.ConfigureDatapointVisualElements), nameof(ApresCourbeXg));
-            Plugin.Journal.LogInfo("Espion du centre de données installé (BepInEx\\AdjointFM-centre-donnees.txt).");
+            Plugin.Journal.LogInfo(Plugin.Espions ? "Espion du centre de données installé (BepInEx\\AdjointFM-centre-donnees.txt)." : "Lecture du centre de données installée (espions coupés).");
         }
         catch (Exception e)
         {
@@ -93,7 +97,7 @@ internal static class EspionCentreDeDonnees
     /// <summary>Un composant redessiné souvent : au plus un relevé toutes les 3 secondes, et seulement s'il a changé.</summary>
     private static bool Pret(Il2CppSystem.Object composant)
     {
-        if (_lignes >= MaxLignes)
+        if (!Plugin.Espions || _lignes >= MaxLignes)
             return false;
         var cle = composant.Pointer;
         float maintenant = Time.unscaledTime;
@@ -309,7 +313,7 @@ internal static class EspionCentreDeDonnees
     internal static void ObserverEcriture(Bindings liaisons, ulong cle, TypedValue? valeur)
     {
         DernieresLiaisons = liaisons;
-        if (MinuteDuMatch >= 0 || _lignesSaison >= MaxLignesSaison || valeur == null)
+        if (!Plugin.Espions || MinuteDuMatch >= 0 || _lignesSaison >= MaxLignesSaison || valeur == null)
             return;
         // Un même emplacement sert à plusieurs pages : noté au plus 3 fois, à 5 secondes d'intervalle.
         float maintenant = Time.unscaledTime;

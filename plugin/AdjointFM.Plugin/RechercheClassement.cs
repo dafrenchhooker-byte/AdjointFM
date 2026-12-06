@@ -18,7 +18,7 @@ internal static class RechercheClassement
 
     public static void Observer(Record fiche)
     {
-        if (_notes >= 300)
+        if (!Plugin.Espions || _notes >= 300)
             return;
         try
         {

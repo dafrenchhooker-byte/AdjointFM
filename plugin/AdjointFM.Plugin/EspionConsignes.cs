@@ -24,8 +24,11 @@ internal static class EspionConsignes
     {
         try
         {
-            _fichier = new StreamWriter(Path.Combine(Paths.BepInExRootPath, "AdjointFM-espion.txt"), append: true) { AutoFlush = true };
-            _fichier.WriteLine($"# AdjointFM {Plugin.Version} — espion des consignes — {System.DateTime.Now:yyyy-MM-dd HH:mm}");
+            if (Plugin.Espions)
+            {
+                _fichier = new StreamWriter(Path.Combine(Paths.BepInExRootPath, "AdjointFM-espion.txt"), append: true) { AutoFlush = true };
+                _fichier.WriteLine($"# AdjointFM {Plugin.Version} — espion des consignes — {System.DateTime.Now:yyyy-MM-dd HH:mm}");
+            }
             var harmony = new Harmony("fr.adjointfm.espion");
             var cible = AccessTools.Method(typeof(EventSubsystem), nameof(EventSubsystem.SendEvent));
             harmony.Patch(cible, prefix: new HarmonyMethod(typeof(EspionConsignes), nameof(Avant)));
@@ -40,7 +43,7 @@ internal static class EspionConsignes
             // Espions v6 (nœuds de la tactique) et v7 (pont du jeu) : recherches terminées, coupés
             // (ils alourdissaient FM et le fichier). Pour les relancer : EspionPont.Installer(harmony)
             // et RechercheV6 = true.
-            Plugin.Journal.LogInfo("Espion des consignes installé (BepInEx\\AdjointFM-espion.txt).");
+            Plugin.Journal.LogInfo(Plugin.Espions ? "Espion des consignes installé (BepInEx\\AdjointFM-espion.txt)." : "Lecture des consignes installée (espions coupés).");
         }
         catch (Exception e)
         {
@@ -56,6 +59,13 @@ internal static class EspionConsignes
             AppliquerConsignes.Evenements ??= __instance;
             if (evt == null)
                 return;
+            if (!Plugin.Espions)
+            {
+                // Sans espion : seulement ce qui sert au bouton « Appliquer ».
+                if (evt.TryCast<FM.GamePlugin.EventToPlugin>() is { } o && o.Target != null && o.Target.GetIl2CppType().Name == "MatchTacticReference")
+                    AppliquerConsignes.TactiqueVue = o.Target;
+                return;
+            }
             string type = evt.GetIl2CppType().Name;
 
             // Chaque type d'événement est noté une fois (pour découvrir ceux qui servent en match).
@@ -121,6 +131,8 @@ internal static class EspionConsignes
                 return;
             // Avant tout filtre : qui joue à quel poste (pour les consignes individuelles).
             AppliquerConsignes.Observer(value);
+            if (!Plugin.Espions)
+                return;
             // v3 : seulement ce qui touche à la tactique (le premier essai a été noyé sous l'affichage),
             // et au plus 5 fois par chemin.
             string chemin = Chemin(__instance, key.m_key);

@@ -19,19 +19,27 @@ namespace AdjointFM.Plugin;
 public sealed class Plugin : BasePlugin
 {
     public const string Identifiant = "fr.adjointfm.plugin";
-    public const string Version = "0.9.2";
+    public const string Version = "0.9.3";
 
     internal static ManualLogSource Journal { get; private set; } = null!;
+
+    /// <summary>
+    /// Les relevés de recherche (fichiers AdjointFM-espion.txt, -centre-donnees.txt, -classement.txt).
+    /// Coupés par défaut ; à rallumer dans BepInEx\config\fr.adjointfm.plugin.cfg (Espions = true) pour les tests.
+    /// </summary>
+    internal static bool Espions { get; private set; }
 
     public override void Load()
     {
         Journal = Log;
+        Espions = Config.Bind("Recherche", "Espions", false,
+            "true : le mod note ce qu'il lit dans FM (AdjointFM-espion.txt, AdjointFM-centre-donnees.txt, AdjointFM-classement.txt) pour les tests. false : rien n'est noté.").Value;
         // L'exploration des classes du jeu n'est plus nécessaire (faite à partir du dossier interop).
         // Pour la relancer après une mise à jour de FM27 :
         // Explorateur.LancerEnArrierePlan(Path.Combine(Paths.BepInExRootPath, "AdjointFM-exploration.txt"));
         AddComponent<ComportementAdjoint>();
         EspionConsignes.Installer();
-        Log.LogInfo($"AdjointFM {Version} chargé.");
+        Log.LogInfo($"AdjointFM {Version} chargé{(Espions ? " (espions allumés)" : "")}.");
     }
 }
 
