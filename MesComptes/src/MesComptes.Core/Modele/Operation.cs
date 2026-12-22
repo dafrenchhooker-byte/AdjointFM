@@ -52,6 +52,11 @@ public sealed class Operation
     public bool Pro { get; set; }
     public string? Note { get; set; }
 
+    /// <summary>Marquée par l'utilisateur comme une dépense qu'il aurait préféré éviter.</summary>
+    public bool Regret { get; set; }
+    /// <summary>Sinistre, travaux, vacances… : pour suivre un ensemble de dépenses et de remboursements.</summary>
+    public string? Projet { get; set; }
+
     /// <summary>Même commerçant, même sens : ce qu'on apprend de l'une vaut pour l'autre.</summary>
     [JsonIgnore]
     public (string Cle, bool Credit) CleMemoire => (Lu.Cle, Montant > 0);

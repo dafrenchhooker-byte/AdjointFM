@@ -10,8 +10,13 @@ Tout reste sur l'ordinateur : ni compte à créer, ni envoi sur Internet.
 2. Sur le site du Crédit Agricole : ton compte, *Télécharger*, format **CSV**.
 3. Dépose le fichier dans la fenêtre. Les relevés peuvent se chevaucher, rien n'est compté deux fois.
 
+- **Alertes** : mois excessif (15 % et 150 € au-dessus de tes mois précédents), budget dépassé, compte en baisse,
+  agios et amendes, double paiement, prélèvement en hausse, grosses dépenses, passages répétés ; et les dépenses
+  que tu as toi-même marquées « à éviter ».
+- **Budgets** : un montant par mois et par catégorie ; tu peux aussi créer tes propres catégories.
+- **Projets** : donne le même nom à un remboursement et à ses dépenses (un sinistre) pour voir le reste à charge.
 - **Vue d'ensemble** : dépenses du mois, charges fixes / vie courante / plaisirs, catégories, commerçants, évolution.
-- **Opérations** : chercher, changer une catégorie, cocher « Pro » (déplacements), ajouter une note.
+- **Opérations** : chercher, changer une catégorie, et, avec « ⋯ », marquer « Pro » ou « à éviter », rattacher à un projet, ajouter une note.
 - **Prélèvements** : ce qui part tout seul chaque mois.
 - **Exporter vers Excel** (en bas) : un classeur avec synthèse, opérations et déplacements pro.
 

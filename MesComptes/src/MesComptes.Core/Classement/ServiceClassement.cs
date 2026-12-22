@@ -33,14 +33,14 @@ public static class ServiceClassement
     /// Ne modifie rien : renvoie les propositions, à appliquer avec <see cref="Appliquer"/>.
     /// </summary>
     public static async Task<Dictionary<(string Cle, bool Credit), string>> DemanderIAAsync(
-        IReadOnlyList<Operation> operations, IClassifieurIA ia, CancellationToken annulation = default)
+        IReadOnlyList<Operation> operations, IClassifieurIA ia, CancellationToken annulation = default, IReadOnlyList<Categorie>? categories = null)
     {
         var groupes = operations.Where(o => o.Categorie == Categories.AClasser && o.Lu.Cle.Length > 0).GroupBy(o => o.CleMemoire).ToList();
         var exemples = operations.Where(o => o.Source == SourceCategorie.Manuel && o.Categorie is not null)
             .DistinctBy(o => o.CleMemoire).Take(30)
             .Select(o => new ExempleClassement(Decrire(o), o.Montant, o.Categorie!)).ToList();
         var reponses = await ia.ClasserAsync(
-            groupes.Select(g => new DemandeClassement(Decrire(g.First()), g.First().Montant)).ToList(), Categories.Toutes, exemples, annulation);
+            groupes.Select(g => new DemandeClassement(Decrire(g.First()), g.First().Montant)).ToList(), categories ?? Categories.Toutes, exemples, annulation);
 
         var propositions = new Dictionary<(string, bool), string>();
         for (var i = 0; i < groupes.Count; i++)

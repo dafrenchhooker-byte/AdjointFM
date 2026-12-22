@@ -19,6 +19,9 @@ public sealed class Donnees
     public List<Operation> Operations { get; set; } = [];
     public List<Compte> Comptes { get; set; } = [];
     public ReglagesOllama Ollama { get; set; } = new();
+    /// <summary>Montant mensuel prévu, par catégorie de dépense.</summary>
+    public Dictionary<string, decimal> Budgets { get; set; } = [];
+    public List<Categorie> MesCategories { get; set; } = [];
 }
 
 public sealed record BilanImport(string Fichier, int Lues, int Nouvelles, IReadOnlyList<string> Avertissements, string? Erreur = null);
@@ -33,6 +36,40 @@ public sealed class Depot
     private readonly string _chemin;
 
     public Donnees Donnees { get; private set; }
+
+    /// <summary>Les catégories d'origine et celles de l'utilisateur.</summary>
+    public IReadOnlyList<Categorie> ToutesCategories => [.. Categories.Toutes, .. Donnees.MesCategories];
+    private Categorie? Chercher(string nom) => ToutesCategories.FirstOrDefault(c => string.Equals(c.Nom, nom, StringComparison.OrdinalIgnoreCase));
+
+    public void Budget(string categorie, decimal montant)
+    {
+        if (Chercher(categorie) is not { Type: TypeCategorie.Depense } c) throw new ArgumentException("Un budget porte sur une catégorie de dépense.");
+        if (montant > 0) Donnees.Budgets[c.Nom] = Math.Round(montant, 2);
+        else Donnees.Budgets.Remove(c.Nom);
+        Enregistrer();
+    }
+
+    public void AjouterCategorie(string nom, Nature nature)
+    {
+        nom = Texte.Aplatir(nom);
+        if (nom.Length is 0 or > 40) throw new ArgumentException("Donne un nom de 1 à 40 caractères.");
+        if (nature is Nature.Aucune || !Enum.IsDefined(nature)) throw new ArgumentException("Choisis le type de dépense.");
+        if (Chercher(nom) is not null || nom.Equals(Categories.AClasser, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException($"« {nom} » existe déjà.");
+        Donnees.MesCategories.Add(new Categorie(nom, TypeCategorie.Depense, nature));
+        Enregistrer();
+    }
+
+    /// <summary>Les opérations de la catégorie supprimée repassent par les règles.</summary>
+    public void SupprimerCategorie(string nom)
+    {
+        if (Donnees.MesCategories.RemoveAll(c => c.Nom == nom) == 0) throw new ArgumentException("Seules tes propres catégories peuvent être supprimées.");
+        Donnees.Budgets.Remove(nom);
+        foreach (var o in Donnees.Operations.Where(o => o.Categorie == nom))
+            (o.Categorie, o.Source, o.Exception) = (null, SourceCategorie.Aucune, false);
+        Reclasser();
+        Enregistrer();
+    }
 
     public Depot(string chemin)
     {
@@ -82,7 +119,7 @@ public sealed class Depot
     /// <returns>Le nombre d'opérations changées.</returns>
     public int Classer(string id, string categorie, bool memeCommercant)
     {
-        if (Categories.Trouver(categorie) is null) throw new ArgumentException($"Catégorie inconnue : {categorie}");
+        if (Chercher(categorie) is null) throw new ArgumentException($"Catégorie inconnue : {categorie}");
         var op = Trouver(id);
         var cibles = memeCommercant && op.Lu.Cle.Length > 0
             ? Donnees.Operations.Where(o => o.CleMemoire == op.CleMemoire && (o == op || !o.Exception)).ToList()
@@ -97,7 +134,7 @@ public sealed class Depot
 
     public void ToutEffacer()
     {
-        Donnees = new Donnees { Ollama = Donnees.Ollama };
+        Donnees = new Donnees { Ollama = Donnees.Ollama, Budgets = Donnees.Budgets, MesCategories = Donnees.MesCategories };
         Enregistrer();
         File.Delete(_chemin + ".bak");
     }

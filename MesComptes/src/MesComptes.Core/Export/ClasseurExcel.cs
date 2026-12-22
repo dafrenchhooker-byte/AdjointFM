@@ -43,7 +43,7 @@ public static class ClasseurExcel
 
     // ───────────────────────────── Écriture ─────────────────────────────
 
-    public static byte[] Creer(IReadOnlyList<Operation> operations)
+    public static byte[] Creer(IReadOnlyList<Operation> operations, IReadOnlyList<Categorie>? categories = null)
     {
         using var classeur = new XLWorkbook();
         var mois = ListeMois(operations);
@@ -51,14 +51,14 @@ public static class ClasseurExcel
         var synthese = classeur.AddWorksheet(FeuilleSynthese);
         var feuilleOps = classeur.AddWorksheet(FeuilleOperations);
         var deplacements = classeur.AddWorksheet(FeuilleDeplacements);
-        var categories = classeur.AddWorksheet(FeuilleCategories);
+        var feuilleCategories = classeur.AddWorksheet(FeuilleCategories);
         var parametres = classeur.AddWorksheet(FeuilleParametres);
 
-        var plageCategories = EcrireCategories(categories);
+        var plageCategories = EcrireCategories(feuilleCategories, categories ?? Categories.Toutes);
         EcrireOperations(feuilleOps, operations, plageCategories);
-        EcrireSynthese(synthese, operations, mois);
+        EcrireSynthese(synthese, operations, mois, categories ?? Categories.Toutes);
         EcrireParametres(parametres);
-        EcrireDeplacements(deplacements, mois);
+        EcrireDeplacements(deplacements, mois, categories ?? Categories.Toutes);
 
         classeur.FullCalculationOnLoad = true;
         synthese.SetTabActive();
@@ -79,13 +79,13 @@ public static class ClasseurExcel
         return liste;
     }
 
-    private static IXLRange EcrireCategories(IXLWorksheet feuille)
+    private static IXLRange EcrireCategories(IXLWorksheet feuille, IReadOnlyList<Categorie> toutes)
     {
         feuille.Cell(1, 1).Value = "Catégorie";
         feuille.Cell(1, 2).Value = "Type";
         feuille.Cell(1, 3).Value = "Déplacement";
         var ligne = 2;
-        foreach (var c in Categories.Toutes)
+        foreach (var c in toutes)
         {
             feuille.Cell(ligne, 1).Value = c.Nom;
             feuille.Cell(ligne, 2).Value = c.Type switch { TypeCategorie.Revenu => "Revenu", TypeCategorie.Interne => "Interne", _ => "Dépense" };
@@ -209,7 +209,7 @@ public static class ClasseurExcel
         plage.Style.Border.TopBorder = XLBorderStyleValues.Thin;
     }
 
-    private static void EcrireSynthese(IXLWorksheet feuille, IReadOnlyList<Operation> operations, IReadOnlyList<DateTime> mois)
+    private static void EcrireSynthese(IXLWorksheet feuille, IReadOnlyList<Operation> operations, IReadOnlyList<DateTime> mois, IReadOnlyList<Categorie> toutes)
     {
         feuille.Cell(1, 1).Value = "Mes comptes — synthèse";
         feuille.Cell(1, 1).Style.Font.FontSize = 16;
@@ -245,15 +245,15 @@ public static class ClasseurExcel
         string SommeColonne(int col, int debut, int fin) =>
             $"SUM({feuille.Cell(debut, col).Address.ToStringRelative()}:{feuille.Cell(fin, col).Address.ToStringRelative()})";
 
-        var depenses = Bloc("DÉPENSES", Categories.Toutes.Where(c => c.Type == TypeCategorie.Depense).Select(c => c.Nom).Append(Categories.AClasser), inverser: true);
+        var depenses = Bloc("DÉPENSES", toutes.Where(c => c.Type == TypeCategorie.Depense).Select(c => c.Nom).Append(Categories.AClasser), inverser: true);
         LigneTotal(feuille, ligne++, colTotal, "Total dépenses", col => SommeColonne(col, depenses.Debut, depenses.Fin));
         ligne++;
 
-        var revenus = Bloc("REVENUS", Categories.Toutes.Where(c => c.Type == TypeCategorie.Revenu).Select(c => c.Nom).Append(Categories.AClasser), inverser: false);
+        var revenus = Bloc("REVENUS", toutes.Where(c => c.Type == TypeCategorie.Revenu).Select(c => c.Nom).Append(Categories.AClasser), inverser: false);
         LigneTotal(feuille, ligne++, colTotal, "Total revenus", col => SommeColonne(col, revenus.Debut, revenus.Fin));
         ligne++;
 
-        Bloc("VIREMENTS INTERNES (ni dépense ni revenu)", Categories.Toutes.Where(c => c.Type == TypeCategorie.Interne).Select(c => c.Nom), inverser: false);
+        Bloc("VIREMENTS INTERNES (ni dépense ni revenu)", toutes.Where(c => c.Type == TypeCategorie.Interne).Select(c => c.Nom), inverser: false);
         ligne++;
 
         feuille.Cell(ligne, 1).Value = "Nombre d'opérations à classer";
@@ -317,7 +317,7 @@ public static class ClasseurExcel
         feuille.Columns(1, 6).AdjustToContents();
     }
 
-    private static void EcrireDeplacements(IXLWorksheet feuille, IReadOnlyList<DateTime> mois)
+    private static void EcrireDeplacements(IXLWorksheet feuille, IReadOnlyList<DateTime> mois, IReadOnlyList<Categorie> toutes)
     {
         feuille.Cell(1, 1).Value = "Déplacements professionnels";
         feuille.Cell(1, 1).Style.Font.FontSize = 16;
@@ -329,7 +329,7 @@ public static class ClasseurExcel
         var colTotal = EcrireEnteteMois(feuille, ligneEntete, "Dépenses pro", mois);
         var ligne = ligneEntete + 2;
         var debut = ligne;
-        foreach (var c in Categories.Toutes.Where(c => c.Deplacement))
+        foreach (var c in toutes.Where(c => c.Deplacement))
         {
             feuille.Cell(ligne, 1).Value = c.Nom;
             for (var col = 2; col < colTotal; col++)

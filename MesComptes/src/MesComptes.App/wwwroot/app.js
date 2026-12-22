@@ -7,12 +7,12 @@ const NATURES = [
   { cle: 'Plaisir', nom: 'Plaisirs', couleur: 'var(--plaisir)' },
   { cle: 'Aucune', nom: A_CLASSER, couleur: 'var(--aucune)' },
 ];
-const ONGLETS = [['apercu', "Vue d'ensemble"], ['operations', 'Opérations'], ['prelevements', 'Prélèvements']];
+const ONGLETS = [['apercu', "Vue d'ensemble"], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements']];
 
 // Un aperçu contient ses données dans la page et ne peut rien modifier.
-const APERCU = window.DONNEES_APERCU ?? null;
+const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
-let donnees = { operations: [], categories: [], comptes: [] };
+let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [] };
 let ia = { disponible: false, modeles: [] };
 let iaEnCours = false;
 let onglet = 'apercu';
@@ -154,6 +154,109 @@ const demanderIA = () => {
     } finally { iaEnCours = false; }
   });
 };
+
+const etiquette = (texte, titre) => h('span', { class: 'etiquette', title: titre }, texte);
+const lesProjets = () => [...new Set(donnees.operations.map(o => o.projet).filter(Boolean))].sort();
+
+/** La fiche d'une opération : pro, à éviter, projet, note. */
+function fiche(op) {
+  const d = $('dialogue');
+  const coche = (cle, texte) => h('label', { class: 'case' }, h('input', { type: 'checkbox', name: cle, checked: op[cle] }), texte);
+  const champ = (cle, texte, liste) => h('label', { class: 'champ' }, texte, h('input', { type: 'text', name: cle, value: op[cle] ?? '', list: liste, maxlength: 80 }));
+  const formulaire = h('form', { method: 'dialog', onsubmit: () => {
+    const v = n => formulaire.elements[n];
+    faire(() => appeler('/api/detail', { id: op.id, pro: v('pro').checked, regret: v('regret').checked, projet: v('projet').value, note: v('note').value }));
+  } },
+    h('h2', {}, op.enseigne), h('p', { class: 'discret' }, `${jourCourt(op.date)} · ${euros(op.montant)}`), h('p', { class: 'discret' }, op.libelle),
+    coche('regret', 'Dépense que j’aurais préféré éviter'), coche('pro', 'Déplacement professionnel'),
+    champ('projet', 'Projet (sinistre, travaux, vacances…)', 'liste-projets'), champ('note', 'Note'),
+    h('datalist', { id: 'liste-projets' }, lesProjets().map(p => h('option', { value: p }))),
+    h('div', { class: 'choix' }, h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer')));
+  d.oncancel = null;
+  d.replaceChildren(formulaire);
+  d.showModal();
+}
+
+// ───────── Alertes, budgets, projets ─────────
+
+const GRAVITES = { critique: ['✖', 'Important'], attention: ['▲', 'À vérifier'], info: ['●', 'À savoir'] };
+const alertesVues = () => donnees.alertes.filter(a => periode === 'tout' || a.mois === periode);
+
+function voirAlerte(a) {
+  periode = a.mois; ouverte = null;
+  Object.assign(filtres, { texte: a.cherche, categorie: a.categorie, genre: '' });
+  allerA('operations');
+}
+
+const ligneAlerte = a => h('div', { class: 'alerte ' + a.gravite },
+  h('span', { class: 'signe', title: GRAVITES[a.gravite][1], 'aria-label': GRAVITES[a.gravite][1] }, GRAVITES[a.gravite][0]),
+  h('div', { class: 'qui' }, h('p', {}, h('strong', {}, a.titre), periode === 'tout' && h('span', { class: 'discret' }, ` · ${nomMois(a.mois)}`)), h('p', { class: 'discret' }, a.detail)),
+  (a.cherche || a.categorie) && h('button', { class: 'lien', onclick: () => voirAlerte(a) }, 'Voir'));
+
+function carteAlertes() {
+  const l = alertesVues().filter(a => a.gravite !== 'info');
+  if (!l.length) return null;
+  return carte(`${pluriel(l.length, 'alerte')}`, null, h('div', { class: 'alertes' }, l.slice(0, 3).map(ligneAlerte)),
+    h('button', { class: 'lien', onclick: () => allerA('alertes') }, 'Tout voir'));
+}
+
+function pageAlertes() {
+  const liste = alertesVues(), ops = affichees();
+  const regrets = ops.filter(o => o.regret).sort((a, b) => a.montant - b.montant);
+  return [
+    carte('Alertes et mois excessifs', periode === 'tout' ? 'Toute la période' : nomMois(periode),
+      liste.length ? h('div', { class: 'alertes' }, liste.map(ligneAlerte)) : h('p', {}, 'Rien à signaler sur cette période.'),
+      lesMois().length < 3 && h('p', { class: 'discret', style: 'margin-top: 12px' }, 'Pour repérer les mois excessifs et les hausses, ajoute au moins trois mois de relevés.')),
+    carte('Mes dépenses à éviter', 'Celles que tu as marquées avec « ⋯ » dans les opérations',
+      regrets.length ? [h('p', { style: 'margin-bottom: 10px' }, h('strong', {}, euros(somme(regrets, depense))), ` en ${pluriel(regrets.length, 'dépense')}`),
+        h('div', { class: 'liste' }, regrets.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${jourCourt(o.date)} · ${o.categorie}`)), h('span', { class: 'nombre' }, euros(-o.montant)))))]
+        : h('p', { class: 'discret' }, 'Aucune pour le moment.')),
+  ];
+}
+
+function pageBudgets() {
+  const nb = periode === 'tout' ? lesMois().length : 1, ops = affichees();
+  const budgets = new Map(donnees.budgets.map(b => [b.categorie, b.montant]));
+  const passes = lesMois().filter(m => periode === 'tout' || m < periode).slice(-6);
+  const habituel = nom => passes.length ? somme(donnees.operations.filter(o => passes.includes(mois(o)) && o.categorie === nom), depense) / passes.length : 0;
+  const lignes = donnees.categories.filter(c => c.type === 'Depense').map(c => ({ c, depense: somme(ops.filter(o => o.categorie === c.nom), depense) / nb, budget: budgets.get(c.nom) }))
+    .sort((a, b) => (b.budget != null) - (a.budget != null) || b.depense - a.depense);
+  const fixer = (nom, montant) => faire(() => appeler('/api/budget', { categorie: nom, montant }));
+  const etat = l => {
+    if (l.budget == null) return null;
+    const part = l.depense / l.budget, [signe, texte, niveau] = part > 1 ? ['✖', `dépassé de ${euros(l.depense - l.budget)}`, 'critique']
+      : part > .85 ? ['▲', 'presque atteint', 'attention'] : ['✔', `reste ${euros(l.budget - l.depense)}`, 'bon'];
+    return h('div', { class: 'jauge ' + niveau }, h('div', { class: 'rail' }, h('i', { style: `width: ${Math.min(part, 1) * 100}%` })), h('span', { class: 'discret' }, `${signe} ${texte}`));
+  };
+  const nom = h('input', { type: 'text', placeholder: 'Nom (ex. Animaux)', 'aria-label': 'Nom de la nouvelle catégorie', maxlength: 40, required: true });
+  const nature = h('select', { 'aria-label': 'Type de dépense' }, NATURES.slice(0, 3).map(n => h('option', { value: n.cle, selected: n.cle === 'Courante' }, n.nom)));
+  return [
+    carte('Budgets par mois', 'Écris un montant ; vide pour retirer', h('div', { class: 'budgets' }, lignes.map(l => h('div', { class: 'budget' },
+      h('span', {}, l.c.nom), h('span', { class: 'nombre droite', title: nb > 1 ? 'Moyenne par mois' : null }, euros(l.depense)),
+      h('input', { type: 'number', min: 0, step: 10, class: 'montant-budget', value: l.budget ?? '', placeholder: habituel(l.c.nom) ? `≈ ${Math.round(habituel(l.c.nom))}` : 'budget', 'aria-label': `Budget ${l.c.nom}`, onchange: e => fixer(l.c.nom, +e.target.value || 0) }),
+      etat(l) ?? h('span', {}))))),
+    carte('Mes catégories', 'Elles s’ajoutent à celles d’origine',
+      h('form', { class: 'filtres', onsubmit: e => { e.preventDefault(); faire(() => appeler('/api/categorie', { nom: nom.value, nature: nature.value, supprimer: false })); } }, nom, nature, h('button', { class: 'bouton' }, 'Ajouter')),
+      h('div', { class: 'liste', style: 'margin-top: 14px' }, donnees.categories.filter(c => c.perso).map(c => h('div', {}, h('span', {}, c.nom),
+        h('button', { class: 'lien', onclick: () => faire(async () => {
+          if (await demander(`Supprimer « ${c.nom} » ? Ses opérations seront reclassées.`, [['Annuler', false, true], ['Supprimer', true]])) await appeler('/api/categorie', { nom: c.nom, nature: c.nature, supprimer: true });
+        }) }, 'Supprimer'))))),
+  ];
+}
+
+/** Un projet se suit sur toute la période : un remboursement peut arriver des mois après la dépense. */
+function pageProjets() {
+  const projets = [...grouper(donnees.operations.filter(o => o.projet), o => o.projet)];
+  if (!projets.length) return [carte('Projets et sinistres', null, h('p', {}, 'Dans « Opérations », clique sur « ⋯ » et donne le même nom de projet à un remboursement et aux dépenses qui vont avec.'),
+    h('p', { class: 'discret' }, 'Tu verras ce qu’il te reste à payer de ta poche.'))];
+  return projets.map(([nom, ops]) => {
+    const sorti = -somme(ops.filter(o => o.montant < 0), o => o.montant), recu = somme(ops.filter(o => o.montant > 0), o => o.montant);
+    const chiffre = (t, v) => h('div', {}, h('p', { class: 'discret' }, t), h('p', { class: 'valeur' }, euros(v)));
+    return carte(nom, pluriel(ops.length, 'opération'),
+      h('div', { class: 'compte', style: 'justify-content: flex-start; margin-bottom: 14px' }, chiffre('Dépensé', sorti), chiffre('Reçu', recu), chiffre(sorti >= recu ? 'Reste à ta charge' : 'Reçu en plus', Math.abs(sorti - recu))),
+      h('div', { class: 'liste' }, ops.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${jourCourt(o.date)}`)), h('span', { class: 'nombre' + (o.montant > 0 ? ' entree' : '') }, (o.montant > 0 ? '+' : '') + euros(o.montant))))));
+  });
+}
 
 // ───────── Infobulle ─────────
 
@@ -365,13 +468,13 @@ function carteCumul(ops) {
 function carteMensuelle() {
   const liste = lesMois().slice(-12).map(m => {
     const ops = donnees.operations.filter(o => mois(o) === m);
-    return { m, total: somme(ops, depense), revenus: somme(ops.filter(o => genre(o) === 'Revenu'), o => o.montant),
+    return { m, excessif: donnees.alertes.some(a => a.type === 'mois' && a.mois === m), total: somme(ops, depense), revenus: somme(ops.filter(o => genre(o) === 'Revenu'), o => o.montant),
       parts: NATURES.map(n => ({ ...n, montant: Math.max(0, somme(ops.filter(o => estDepense(o) && nature(o) === n.cle), depense)) })) };
   });
   if (liste.length < 2) return null;
   const grads = graduations(Math.max(...liste.map(l => l.total), 1)), haut = grads.at(-1);
   const dessin = (L, H) => {
-    const g = { gauche: 58, haut: 22, bas: 26 }, pas = (L - g.gauche) / liste.length, larg = Math.min(24, pas * .6);
+    const g = { gauche: 58, haut: 36, bas: 26 }, pas = (L - g.gauche) / liste.length, larg = Math.min(24, pas * .6);
     const y = v => H - g.bas - v / haut * (H - g.haut - g.bas);
     return h('svg', { viewBox: `0 0 ${L} ${H}`, height: H, role: 'group', 'aria-label': 'Dépenses de chaque mois' },
       grads.map(v => [h('line', { x1: g.gauche, x2: L, y1: y(v), y2: y(v), stroke: v ? 'var(--trait)' : 'var(--axe)' }), h('text', { x: g.gauche - 8, y: y(v) + 4, 'text-anchor': 'end' }, eurosRonds(v))]),
@@ -387,6 +490,7 @@ function carteMensuelle() {
             return h('path', { fill: p.couleur, d: `M${x0},${bas}V${y1 + r}Q${x0},${y1} ${x0 + r},${y1}H${x1 - r}Q${x1},${y1} ${x1},${y1 + r}V${bas}Z` });
           }),
           (liste.length <= 6 || i === liste.length - 1) && h('text', { class: 'fort', x: cx, y: y(l.total) - 7, 'text-anchor': 'middle' }, eurosRonds(l.total)),
+          l.excessif && h('text', { class: 'fort', x: cx, y: y(l.total) - (liste.length <= 6 || i === liste.length - 1 ? 22 : 7), 'text-anchor': 'middle' }, '▲ excessif'),
           h('text', { x: cx, y: H - 6, 'text-anchor': 'middle' }, moisCourt(l.m)));
       }));
   };
@@ -400,7 +504,7 @@ function carteMensuelle() {
 
 function pageApercu() {
   const ops = affichees();
-  return [carteResume(ops), carteAClasser(ops), carteRepartition(ops),
+  return [carteResume(ops), carteAlertes(), carteAClasser(ops), carteRepartition(ops),
     h('div', { class: 'deux' }, carteCategories(ops), h('div', { class: 'pile' }, carteSavoir(ops), carteMarchands(ops))),
     periode !== 'tout' && carteCumul(ops), carteMensuelle()];
 }
@@ -412,25 +516,26 @@ function pageOperations() {
     const ops = affichees().filter(o =>
       (!cherche || sansAccent(`${o.enseigne} ${o.motif} ${o.libelle} ${o.note ?? ''}`).includes(cherche))
       && (!filtres.categorie || o.categorie === filtres.categorie)
-      && (!filtres.genre || (filtres.genre === 'pro' ? o.pro : genre(o) === filtres.genre)));
+      && (!filtres.genre || (filtres.genre === 'pro' ? o.pro : filtres.genre === 'regret' ? o.regret : genre(o) === filtres.genre)));
     const entrees = somme(ops.filter(o => o.montant > 0), o => o.montant), sorties = somme(ops.filter(o => o.montant < 0), o => o.montant);
     corps.replaceChildren(h('p', { class: 'discret', style: 'margin: 14px 0' }, `${pluriel(ops.length, 'opération')} · sorties ${euros(-sorties)} · entrées ${euros(entrees)}`),
       ops.length ? h('div', { class: 'cadre' }, h('table', { class: 'operations' },
-        h('thead', {}, h('tr', {}, ['Date', 'Commerçant', 'Catégorie', 'Pro', 'Note'].map(t => h('th', {}, t)), h('th', { class: 'droite' }, 'Montant'))),
+        h('thead', {}, h('tr', {}, ['Date', 'Commerçant', 'Catégorie'].map(t => h('th', {}, t)), h('th', { class: 'droite' }, 'Montant'), h('th', {}, ''))),
         h('tbody', {}, ops.map(o => h('tr', {},
           h('td', { class: 'date' }, jourCourt(o.date)),
-          h('td', { class: 'qui', title: o.libelle }, o.enseigne, o.source === 'IA' && h('span', { class: 'etiquette', title: "Classé par l'IA locale, à vérifier" }, 'IA'), o.motif && h('div', { class: 'discret' }, o.motif)),
+          h('td', { class: 'qui', title: o.libelle }, o.enseigne,
+            o.source === 'IA' && etiquette('IA', "Classé par l'IA locale, à vérifier"), o.pro && etiquette('Pro'), o.regret && etiquette('À éviter'), o.projet && etiquette(o.projet),
+            (o.motif || o.note) && h('div', { class: 'discret' }, [o.motif, o.note].filter(Boolean).join(' · '))),
           h('td', { class: 'cat' }, choixCategorie(o)),
-          h('td', { class: 'pro' }, h('input', { type: 'checkbox', checked: o.pro, disabled: !!APERCU, 'aria-label': `Dépense pro, ${o.enseigne}`, onchange: e => faire(() => appeler('/api/detail', { id: o.id, pro: e.target.checked })) })),
-          h('td', { class: 'remarque' }, h('input', { type: 'text', class: 'note', value: o.note ?? '', disabled: !!APERCU, 'aria-label': `Note, ${o.enseigne}`, onchange: e => faire(() => appeler('/api/detail', { id: o.id, note: e.target.value })) })),
-          h('td', { class: 'droite nombre montant' + (o.montant > 0 ? ' entree' : '') }, (o.montant > 0 ? '+' : '') + euros(o.montant))))))) : h('p', {}, 'Aucune opération ne correspond.'));
+          h('td', { class: 'droite nombre montant' + (o.montant > 0 ? ' entree' : '') }, (o.montant > 0 ? '+' : '') + euros(o.montant)),
+          h('td', { class: 'droite plus' }, !APERCU && h('button', { class: 'bouton', 'aria-label': `Détails, ${o.enseigne}`, onclick: () => fiche(o) }, '⋯'))))))): h('p', {}, 'Aucune opération ne correspond.'));
   };
   const liste = (cle, nom, options) => h('select', { 'aria-label': nom, onchange: e => { filtres[cle] = e.target.value; remplir(); } }, options.map(([v, t]) => h('option', { value: v, selected: filtres[cle] === v }, t)));
   remplir();
   return [h('section', { class: 'carte' }, h('div', { class: 'filtres' },
     h('input', { type: 'search', placeholder: 'Chercher un commerçant, une note…', 'aria-label': 'Chercher', value: filtres.texte, oninput: e => { filtres.texte = e.target.value; remplir(); } }),
     liste('categorie', 'Catégorie', [['', 'Toutes les catégories'], [A_CLASSER, A_CLASSER], ...donnees.categories.map(c => [c.nom, c.nom])]),
-    liste('genre', 'Type', [['', 'Tout'], ['Depense', 'Dépenses'], ['Revenu', 'Revenus'], ['Interne', 'Virements internes'], ['pro', 'Pro']])), corps)];
+    liste('genre', 'Type', [['', 'Tout'], ['Depense', 'Dépenses'], ['Revenu', 'Revenus'], ['Interne', 'Virements internes'], ['pro', 'Pro'], ['regret', 'À éviter']])), corps)];
 }
 
 function pagePrelevements() {
@@ -472,7 +577,7 @@ function dessiner() {
   $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, nom)));
   $('periode').replaceChildren(...l.toReversed().map(m => h('option', { value: m }, nomMois(m))), ...(l.length > 1 ? [h('option', { value: 'tout' }, 'Toute la période')] : []));
   if (!vide) $('periode').value = periode;
-  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, operations: pageOperations, prelevements: pagePrelevements }[onglet]()).filter(Boolean));
+  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements }[onglet]()).filter(Boolean));
   dessinerPied();
 }
 

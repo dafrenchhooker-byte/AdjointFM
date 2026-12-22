@@ -14,7 +14,9 @@ using Microsoft.Extensions.Logging;
 namespace MesComptes.App;
 
 public sealed record DemandeClasser(string Id, string Categorie, bool MemeCommercant);
-public sealed record DemandeDetail(string Id, bool? Pro, string? Note);
+public sealed record DemandeDetail(string Id, bool? Pro, string? Note, bool? Regret, string? Projet);
+public sealed record DemandeBudget(string Categorie, decimal Montant);
+public sealed record DemandeCategorie(string Nom, Nature Nature, bool Supprimer);
 public sealed record DemandeModele(string Modele);
 
 public static class Serveur
@@ -102,7 +104,21 @@ public static class Serveur
                 var op = depot.Trouver(d.Id);
                 if (d.Pro is { } pro) op.Pro = pro;
                 if (d.Note is not null) op.Note = d.Note.Trim() is { Length: > 0 } note ? note : null;
+                if (d.Regret is { } regret) op.Regret = regret;
+                if (d.Projet is not null) op.Projet = Texte.Aplatir(d.Projet) is { Length: > 0 } projet ? projet : null;
                 depot.Enregistrer();
+                return Results.Json(new { donnees = Vue(depot) });
+            }
+        });
+
+        app.MapPost("/api/budget", (DemandeBudget d) => { lock (verrou) { depot.Budget(d.Categorie, d.Montant); return Results.Json(new { donnees = Vue(depot) }); } });
+
+        app.MapPost("/api/categorie", (DemandeCategorie d) =>
+        {
+            lock (verrou)
+            {
+                if (d.Supprimer) depot.SupprimerCategorie(d.Nom);
+                else depot.AjouterCategorie(d.Nom, d.Nature);
                 return Results.Json(new { donnees = Vue(depot) });
             }
         });
@@ -112,7 +128,7 @@ public static class Serveur
         app.MapGet("/api/excel", () =>
         {
             byte[] contenu;
-            lock (verrou) contenu = ClasseurExcel.Creer(depot.Donnees.Operations);
+            lock (verrou) contenu = ClasseurExcel.Creer(depot.Donnees.Operations, depot.ToutesCategories);
             return Results.File(contenu, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"MesComptes {DateTime.Now:yyyy-MM-dd}.xlsx");
         });
 
@@ -149,7 +165,7 @@ public static class Serveur
             try
             {
                 // L'IA peut mettre une minute : on ne bloque pas l'application pendant ce temps.
-                var propositions = await ServiceClassement.DemanderIAAsync(copie, Ollama(), annulation);
+                var propositions = await ServiceClassement.DemanderIAAsync(copie, Ollama(), annulation, depot.ToutesCategories);
                 lock (verrou)
                 {
                     var n = ServiceClassement.Appliquer(depot.Donnees.Operations, propositions);
@@ -193,9 +209,11 @@ public static class Serveur
         {
             o.Id, date = o.Date.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
             o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), commercant = $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}",
-            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note,
+            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note, o.Regret, o.Projet,
         }),
-        categories = Categories.Toutes.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString() }),
+        categories = depot.ToutesCategories.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString(), perso = depot.Donnees.MesCategories.Contains(c) }),
+        budgets = depot.Donnees.Budgets.Select(b => new { categorie = b.Key, montant = b.Value }),
+        alertes = Alertes.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Budgets),
         comptes = depot.Donnees.Comptes.Select(c => new { c.Nom, c.Solde, dateSolde = c.DateSolde?.ToString("yyyy-MM-dd") }),
     };
 

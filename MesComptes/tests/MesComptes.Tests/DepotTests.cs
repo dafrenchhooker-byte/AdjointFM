@@ -105,3 +105,58 @@ public class DepotTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await fenetre.GetAsync("/api/donnees")).StatusCode);
     }
 }
+
+public class SuiviTests : IDisposable
+{
+    private readonly DossierTemporaire _dossier = new();
+    public void Dispose() => _dossier.Dispose();
+
+    private static Operation Op(string libelle, decimal montant, int mois, int jour, string categorie)
+    {
+        var o = Exemples.Op(libelle, montant);
+        return new Operation { Id = o.Id, Date = new DateOnly(2026, mois, jour), Libelle = libelle, Montant = montant, Compte = "C", Categorie = categorie };
+    }
+
+    [Fact]
+    public void Repere_mois_excessif_budget_frais_hausse_et_double_paiement()
+    {
+        var ops = new List<Operation>();
+        for (var m = 1; m <= 4; m++)
+        {
+            ops.Add(Op("Paiement par carte\nX1 LIDL 02/01", -300, m, 2, "Courses"));
+            ops.Add(Op("Prélèvement\nFreebox - Freebox - x", m == 4 ? -39.99m : -29.99m, m, 5, "Téléphone & internet"));
+        }
+        ops.Add(Op("Paiement par carte\nX1 MAGASIN 10/04", -450, 4, 10, "Shopping & jouets"));
+        ops.Add(Op("Paiement par carte\nX1 MAGASIN 10/04", -450, 4, 10, "Shopping & jouets"));
+        ops.Add(Op("Prélèvement\nCommission d'intervention", -8, 4, 12, "Frais bancaires"));
+
+        var alertes = Alertes.Calculer(ops, Categories.Toutes, new Dictionary<string, decimal> { ["Courses"] = 250 });
+
+        var avril = alertes.Where(a => a.Mois == "2026-04").Select(a => a.Type).ToHashSet();
+        Assert.Superset(new HashSet<string> { "mois", "budget", "frais", "hausse", "double", "deficit" }, avril);
+        Assert.DoesNotContain(alertes, a => a.Type == "mois" && a.Mois != "2026-04");
+        Assert.Contains("Shopping & jouets", alertes.First(a => a.Type == "mois").Detail);
+    }
+
+    [Fact]
+    public void Budgets_et_categories_perso_sont_gardes_et_une_suppression_reclasse()
+    {
+        var depot = Exemples.DepotRempli(_dossier);
+        var lidl = depot.Donnees.Operations.First(o => o.Lu.Cle == "LIDL");
+        depot.AjouterCategorie("Animaux", Nature.Courante);
+        depot.Classer(lidl.Id, "Animaux", memeCommercant: true);
+        depot.Budget("Animaux", 100);
+        Assert.Throws<ArgumentException>(() => depot.AjouterCategorie("courses", Nature.Courante));
+        Assert.Throws<ArgumentException>(() => depot.Budget("Salaire", 100));
+        Assert.Throws<ArgumentException>(() => depot.SupprimerCategorie("Courses"));
+
+        var relu = new Depot(_dossier.Fichier("donnees.json"));
+        Assert.Equal(100, relu.Donnees.Budgets["Animaux"]);
+        Assert.Equal("Animaux", relu.Trouver(lidl.Id).Categorie);
+        Assert.NotEmpty(ClasseurExcel.Creer(relu.Donnees.Operations, relu.ToutesCategories));
+
+        relu.SupprimerCategorie("Animaux");
+        Assert.Equal("Courses", relu.Trouver(lidl.Id).Categorie);
+        Assert.Empty(relu.Donnees.Budgets);
+    }
+}
