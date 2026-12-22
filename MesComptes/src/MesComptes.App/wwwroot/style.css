@@ -66,7 +66,15 @@ main { max-width: 1180px; margin: auto; padding: 24px; display: grid; gap: 16px;
 .ligne-barre { display: grid; grid-template-columns: 175px 1fr; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 5px 6px; border-radius: 6px; cursor: pointer; text-align: left; }
 .ligne-barre:hover, .ligne-barre[aria-expanded=true] { background: var(--survol); }
 .ligne-barre .piste { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ligne-barre .trait { height: 16px; border-radius: 0 4px 4px 0; min-width: 2px; flex: 0 1 auto; }
+.ligne-barre .traits { flex: 1; display: flex; gap: 2px; min-width: 0; }
+.ligne-barre .trait { display: block; height: 20px; min-width: 2px; font: 600 12px/20px system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; overflow: hidden; white-space: nowrap; }
+.ligne-barre .trait:last-child { border-radius: 0 4px 4px 0; }
+.trait.libre { background: #cdeccf; color: #0b4d14; } .trait.trop { background: var(--critique); }
+.ligne-barre .valeurs { width: 210px; flex: none; text-align: left; }
+.bien { color: var(--bon); } .mal { color: var(--critique); }
+.moitie, .tableaux { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.camembert { display: block; width: 200px; margin: 0 auto 10px; } svg text.dans { fill: #fff; font-weight: 650; font-size: 13px; }
+:root { --prevu: #b9c4cf; }
 .nombre { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .detail { padding: 6px 6px 12px 24px; display: grid; gap: 5px; }
 .detail > div { display: flex; justify-content: space-between; gap: 16px; }
@@ -158,6 +166,8 @@ tr.total td { font-weight: 650; border-top: 1px solid var(--axe); }
 dialog > p { margin-top: 8px; }
 
 @media (max-width: 820px) {
+  .moitie, .tableaux { grid-template-columns: minmax(0, 1fr); }
+  .ligne-barre .valeurs { width: 92px; font-size: 12px; white-space: normal; }
   .compta { font-size: 13px; } .compta th, .compta td { padding-left: 4px; padding-right: 4px; }
   nav { overflow-x: auto; max-width: 100%; }
   .budget .ligne { grid-template-columns: 1fr auto; } .budget .ligne strong { grid-column: 1 / -1; } .budget .ligne .bouton { grid-column: 2; }

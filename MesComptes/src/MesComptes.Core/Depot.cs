@@ -47,7 +47,7 @@ public sealed class Depot
 
     public void Budget(string categorie, decimal montant)
     {
-        if (Chercher(categorie) is not { Type: TypeCategorie.Depense } c) throw new ArgumentException("Un budget porte sur une catégorie de dépense.");
+        if (Chercher(categorie) is not { Type: not TypeCategorie.Interne } c) throw new ArgumentException("Un budget porte sur une dépense ou un revenu.");
         if (montant > 0) Donnees.Budgets[c.Nom] = Math.Round(montant, 2);
         else Donnees.Budgets.Remove(c.Nom);
         Enregistrer();

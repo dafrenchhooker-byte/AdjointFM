@@ -160,7 +160,7 @@ public class SuiviTests : IDisposable
         depot.Classer(lidl.Id, "Animaux", memeCommercant: true);
         depot.Budget("Animaux", 100);
         Assert.Throws<ArgumentException>(() => depot.AjouterCategorie("courses", Nature.Courante));
-        Assert.Throws<ArgumentException>(() => depot.Budget("Salaire", 100));
+        Assert.Throws<ArgumentException>(() => depot.Budget("Virements internes", 100));
         Assert.Throws<ArgumentException>(() => depot.SupprimerCategorie("Courses"));
 
         var relu = new Depot(_dossier.Fichier("donnees.json"));

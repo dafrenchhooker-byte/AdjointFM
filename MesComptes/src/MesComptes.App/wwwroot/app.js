@@ -340,20 +340,92 @@ function modifierBudget(nom, dep, budget, habituel) {
   d.showModal();
 }
 
-/** Vue d'ensemble : où en est le mois (le dernier connu quand on regarde toute la période). */
-function carteBudget() {
+// ───────── Accueil : budget et réel ─────────
+
+const lesBudgets = () => new Map(donnees.budgets.map(b => [b.categorie, b.montant]));
+const moisSuivant = m => { const [a, n] = m.split('-').map(Number); return n === 12 ? `${a + 1}-01` : `${a}-${String(n + 1).padStart(2, '0')}`; };
+/** La paie reçue en fin de mois (à partir du 20) sert au mois suivant. */
+const moisRevenu = o => o.categorie === 'Salaire' && +o.date.slice(8) >= 20 ? moisSuivant(mois(o)) : mois(o);
+
+/** Un écart global n'a de sens que si chaque poste dépensé a son budget ; les revenus se comparent en bloc. */
+function totaux(liste, aDepenser) {
+  const fixes = liste.filter(l => l.budget != null), reel = somme(liste, l => l.reel), budget = fixes.length ? somme(fixes, l => l.budget) : null;
+  const complet = budget != null && (!aDepenser || liste.every(l => l.budget != null || !l.reel));
+  return { reel, budget, ecart: complet ? Math.round((reel - budget) * 100) / 100 : null };
+}
+
+function chiffresDuMois() {
   const m = periode === 'tout' ? lesMois().at(-1) : periode;
-  const ops = donnees.operations.filter(o => mois(o) === m);
-  if (!donnees.budgets.length) return carte('Mon budget', nomMois(m), h('p', {}, 'Fixe un montant par catégorie pour voir ce qu’il te reste.'),
-    !APERCU && h('button', { class: 'bouton principal', style: 'margin-top: 10px', onclick: () => allerA('budgets') }, 'Définir mes budgets'));
-  const lignes = donnees.budgets.map(b => ({ ...b, dep: somme(ops.filter(o => o.categorie === b.categorie), depense) })).sort((a, b) => b.dep / b.montant - a.dep / a.montant);
-  const prevu = somme(lignes, l => l.montant), depense_ = somme(lignes, l => l.dep), reste = Math.round((prevu - depense_) * 100) / 100;
-  const autres = Math.round((somme(ops.filter(estDepense), depense) - depense_) * 100) / 100;
-  return carte('Mon budget', nomMois(m),
-    h('p', { class: 'bilan ' + (reste < 0 ? 'critique' : 'bon') }, h('strong', { class: 'valeur' }, euros(Math.abs(reste))), reste < 0 ? ' en trop' : ' restants', h('span', { class: 'discret' }, ` · ${euros(depense_)} sur ${euros(prevu)}`)),
-    h('div', { class: 'budgets' }, lignes.map(l => ligneBudget(l.categorie, l.dep, l.montant))),
-    autres > 0 && h('p', { class: 'discret', style: 'margin-top: 8px' }, `Hors budget : ${euros(autres)} dépensés dans les autres catégories.`),
-    !APERCU && h('button', { class: 'lien', onclick: () => allerA('budgets') }, 'Toutes les catégories'));
+  const sorties = donnees.operations.filter(o => mois(o) === m && estDepense(o));
+  const entrees = donnees.operations.filter(o => genre(o) === 'Revenu' && moisRevenu(o) === m);
+  const budgets = lesBudgets();
+  const ligne = (c, reel) => ({ c, nom: c.nom, budget: budgets.get(c.nom), reel });
+  const depenses = donnees.categories.filter(c => c.type === 'Depense').map(c => ligne(c, somme(sorties.filter(o => o.categorie === c.nom), depense))).filter(l => l.reel || l.budget != null);
+  const aClasser = somme(sorties.filter(o => !categorie(o.categorie)), depense);
+  if (aClasser) depenses.push({ nom: A_CLASSER, reel: aClasser });
+  const revenus = donnees.categories.filter(c => c.type === 'Revenu').map(c => ligne(c, somme(entrees.filter(o => o.categorie === c.nom), o => o.montant))).filter(l => l.reel || l.budget != null);
+  const groupe = (nom, liste, aDepenser = true) => ({ nom, ...totaux(liste, aDepenser), aDepenser });
+  const de = n => depenses.filter(l => l.c?.nature === n);
+  const recap = [groupe('Revenus', revenus, false), groupe('Charges fixes', de('Fixe')), groupe('Vie courante', de('Courante')), groupe('Plaisirs', de('Plaisir'))];
+  if (aClasser) recap.push(groupe(A_CLASSER, depenses.filter(l => !l.c)));
+  const reste = Math.round((recap[0].reel - somme(depenses, l => l.reel)) * 100) / 100;
+  recap.push({ nom: 'Épargne', reel: reste, budget: donnees.objectif || null, ecart: donnees.objectif ? Math.round((reste - donnees.objectif) * 100) / 100 : null, aDepenser: false });
+  return { m, depenses, revenus, recap };
+}
+
+function carteBudgetReel(d) {
+  const groupes = d.recap.filter(g => g.nom !== A_CLASSER);
+  const L = 460, H = 200, g = { gauche: 52, bas: 34, haut: 8 };
+  const max = Math.max(100, ...groupes.flatMap(x => [x.budget ?? 0, x.reel]));
+  const pas = [100, 200, 500, 1000, 2000, 5000, 10000, 20000].find(p => max / p <= 5) ?? 50000;
+  const haut = Math.ceil(max / pas) * pas, y = v => g.haut + (H - g.haut - g.bas) * (1 - v / haut), large = (L - g.gauche) / groupes.length;
+  const barre = (x, v, fill, nom, texte) => h('rect', { x, y: y(Math.max(v, 0)), width: 24, height: Math.max(0, y(0) - y(Math.max(v, 0))), rx: 3, fill, ...bulle(euros(v), `${nom}, ${texte}`) });
+  return carte('Budget et réel', 'Budget : les montants que tu as fixés',
+    h('div', { class: 'legende', style: 'margin-bottom: 8px' }, [['Budget', 'var(--prevu)'], ['Réel', 'var(--accent)']].map(([n, c]) => h('span', {}, h('i', { class: 'pastille', style: `background: ${c}` }), n))),
+    h('svg', { viewBox: `0 0 ${L} ${H}`, width: '100%', role: 'img', 'aria-label': 'Budget et dépenses réelles par type' },
+      Array.from({ length: Math.round(haut / pas) + 1 }, (_, i) => i * pas).map(v => [h('line', { class: 'grille', x1: g.gauche, x2: L, y1: y(v), y2: y(v) }), h('text', { x: g.gauche - 6, y: y(v) + 4, 'text-anchor': 'end' }, eurosRonds(v))]),
+      groupes.map((x, i) => {
+        const centre = g.gauche + large * (i + .5);
+        return [x.budget != null && barre(centre - 26, x.budget, 'var(--prevu)', x.nom, 'budget'), barre(centre + 2, x.reel, 'var(--accent)', x.nom, 'réel'), h('text', { x: centre, y: H - 14, 'text-anchor': 'middle' }, x.nom)];
+      })),
+    !donnees.budgets.length && h('p', { class: 'discret' }, 'Fixe des budgets pour comparer.'));
+}
+
+function carteCamembert(d) {
+  const parts = NATURES.map(n => ({ ...n, montant: Math.max(0, somme(d.depenses.filter(l => (l.c?.nature ?? 'Aucune') === n.cle), l => l.reel)) })).filter(p => p.montant > 0);
+  const total = somme(parts, p => p.montant);
+  if (!total) return null;
+  let angle = 0;
+  const point = (a, r = 90) => [100 + r * Math.sin(a * 2 * Math.PI), 100 - r * Math.cos(a * 2 * Math.PI)];
+  return carte('Répartition réelle', nomMois(d.m),
+    h('svg', { class: 'camembert', viewBox: '0 0 200 200', role: 'img', 'aria-label': 'Répartition des dépenses' }, parts.map(p => {
+      const part = p.montant / total, a = angle, b = angle += part;
+      const [x0, y0] = point(a), [x1, y1] = point(b), [tx, ty] = point((a + b) / 2, 58);
+      const info = bulle(euros(p.montant), `${p.nom}, ${pourcent(part)}`);
+      return [part > .999 ? h('circle', { cx: 100, cy: 100, r: 90, fill: p.couleur, ...info })
+        : h('path', { d: `M100,100L${x0},${y0}A90,90 0 ${part > .5 ? 1 : 0} 1 ${x1},${y1}Z`, fill: p.couleur, stroke: 'var(--carte)', 'stroke-width': 2, ...info }),
+        part >= .07 && h('text', { class: 'dans', x: tx, y: ty + 4, 'text-anchor': 'middle' }, pourcent(part))];
+    })),
+    h('div', { class: 'legende' }, parts.map(p => h('span', {}, h('i', { class: 'pastille', style: `background: ${p.couleur}` }), p.nom))));
+}
+
+function cartesTableaux(d) {
+  const ecart = (e, aDepenser) => e == null ? '' : h('span', { class: (aDepenser ? e > 0 : e < 0) ? 'mal' : 'bien' }, (e > 0 ? '+' : '') + euros(e));
+  const nomLigne = l => l.c && !APERCU ? h('button', { class: 'lien', title: 'Modifier le budget', onclick: () => modifierBudget(l.nom, l.reel, l.budget, l.reel) }, l.nom) : l.nom;
+  const table = (titre, precision, entete, lignes, total) => carte(titre, precision, h('table', { class: 'compta' },
+    h('thead', {}, h('tr', {}, [entete, 'Budget', 'Réel', 'Écart'].map((t, i) => h('th', { class: i ? 'droite' : null }, t)))),
+    h('tbody', {}, [...lignes, total].filter(Boolean).map(l => h('tr', { class: l === total ? 'total' : null }, l.map((c, i) => h('td', { class: i ? 'droite nombre' : null }, c)))))));
+  const detail = (titre, precision, liste, aDepenser) => {
+    const t = totaux(liste, aDepenser);
+    return table(titre, precision, 'Poste',
+      [...liste].sort((a, b) => b.reel - a.reel).map(l => [nomLigne(l), l.budget != null ? euros(l.budget) : '—', euros(l.reel), ecart(l.budget != null ? Math.round((l.reel - l.budget) * 100) / 100 : null, aDepenser)]),
+      ['Total', t.budget != null ? euros(t.budget) : '—', euros(t.reel), ecart(t.ecart, aDepenser)]);
+  };
+  return h('div', { class: 'tableaux' },
+    table('Récapitulatif', 'Écart affiché quand tous les postes ont un budget', 'Catégorie', d.recap.map(g => [g.nom, g.budget != null ? euros(g.budget) : '—', euros(g.reel), ecart(g.ecart, g.aDepenser)])),
+    detail('Revenus', 'La paie de fin de mois compte pour le mois suivant', d.revenus, false),
+    detail('Dépenses fixes', 'Clique sur un poste pour son budget', d.depenses.filter(l => l.c?.nature === 'Fixe'), true),
+    detail('Dépenses variables', 'Vie courante et plaisirs', d.depenses.filter(l => l.c?.nature !== 'Fixe'), true));
 }
 
 // ───────── Personnalisation ─────────
@@ -507,39 +579,39 @@ function carteResume(ops) {
       chiffre('Dépenses', signe(-depenses)), chiffre('Le compte a varié de', signe(somme(ops, o => o.montant)))));
 }
 
-function carteRepartition(ops) {
-  const parts = NATURES.map(n => ({ ...n, montant: somme(ops.filter(o => estDepense(o) && nature(o) === n.cle), depense) })).filter(p => p.montant > 0);
-  const total = somme(parts, p => p.montant);
-  if (!total) return null;
-  return carte('Fixe, courant ou plaisir', null,
-    h('div', { class: 'segments' }, parts.map(p => {
-      const part = p.montant / total;
-      return h('button', { type: 'button', class: part < .07 ? 'etroit' : null, style: `flex: ${p.montant} 1 0; background: ${p.couleur}`,
-        'aria-label': `${p.nom} : ${euros(p.montant)}, ${pourcent(part)}`, ...bulle(euros(p.montant), `${p.nom}, ${pourcent(part)} des dépenses`) }, part < .07 ? '' : pourcent(part));
-    })),
-    h('div', { class: 'legende' }, parts.map(p => h('span', {}, h('i', { class: 'pastille', style: `background: ${p.couleur}` }), p.nom, h('span', { class: 'discret nombre' }, euros(p.montant))))));
-}
-
 function carteCategories(ops) {
-  const groupes = [...grouper(ops.filter(estDepense), o => o.categorie)]
-    .map(([nom, l]) => ({ nom, ops: l, montant: somme(l, depense), couleur: donnees.couleurs['cat:' + nom] ?? NATURES.find(n => n.cle === nature(l[0])).couleur }))
-    .filter(g => g.montant > 0).sort((a, b) => b.montant - a.montant);
-  const total = somme(groupes, g => g.montant), max = groupes[0]?.montant ?? 1;
-  return carte("Où part l'argent", 'Clique sur une ligne pour le détail',
+  // Sur un mois, chaque budget se lit dans la barre : dépensé puis reste, ou budget puis dépassement.
+  const budgets = periode === 'tout' ? new Map() : lesBudgets();
+  const depensees = grouper(ops.filter(estDepense), o => o.categorie);
+  const noms = new Set([...depensees.keys(), ...[...budgets.keys()].filter(n => categorie(n)?.type === 'Depense')]);
+  const groupes = [...noms].map(nom => {
+    const l = depensees.get(nom) ?? [];
+    return { nom, ops: l, montant: somme(l, depense), budget: budgets.get(nom), couleur: donnees.couleurs['cat:' + nom] ?? NATURES.find(n => n.cle === (categorie(nom)?.nature ?? 'Aucune')).couleur };
+  }).filter(g => g.montant > 0 || g.budget != null).sort((a, b) => b.montant - a.montant);
+  const total = somme(groupes, g => g.montant), max = Math.max(1, ...groupes.map(g => Math.max(g.montant, g.budget ?? 0)));
+  const morceau = (v, classe, texte, couleur) => v > 0 && h('i', { class: 'trait ' + classe, style: `width: ${100 * v / max}%` + (couleur ? `; background: ${couleur}` : '') }, v / max >= .14 ? texte : '');
+  const barre = g => {
+    const depense_ = Math.max(0, g.montant), b = g.budget, reste = b == null ? 0 : Math.round((b - depense_) * 100) / 100;
+    return h('span', { class: 'piste' },
+      h('span', { class: 'traits' }, b == null ? morceau(depense_, 'fait', '', g.couleur)
+        : reste >= 0 ? [morceau(depense_, 'fait', eurosRonds(depense_), g.couleur), morceau(reste, 'libre', `reste ${eurosRonds(reste)}`)]
+        : [morceau(b, 'fait', eurosRonds(b), g.couleur), morceau(-reste, 'trop', `+${eurosRonds(-reste)}`)]),
+      h('span', { class: 'nombre valeurs' }, euros(g.montant), reste < 0 && h('b', { class: 'mal' }, ` +${euros(-reste)}`), b != null && reste >= 0 && h('span', { class: 'bien' }, ` reste ${euros(reste)}`)));
+  };
+  return carte("Où part l'argent", budgets.size ? 'Couleur : dépensé · vert : reste · rouge : dépassement' : 'Clique sur une ligne pour le détail et le budget',
     h('div', { class: 'barres' }, groupes.map(g => {
       const deplie = ouverte === g.nom;
       const marchands = [...grouper(g.ops, o => o.enseigne + '|' + o.motif).values()].map(l => ({ l, montant: somme(l, depense) })).sort((a, b) => b.montant - a.montant);
       return h('div', {},
         h('button', { class: 'ligne-barre', 'aria-expanded': String(deplie), onclick: () => { ouverte = deplie ? null : g.nom; cacherBulle(); dessiner(); },
-          ...bulle(euros(g.montant), `${g.nom} : ${pourcent(g.montant / total)} des dépenses`, pluriel(g.ops.length, 'opération')) },
-          h('span', {}, g.nom),
-          h('span', { class: 'piste' }, h('i', { class: 'trait', style: `width: calc((100% - 92px) * ${g.montant / max}); background: ${g.couleur}` }), h('span', { class: 'nombre' }, euros(g.montant)))),
+          ...bulle(euros(g.montant), g.budget != null ? `${g.nom}, budget ${euros(g.budget)}` : `${g.nom} : ${pourcent(total ? g.montant / total : 0)} des dépenses`, pluriel(g.ops.length, 'opération')) },
+          h('span', {}, g.nom), barre(g)),
         deplie && h('div', { class: 'detail' },
           marchands.slice(0, 12).map(m => h('div', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 && h('span', { class: 'discret' }, ` ×${m.l.length}`)), h('span', { class: 'nombre' }, euros(m.montant)))),
+          !APERCU && categorie(g.nom) && h('button', { class: 'bouton', onclick: () => modifierBudget(g.nom, g.montant, lesBudgets().get(g.nom), g.montant) }, lesBudgets().has(g.nom) ? 'Modifier le budget' : 'Fixer un budget'),
           h('button', { class: 'lien', onclick: () => { Object.assign(filtres, { texte: '', categorie: g.nom, genre: '' }); allerA('operations'); } }, 'Voir et corriger ces opérations')));
     })));
 }
-
 function carteMarchands(ops) {
   const groupes = [...grouper(ops.filter(o => estDepense(o) && o.moyen === 'Carte'), o => o.enseigne)]
     .map(([nom, l]) => ({ nom, n: l.length, montant: somme(l, depense) })).sort((a, b) => b.montant - a.montant).slice(0, 8);
@@ -688,10 +760,9 @@ function carteMensuelle() {
 // ───────── Pages ─────────
 
 function pageApercu() {
-  const ops = affichees();
-  return [carteResume(ops), carteBudget(), carteAlertes(), carteAClasser(ops), carteRepartition(ops),
-    h('div', { class: 'deux' }, carteCategories(ops), h('div', { class: 'pile' }, carteSavoir(ops), carteMarchands(ops))),
-    periode !== 'tout' && carteCumul(ops), carteMensuelle()];
+  const ops = affichees(), d = chiffresDuMois();
+  return [carteResume(ops), h('div', { class: 'moitie' }, carteBudgetReel(d), carteCamembert(d)), carteCategories(ops), carteAClasser(ops), cartesTableaux(d), carteAlertes(),
+    h('div', { class: 'moitie' }, carteSavoir(ops), carteMarchands(ops)), periode !== 'tout' && carteCumul(ops), carteMensuelle()];
 }
 
 function pageOperations() {
