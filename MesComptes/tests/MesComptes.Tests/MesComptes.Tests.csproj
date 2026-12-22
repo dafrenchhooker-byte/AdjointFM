@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MesComptes.Core\MesComptes.Core.csproj" />
+    <ProjectReference Include="..\..\src\MesComptes.App\MesComptes.App.csproj" />
   </ItemGroup>
 
 </Project>

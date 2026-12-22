@@ -4,12 +4,8 @@ using MesComptes.Core.Modele;
 namespace MesComptes.Core.Export;
 
 /// <summary>
-/// Le classeur Excel : il sert à la fois de résultat et de mémoire. À chaque passage, le programme
-/// relit le classeur existant (opérations déjà vues, catégories corrigées à la main, cases « Pro »,
-/// notes), y ajoute les nouvelles opérations et le réécrit.
-///
-/// La synthèse et les déplacements pro sont des formules : changer une catégorie dans Excel
-/// met tout à jour aussitôt, sans relancer le programme.
+/// Export Excel. La synthèse et les déplacements pro sont des formules : changer une catégorie
+/// dans Excel met les totaux à jour. L'application, elle, ne relit pas ce fichier.
 /// </summary>
 public static class ClasseurExcel
 {
@@ -20,8 +16,8 @@ public static class ClasseurExcel
     public const string FeuilleParametres = "Paramètres";
 
     // Colonnes de la feuille Opérations.
-    private static readonly string[] Entetes = ["Date", "Compte", "Libellé", "Montant", "Catégorie", "Pro", "Note", "Source", "Id", "Catégorie auto"];
-    private const int ColDate = 1, ColCompte = 2, ColLibelle = 3, ColMontant = 4, ColCategorie = 5, ColPro = 6, ColNote = 7, ColSource = 8, ColId = 9, ColAuto = 10;
+    private static readonly string[] Entetes = ["Date", "Compte", "Commerçant", "Montant", "Catégorie", "Pro", "Note", "Libellé de la banque", "Classé par"];
+    private const int ColDate = 1, ColCompte = 2, ColEnseigne = 3, ColMontant = 4, ColCategorie = 5, ColPro = 6, ColNote = 7, ColLibelle = 8, ColSource = 9;
     private const int LignesSaisie = 5000;
 
     private const string FormatMontant = "#,##0.00 \"€\";[Red]-#,##0.00 \"€\";\"–\"";
@@ -36,76 +32,6 @@ public static class ClasseurExcel
     private const string RefCategorie = "'Opérations'!$E:$E";
     private const string RefPro = "'Opérations'!$F:$F";
 
-    // ───────────────────────────── Lecture ─────────────────────────────
-
-    /// <summary>
-    /// Relit les opérations d'un classeur produit par ce programme. Une catégorie différente
-    /// de la « Catégorie auto » a été corrigée à la main : elle devient définitive.
-    /// Les lignes ajoutées à la main (sans Id) sont gardées aussi.
-    /// </summary>
-    public static List<Operation> Lire(string chemin)
-    {
-        using var classeur = new XLWorkbook(chemin);
-        if (!classeur.TryGetWorksheet(FeuilleOperations, out var feuille))
-            throw new InvalidDataException($"{Path.GetFileName(chemin)} : pas de feuille « {FeuilleOperations} ».");
-
-        var colonnes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var cellule in feuille.Row(1).CellsUsed())
-            colonnes[cellule.GetString().Trim()] = cellule.Address.ColumnNumber;
-        int Col(string nom) => colonnes.TryGetValue(nom, out var c) ? c : -1;
-        string Texte(IXLRow ligne, string nom) => Col(nom) is > 0 and var c ? ligne.Cell(c).GetFormattedString().Trim() : "";
-
-        var operations = new List<Operation>();
-        var derniere = feuille.LastRowUsed()?.RowNumber() ?? 1;
-        for (var i = 2; i <= derniere; i++)
-        {
-            var ligne = feuille.Row(i);
-            var celluleDate = ligne.Cell(Col("Date"));
-            DateOnly date;
-            if (celluleDate.Value.IsDateTime) date = DateOnly.FromDateTime(celluleDate.Value.GetDateTime());
-            else if (celluleDate.Value.IsNumber) date = DateOnly.FromDateTime(DateTime.FromOADate(celluleDate.Value.GetNumber()));
-            else if (!Import.LecteurReleve.LireDate(celluleDate.GetFormattedString(), out date)) continue;
-
-            var celluleMontant = ligne.Cell(Col("Montant"));
-            decimal montant;
-            if (celluleMontant.Value.IsNumber) montant = Math.Round((decimal)celluleMontant.Value.GetNumber(), 2);
-            else if (!Import.LecteurReleve.LireMontant(celluleMontant.GetString(), out montant)) continue;
-
-            var categorie = NullSiVide(Texte(ligne, "Catégorie"));
-            var auto = NullSiVide(Texte(ligne, "Catégorie auto"));
-            var source = LireSource(Texte(ligne, "Source"));
-            if (categorie is not null && categorie != Configuration.AClasser && (source == SourceCategorie.Aucune || !string.Equals(categorie, auto, StringComparison.OrdinalIgnoreCase)))
-                source = SourceCategorie.Manuel;
-            if (categorie is null || categorie == Configuration.AClasser) source = SourceCategorie.Aucune;
-
-            operations.Add(new Operation
-            {
-                Id = Texte(ligne, "Id"),
-                Date = date,
-                Compte = NullSiVide(Texte(ligne, "Compte")) ?? "Saisie manuelle",
-                Libelle = Texte(ligne, "Libellé"),
-                Montant = montant,
-                Categorie = categorie,
-                CategorieAuto = auto,
-                Source = source,
-                Pro = Texte(ligne, "Pro").StartsWith("o", StringComparison.OrdinalIgnoreCase) || Texte(ligne, "Pro") == "1",
-                Note = NullSiVide(Texte(ligne, "Note")),
-            });
-        }
-        return operations;
-    }
-
-    private static string? NullSiVide(string s) => string.IsNullOrWhiteSpace(s) ? null : s;
-
-    private static SourceCategorie LireSource(string texte) => Modele.Texte.Normaliser(texte) switch
-    {
-        "REGLE" => SourceCategorie.Regle,
-        "MEMOIRE" => SourceCategorie.Memoire,
-        "IA" => SourceCategorie.IA,
-        "MANUEL" => SourceCategorie.Manuel,
-        _ => SourceCategorie.Aucune,
-    };
-
     public static string NomSource(SourceCategorie source) => source switch
     {
         SourceCategorie.Regle => "Règle",
@@ -117,7 +43,7 @@ public static class ClasseurExcel
 
     // ───────────────────────────── Écriture ─────────────────────────────
 
-    public static void Ecrire(string chemin, IReadOnlyList<Operation> operations, Configuration config)
+    public static byte[] Creer(IReadOnlyList<Operation> operations)
     {
         using var classeur = new XLWorkbook();
         var mois = ListeMois(operations);
@@ -128,17 +54,17 @@ public static class ClasseurExcel
         var categories = classeur.AddWorksheet(FeuilleCategories);
         var parametres = classeur.AddWorksheet(FeuilleParametres);
 
-        var plageCategories = EcrireCategories(categories, config);
+        var plageCategories = EcrireCategories(categories);
         EcrireOperations(feuilleOps, operations, plageCategories);
-        EcrireSynthese(synthese, operations, config, mois);
+        EcrireSynthese(synthese, operations, mois);
         EcrireParametres(parametres);
-        EcrireDeplacements(deplacements, config, mois);
+        EcrireDeplacements(deplacements, mois);
 
         classeur.FullCalculationOnLoad = true;
         synthese.SetTabActive();
-        var dossier = Path.GetDirectoryName(Path.GetFullPath(chemin));
-        if (!string.IsNullOrEmpty(dossier)) Directory.CreateDirectory(dossier);
-        classeur.SaveAs(chemin);
+        using var flux = new MemoryStream();
+        classeur.SaveAs(flux);
+        return flux.ToArray();
     }
 
     /// <summary>Premier jour de chaque mois couvert par les opérations, dans l'ordre.</summary>
@@ -153,23 +79,21 @@ public static class ClasseurExcel
         return liste;
     }
 
-    private static IXLRange EcrireCategories(IXLWorksheet feuille, Configuration config)
+    private static IXLRange EcrireCategories(IXLWorksheet feuille)
     {
         feuille.Cell(1, 1).Value = "Catégorie";
         feuille.Cell(1, 2).Value = "Type";
         feuille.Cell(1, 3).Value = "Déplacement";
         var ligne = 2;
-        foreach (var c in config.Categories)
+        foreach (var c in Categories.Toutes)
         {
             feuille.Cell(ligne, 1).Value = c.Nom;
             feuille.Cell(ligne, 2).Value = c.Type switch { TypeCategorie.Revenu => "Revenu", TypeCategorie.Interne => "Interne", _ => "Dépense" };
             feuille.Cell(ligne, 3).Value = c.Deplacement ? "Oui" : "";
             ligne++;
         }
-        feuille.Cell(ligne, 1).Value = Configuration.AClasser;
+        feuille.Cell(ligne, 1).Value = Categories.AClasser;
         feuille.Range(1, 1, ligne, 3).CreateTable("Categories").Theme = XLTableTheme.TableStyleLight9;
-        feuille.Cell(ligne + 2, 1).Value = "Pour ajouter ou renommer une catégorie, modifie mescomptes.json puis relance l'analyse.";
-        feuille.Cell(ligne + 2, 1).Style.Font.Italic = true;
         feuille.Columns(1, 3).AdjustToContents();
         return feuille.Range(2, 1, ligne, 1);
     }
@@ -183,14 +107,13 @@ public static class ClasseurExcel
         {
             feuille.Cell(ligne, ColDate).Value = op.Date.ToDateTime(TimeOnly.MinValue);
             feuille.Cell(ligne, ColCompte).Value = op.Compte;
-            feuille.Cell(ligne, ColLibelle).Value = op.Libelle;
+            feuille.Cell(ligne, ColEnseigne).Value = op.Lu.Enseigne + (op.Lu.Motif.Length > 0 ? $" · {op.Lu.Motif}" : "");
             feuille.Cell(ligne, ColMontant).Value = op.Montant;
-            feuille.Cell(ligne, ColCategorie).Value = op.Categorie ?? Configuration.AClasser;
+            feuille.Cell(ligne, ColCategorie).Value = op.Categorie ?? Categories.AClasser;
             feuille.Cell(ligne, ColPro).Value = op.Pro ? "Oui" : "";
             feuille.Cell(ligne, ColNote).Value = op.Note ?? "";
             feuille.Cell(ligne, ColSource).Value = NomSource(op.Source);
-            feuille.Cell(ligne, ColId).Value = op.Id;
-            feuille.Cell(ligne, ColAuto).Value = op.CategorieAuto ?? "";
+            feuille.Cell(ligne, ColLibelle).Value = Texte.Aplatir(op.Libelle);
             ligne++;
         }
 
@@ -209,18 +132,17 @@ public static class ClasseurExcel
 
         // « À classer » en orange pour qu'on les voie.
         feuille.Range(2, ColCategorie, finSaisie, ColCategorie).AddConditionalFormat()
-            .WhenEquals($"\"{Configuration.AClasser}\"").Fill.SetBackgroundColor(XLColor.FromHtml("#FCE4C4"));
+            .WhenEquals($"\"{Categories.AClasser}\"").Fill.SetBackgroundColor(XLColor.FromHtml("#FCE4C4"));
 
         feuille.Column(ColDate).Width = 11;
         feuille.Column(ColCompte).Width = 20;
-        feuille.Column(ColLibelle).Width = 60;
+        feuille.Column(ColEnseigne).Width = 40;
         feuille.Column(ColMontant).Width = 13;
         feuille.Column(ColCategorie).Width = 26;
         feuille.Column(ColPro).Width = 6;
         feuille.Column(ColNote).Width = 30;
         feuille.Column(ColSource).Width = 9;
-        feuille.Column(ColId).Hide();
-        feuille.Column(ColAuto).Hide();
+        feuille.Column(ColLibelle).Width = 60;
         feuille.SheetView.FreezeRows(1);
     }
 
@@ -287,7 +209,7 @@ public static class ClasseurExcel
         plage.Style.Border.TopBorder = XLBorderStyleValues.Thin;
     }
 
-    private static void EcrireSynthese(IXLWorksheet feuille, IReadOnlyList<Operation> operations, Configuration config, IReadOnlyList<DateTime> mois)
+    private static void EcrireSynthese(IXLWorksheet feuille, IReadOnlyList<Operation> operations, IReadOnlyList<DateTime> mois)
     {
         feuille.Cell(1, 1).Value = "Mes comptes — synthèse";
         feuille.Cell(1, 1).Style.Font.FontSize = 16;
@@ -310,8 +232,10 @@ public static class ClasseurExcel
             {
                 feuille.Cell(ligne, 1).Value = nom;
                 var refNom = $"$A{ligne}";
+                // Une opération pas encore classée compte selon son sens.
+                var signe = nom != Categories.AClasser ? "" : inverser ? $"{RefMontant},\"<0\"," : $"{RefMontant},\">0\",";
                 for (var col = 2; col < colTotal; col++)
-                    feuille.Cell(ligne, col).FormulaA1 = $"{(inverser ? "-" : "")}SUMIFS({RefMontant},{RefCategorie},{refNom},{CritereMois(feuille, ligneEntete, col)})";
+                    feuille.Cell(ligne, col).FormulaA1 = $"{(inverser ? "-" : "")}SUMIFS({RefMontant},{RefCategorie},{refNom},{signe}{CritereMois(feuille, ligneEntete, col)})";
                 LigneTotaux(feuille, ligne, colTotal, mois.Count);
                 ligne++;
             }
@@ -321,28 +245,26 @@ public static class ClasseurExcel
         string SommeColonne(int col, int debut, int fin) =>
             $"SUM({feuille.Cell(debut, col).Address.ToStringRelative()}:{feuille.Cell(fin, col).Address.ToStringRelative()})";
 
-        var depenses = Bloc("DÉPENSES", config.Categories.Where(c => c.Type == TypeCategorie.Depense).Select(c => c.Nom), inverser: true);
+        var depenses = Bloc("DÉPENSES", Categories.Toutes.Where(c => c.Type == TypeCategorie.Depense).Select(c => c.Nom).Append(Categories.AClasser), inverser: true);
         LigneTotal(feuille, ligne++, colTotal, "Total dépenses", col => SommeColonne(col, depenses.Debut, depenses.Fin));
         ligne++;
 
-        var revenus = Bloc("REVENUS", config.Categories.Where(c => c.Type == TypeCategorie.Revenu).Select(c => c.Nom), inverser: false);
+        var revenus = Bloc("REVENUS", Categories.Toutes.Where(c => c.Type == TypeCategorie.Revenu).Select(c => c.Nom).Append(Categories.AClasser), inverser: false);
         LigneTotal(feuille, ligne++, colTotal, "Total revenus", col => SommeColonne(col, revenus.Debut, revenus.Fin));
         ligne++;
 
-        var internes = Bloc("ENTRE MES COMPTES (ni dépense ni revenu)", config.Categories.Where(c => c.Type == TypeCategorie.Interne).Select(c => c.Nom), inverser: false);
+        Bloc("VIREMENTS INTERNES (ni dépense ni revenu)", Categories.Toutes.Where(c => c.Type == TypeCategorie.Interne).Select(c => c.Nom), inverser: false);
         ligne++;
 
-        Bloc("À CLASSER", [Configuration.AClasser], inverser: false);
         feuille.Cell(ligne, 1).Value = "Nombre d'opérations à classer";
         for (var col = 2; col < colTotal; col++)
-            feuille.Cell(ligne, col).FormulaA1 = $"COUNTIFS({RefCategorie},\"{Configuration.AClasser}\",{CritereMois(feuille, ligneEntete, col)})";
+            feuille.Cell(ligne, col).FormulaA1 = $"COUNTIFS({RefCategorie},\"{Categories.AClasser}\",{CritereMois(feuille, ligneEntete, col)})";
         feuille.Cell(ligne, colTotal).FormulaA1 = $"SUM({feuille.Cell(ligne, 2).Address.ToStringRelative()}:{feuille.Cell(ligne, colTotal - 1).Address.ToStringRelative()})";
         ligne += 2;
 
-        // Solde réel : tout ce qui entre et sort, sauf les mouvements entre mes comptes.
-        LigneTotal(feuille, ligne++, colTotal, "Solde du mois (entrées − sorties)", col =>
-            $"SUMIFS({RefMontant},{CritereMois(feuille, ligneEntete, col)})" + (internes.Fin >= internes.Debut ? $"-{SommeColonne(col, internes.Debut, internes.Fin)}" : ""));
-        feuille.Cell(ligne - 1, 1).CreateComment().AddText("Toutes les opérations du mois, y compris « À classer », sauf les mouvements entre tes comptes.");
+        // Ce qui est entré moins ce qui est sorti, virements internes compris : l'écart de solde à la banque.
+        LigneTotal(feuille, ligne++, colTotal, "Variation du compte", col =>
+            $"SUMIFS({RefMontant},{CritereMois(feuille, ligneEntete, col)})");
         ligne++;
 
         var comptes = operations.Select(o => o.Compte).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
@@ -395,7 +317,7 @@ public static class ClasseurExcel
         feuille.Columns(1, 6).AdjustToContents();
     }
 
-    private static void EcrireDeplacements(IXLWorksheet feuille, Configuration config, IReadOnlyList<DateTime> mois)
+    private static void EcrireDeplacements(IXLWorksheet feuille, IReadOnlyList<DateTime> mois)
     {
         feuille.Cell(1, 1).Value = "Déplacements professionnels";
         feuille.Cell(1, 1).Style.Font.FontSize = 16;
@@ -407,7 +329,7 @@ public static class ClasseurExcel
         var colTotal = EcrireEnteteMois(feuille, ligneEntete, "Dépenses pro", mois);
         var ligne = ligneEntete + 2;
         var debut = ligne;
-        foreach (var c in config.Categories.Where(c => c.Deplacement))
+        foreach (var c in Categories.Toutes.Where(c => c.Deplacement))
         {
             feuille.Cell(ligne, 1).Value = c.Nom;
             for (var col = 2; col < colTotal; col++)

@@ -6,61 +6,67 @@ using MesComptes.Core.Modele;
 namespace MesComptes.Core.Import;
 
 /// <summary>Résultat de la lecture d'un fichier de relevé.</summary>
-public sealed record ReleveLu(string Fichier, string Compte, IReadOnlyList<Operation> Operations, IReadOnlyList<string> Avertissements);
+public sealed record ReleveLu(string Compte, IReadOnlyList<Operation> Operations, IReadOnlyList<string> Avertissements)
+{
+    /// <summary>Noms et prénoms des titulaires, pour reconnaître les virements entre leurs comptes.</summary>
+    public IReadOnlyList<string> Titulaires { get; init; } = [];
+    public decimal? Solde { get; init; }
+    public DateOnly? DateSolde { get; init; }
+}
 
 /// <summary>
-/// Lit un export de relevé : CSV ou Excel (.xlsx) téléchargé depuis le site du Crédit Agricole,
-/// ou OFX. Le format CA est reconnu de façon souple : quelques lignes d'en-tête (nom du compte,
-/// période), puis un tableau « Date ; Libellé ; Débit euros ; Crédit euros ». Un tableau avec une
-/// seule colonne « Montant » signé est aussi accepté.
+/// Lit un export de relevé : CSV ou Excel (.xlsx) téléchargé depuis le site du Crédit Agricole, ou OFX.
+/// Format CA : titulaires, compte et solde en tête, puis un tableau
+/// « Date d'opération ; Libellé ; Débit euros ; Crédit euros » aux libellés sur plusieurs lignes.
+/// Un tableau avec une seule colonne « Montant » signée est aussi accepté.
 /// </summary>
 public static partial class LecteurReleve
 {
-    public static readonly string[] ExtensionsLues = [".csv", ".txt", ".xlsx", ".ofx"];
-
-    /// <param name="compteImpose">Nom de compte à utiliser plutôt que celui trouvé dans le fichier.</param>
-    public static ReleveLu Lire(string chemin, string? compteImpose = null)
+    public static ReleveLu Lire(string nomFichier, byte[] contenu)
     {
-        var extension = Path.GetExtension(chemin).ToLowerInvariant();
-        var repli = compteImpose ?? Path.GetFileNameWithoutExtension(chemin);
-        return extension switch
+        var repli = Path.GetFileNameWithoutExtension(nomFichier);
+        return Path.GetExtension(nomFichier).ToLowerInvariant() switch
         {
-            ".xlsx" => LireGrille(chemin, LireGrilleExcel(chemin), repli, compteImpose),
-            ".ofx" => Ofx.Lire(chemin, Csv.Decoder(File.ReadAllBytes(chemin)), repli, compteImpose),
-            ".xls" => throw new FormatException(
-                $"{Path.GetFileName(chemin)} : l'ancien format .xls n'est pas lu. Ouvre-le dans Excel et enregistre-le en .xlsx, ou télécharge le relevé en CSV."),
-            _ => LireGrille(chemin, Csv.Lire(Csv.Decoder(File.ReadAllBytes(chemin))), repli, compteImpose),
+            ".xlsx" => LireGrille(LireGrilleExcel(contenu), repli),
+            ".ofx" => Ofx.Lire(Csv.Decoder(contenu), repli),
+            ".xls" => throw new FormatException("l'ancien format .xls n'est pas lu. Choisis CSV sur le site de la banque."),
+            _ => LireGrille(Csv.Lire(Csv.Decoder(contenu)), repli),
         };
     }
 
-    public static ReleveLu LireTexte(string nomFichier, string texte, string? compteImpose = null) =>
-        LireGrille(nomFichier, Csv.Lire(texte), compteImpose ?? Path.GetFileNameWithoutExtension(nomFichier), compteImpose);
-
-    private static List<string[]> LireGrilleExcel(string chemin)
+    private static List<string[]> LireGrilleExcel(byte[] contenu)
     {
-        using var classeur = new XLWorkbook(chemin);
-        var feuille = classeur.Worksheets.First();
-        var grille = new List<string[]>();
-        var plage = feuille.RangeUsed();
-        if (plage is null) return grille;
-        foreach (var ligne in plage.Rows())
+        using var classeur = new XLWorkbook(new MemoryStream(contenu));
+        var plage = classeur.Worksheets.First().RangeUsed();
+        if (plage is null) return [];
+        return plage.Rows().Select(ligne => ligne.Cells().Select(c => c.Value.Type switch
         {
-            grille.Add(ligne.Cells().Select(c => c.Value.Type switch
-            {
-                XLDataType.DateTime => c.Value.GetDateTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
-                XLDataType.Number => c.Value.GetNumber().ToString(CultureInfo.InvariantCulture),
-                _ => c.Value.ToString(CultureInfo.InvariantCulture),
-            }).ToArray());
-        }
-        return grille;
+            XLDataType.DateTime => c.Value.GetDateTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            XLDataType.Number => c.Value.GetNumber().ToString(CultureInfo.InvariantCulture),
+            _ => c.Value.ToString(CultureInfo.InvariantCulture),
+        }).ToArray()).ToList();
     }
 
-    internal static ReleveLu LireGrille(string chemin, List<string[]> grille, string compteRepli, string? compteImpose)
+    /// <summary>Numérote les opérations identiques d'un relevé et leur donne leur identifiant.</summary>
+    internal sealed class Fabrique(string compte)
+    {
+        private readonly Dictionary<string, int> _occurrences = [];
+        public List<Operation> Operations { get; } = [];
+
+        public void Ajouter(DateOnly date, decimal montant, string libelle)
+        {
+            var cle = Operation.CleDoublon(compte, date, montant, libelle);
+            var rang = _occurrences[cle] = _occurrences.GetValueOrDefault(cle) + 1;
+            Operations.Add(new Operation { Id = Operation.CalculerId(cle, rang), Date = date, Montant = montant, Compte = compte, Libelle = libelle });
+        }
+    }
+
+    internal static ReleveLu LireGrille(List<string[]> grille, string compteRepli)
     {
         var avertissements = new List<string>();
         var entete = grille.FindIndex(EstEntete);
         if (entete < 0)
-            throw new FormatException($"{Path.GetFileName(chemin)} : aucune ligne d'en-tête « Date / Libellé » trouvée. Est-ce bien un relevé d'opérations ?");
+            throw new FormatException("aucune ligne d'en-tête « Date / Libellé » trouvée. Est-ce bien un relevé d'opérations ?");
 
         var colonnes = grille[entete].Select(Texte.Normaliser).ToArray();
         var colDate = TrouverColonneDate(colonnes);
@@ -69,12 +75,11 @@ public static partial class LecteurReleve
         var colCredit = Array.FindIndex(colonnes, c => c.Contains("CREDIT"));
         var colMontant = Array.FindIndex(colonnes, c => c.Contains("MONTANT"));
         if (colDebit < 0 && colCredit < 0 && colMontant < 0)
-            throw new FormatException($"{Path.GetFileName(chemin)} : ni colonnes Débit/Crédit ni colonne Montant.");
+            throw new FormatException("ni colonnes Débit/Crédit ni colonne Montant.");
 
-        var compte = compteImpose ?? TrouverCompte(grille.Take(entete)) ?? compteRepli;
+        var compte = TrouverCompte(grille.Take(entete)) ?? compteRepli;
 
-        var operations = new List<Operation>();
-        var occurrences = new Dictionary<string, int>();
+        var fabrique = new Fabrique(compte);
         for (var i = entete + 1; i < grille.Count; i++)
         {
             var ligne = grille[i];
@@ -101,13 +106,33 @@ public static partial class LecteurReleve
                 montant = (aCredit ? Math.Abs(credit) : 0m) - (aDebit ? Math.Abs(debit) : 0m);
             }
 
-            var libelle = Texte.Aplatir(Cellule(ligne, colLibelle));
-            var cle = $"{date:yyyyMMdd}|{montant}|{Texte.Normaliser(libelle)}";
-            occurrences[cle] = occurrences.GetValueOrDefault(cle) + 1;
-            operations.Add(new Operation { Date = date, Libelle = libelle, Montant = montant, Compte = compte, Occurrence = occurrences[cle] });
+            var lignesLibelle = Cellule(ligne, colLibelle).Split('\n').Select(Texte.Aplatir).Where(l => l.Length > 0);
+            fabrique.Ajouter(date, montant, string.Join('\n', lignesLibelle));
         }
 
-        return new ReleveLu(chemin, compte, operations, avertissements);
+        var enTete = string.Join('\n', grille.Take(entete).Select(l => Texte.Aplatir(string.Join(' ', l))));
+        var solde = LigneSolde().Match(enTete);
+        var soldeLu = solde.Success && LireMontant(solde.Groups[2].Value, out var montantSolde) ? montantSolde : (decimal?)null;
+        return new ReleveLu(compte, fabrique.Operations, avertissements)
+        {
+            Titulaires = TrouverTitulaires(enTete),
+            Solde = soldeLu,
+            DateSolde = soldeLu is not null && LireDate(solde.Groups[1].Value, out var dateSolde) ? dateSolde : null,
+        };
+    }
+
+    /// <summary>« M.OU MME PAUL MARTIN DURAND ANNE » donne PAUL, MARTIN, DURAND, ANNE.</summary>
+    private static List<string> TrouverTitulaires(string enTete)
+    {
+        foreach (var ligne in enTete.Split('\n'))
+        {
+            var m = LigneTitulaires().Match(Texte.Normaliser(ligne));
+            if (!m.Success) continue;
+            return Texte.Normaliser(ligne).Split(new[] { ' ', '.' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(mot => mot.Length >= 3 && mot is not ("MME" or "MLE" or "MLLE" or "MONSIEUR" or "MADAME"))
+                .Distinct().ToList();
+        }
+        return [];
     }
 
     private static bool EstEntete(string[] ligne)
@@ -134,7 +159,7 @@ public static partial class LecteurReleve
                 if (n.Contains("COMPTE") || n.Contains("LIVRET") || n.StartsWith("LDD") || n.StartsWith("PEL") || n.StartsWith("CEL"))
                 {
                     if (n.StartsWith("TELECHARGEMENT") || n.StartsWith("SOLDE") || n.StartsWith("LISTE")) continue;
-                    return MasquerNumeros(Texte.Aplatir(cellule));
+                    return MasquerNumeros(NumeroDeCarte().Replace(Texte.Aplatir(cellule), " "));
                 }
             }
         }
@@ -174,6 +199,15 @@ public static partial class LecteurReleve
         else if (virgule >= 0) t = t.Replace(',', '.');
         return decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out montant);
     }
+
+    [GeneratedRegex(@"\s+(?:carte\s+)?n°\s*", RegexOptions.IgnoreCase)]
+    private static partial Regex NumeroDeCarte();
+
+    [GeneratedRegex(@"^Solde au (\d{2}/\d{2}/\d{4})\s+(.+)$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex LigneSolde();
+
+    [GeneratedRegex(@"^(?:M\.|MR\b|MME\b|MLE\b|MLLE\b|MONSIEUR\b|MADAME\b)")]
+    private static partial Regex LigneTitulaires();
 
     [GeneratedRegex(@"\d{6,}")]
     private static partial Regex LongNumero();

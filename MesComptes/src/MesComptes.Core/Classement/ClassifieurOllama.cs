@@ -120,7 +120,7 @@ public sealed class ClassifieurOllama : IClassifieurIA
     {
         var sb = new StringBuilder();
         sb.AppendLine("Tu classes des opérations bancaires françaises (relevés du Crédit Agricole) dans des catégories de budget.");
-        sb.AppendLine("Montant négatif = dépense, positif = argent reçu. Les libellés contiennent souvent « PAIEMENT PAR CARTE », un numéro de carte et une date : seul le nom du commerçant compte.");
+        sb.AppendLine("Montant négatif = dépense, positif = argent reçu. Un paiement par carte porte un numéro de carte, le nom du commerçant (souvent coupé), parfois la ville et une date : seul le commerçant compte.");
         sb.AppendLine("Choisis exactement une catégorie de la liste. En cas de vrai doute, choisis « Divers » pour une dépense et « Autres revenus » pour une rentrée d'argent.");
         sb.AppendLine();
         sb.AppendLine("Catégories :");

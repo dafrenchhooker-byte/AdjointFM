@@ -9,14 +9,12 @@ namespace MesComptes.Core.Import;
 /// </summary>
 internal static partial class Ofx
 {
-    public static ReleveLu Lire(string chemin, string texte, string compteRepli, string? compteImpose)
+    public static ReleveLu Lire(string texte, string compteRepli)
     {
         var avertissements = new List<string>();
-        var compte = compteImpose
-            ?? (Balise(texte, "ACCTID") is { Length: > 0 } numero ? $"Compte {LecteurReleve.MasquerNumeros(numero)}" : compteRepli);
+        var compte = Balise(texte, "ACCTID") is { Length: > 0 } numero ? $"Compte {LecteurReleve.MasquerNumeros(numero)}" : compteRepli;
 
-        var operations = new List<Operation>();
-        var occurrences = new Dictionary<string, int>();
+        var fabrique = new LecteurReleve.Fabrique(compte);
         foreach (Match bloc in Transaction().Matches(texte))
         {
             var t = bloc.Groups[1].Value;
@@ -34,11 +32,9 @@ internal static partial class Ofx
             var nom = Balise(t, "NAME");
             var memo = Balise(t, "MEMO");
             var libelle = Texte.Aplatir(memo.Length > 0 && !memo.Equals(nom, StringComparison.OrdinalIgnoreCase) ? $"{nom} {memo}" : nom);
-            var cle = $"{date:yyyyMMdd}|{montant}|{Texte.Normaliser(libelle)}";
-            occurrences[cle] = occurrences.GetValueOrDefault(cle) + 1;
-            operations.Add(new Operation { Date = date, Libelle = libelle, Montant = montant, Compte = compte, Occurrence = occurrences[cle] });
+            fabrique.Ajouter(date, montant, libelle);
         }
-        return new ReleveLu(chemin, compte, operations, avertissements);
+        return new ReleveLu(compte, fabrique.Operations, avertissements);
     }
 
     private static string Balise(string texte, string nom)

@@ -1,98 +1,90 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using MesComptes.Core.Import;
 
 namespace MesComptes.Core.Modele;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum TypeCategorie
 {
-    /// <summary>Argent qui sort (courses, loyer…).</summary>
     Depense,
-    /// <summary>Argent qui rentre (salaire, remboursements…).</summary>
     Revenu,
-    /// <summary>Mouvement entre tes propres comptes : ni dépense ni revenu.</summary>
+    /// <summary>Mouvement entre les comptes des mêmes personnes : ni dépense ni revenu.</summary>
     Interne,
 }
 
-public sealed class Categorie
+/// <summary>À quel point on peut agir sur une dépense.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum Nature
 {
-    public required string Nom { get; set; }
-    public TypeCategorie Type { get; set; } = TypeCategorie.Depense;
-    /// <summary>Apparaît dans le détail de la feuille « Déplacements pro ».</summary>
-    public bool Deplacement { get; set; }
+    Aucune,
+    /// <summary>Engagé, tombe tous les mois : prêts, énergie, assurances…</summary>
+    Fixe,
+    /// <summary>Nécessaire, mais le montant dépend de toi : courses, carburant…</summary>
+    Courante,
+    /// <summary>Choisi : sorties, shopping, loisirs…</summary>
+    Plaisir,
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
+public sealed record Categorie(string Nom, TypeCategorie Type, Nature Nature = Nature.Aucune, bool Deplacement = false);
+
 public enum Sens { Tous, Debit, Credit }
 
-public sealed class Regle
-{
-    public required string Categorie { get; set; }
-    /// <summary>
-    /// Mots cherchés dans le libellé (sans tenir compte des accents ni des majuscules).
-    /// Un mot entier par défaut : « BP » ne reconnaît pas « BPCE ». Terminé par *, c'est un
-    /// début de mot : « MCDONALD* » reconnaît « MCDONALDS ».
-    /// </summary>
-    public List<string> MotsCles { get; set; } = [];
-    /// <summary>Ne s'applique qu'aux débits, ou qu'aux crédits.</summary>
-    public Sens Sens { get; set; } = Sens.Tous;
-    /// <summary>Marque aussi l'opération comme déplacement professionnel.</summary>
-    public bool Pro { get; set; }
-}
+/// <param name="MotsCles">
+/// Mots entiers cherchés dans le libellé, sans accents ni majuscules. « MCDONALD* » reconnaît un début de mot.
+/// </param>
+/// <param name="Moyens">Vide : tous les moyens de paiement.</param>
+public sealed record Regle(string Categorie, Sens Sens, string[] MotsCles, Moyen[] Moyens);
 
 public sealed class ReglagesOllama
 {
-    public bool Actif { get; set; } = true;
     public string Adresse { get; set; } = "http://localhost:11434";
     /// <summary>Vide : le premier modèle installé dont le nom contient « qwen », sinon « llama », sinon le premier.</summary>
     public string Modele { get; set; } = "";
     /// <summary>Libellés envoyés par requête.</summary>
-    public int TailleLot { get; set; } = 20;
-    public int DelaiSecondes { get; set; } = 180;
+    public int TailleLot { get; set; } = 15;
+    public int DelaiSecondes { get; set; } = 300;
 }
 
-public sealed class Configuration
+public static class Categories
 {
-    public const string NomFichier = "mescomptes.json";
     public const string AClasser = "À classer";
+    public const string EntreComptes = "Virements internes";
 
-    public List<Categorie> Categories { get; set; } = [];
-    public List<Regle> Regles { get; set; } = [];
-    public ReglagesOllama Ollama { get; set; } = new();
+    public static readonly IReadOnlyList<Categorie> Toutes =
+    [
+        new("Logement", TypeCategorie.Depense, Nature.Fixe),
+        new("Énergie & eau", TypeCategorie.Depense, Nature.Fixe),
+        new("Crédits", TypeCategorie.Depense, Nature.Fixe),
+        new("Assurances", TypeCategorie.Depense, Nature.Fixe),
+        new("Téléphone & internet", TypeCategorie.Depense, Nature.Fixe),
+        new("Impôts & taxes", TypeCategorie.Depense, Nature.Fixe),
+        new("Frais bancaires", TypeCategorie.Depense, Nature.Fixe),
+        new("Courses", TypeCategorie.Depense, Nature.Courante),
+        new("Carburant", TypeCategorie.Depense, Nature.Courante, Deplacement: true),
+        new("Péages & parking", TypeCategorie.Depense, Nature.Courante, Deplacement: true),
+        new("Transports", TypeCategorie.Depense, Nature.Courante, Deplacement: true),
+        new("Voiture & entretien", TypeCategorie.Depense, Nature.Courante),
+        new("Santé", TypeCategorie.Depense, Nature.Courante),
+        new("Enfants & école", TypeCategorie.Depense, Nature.Courante),
+        new("Maison & travaux", TypeCategorie.Depense, Nature.Courante),
+        new("Retraits d'espèces", TypeCategorie.Depense, Nature.Courante),
+        new("Divers", TypeCategorie.Depense, Nature.Courante),
+        new("Restaurants & sorties", TypeCategorie.Depense, Nature.Plaisir, Deplacement: true),
+        new("Abonnements", TypeCategorie.Depense, Nature.Plaisir),
+        new("Shopping & jouets", TypeCategorie.Depense, Nature.Plaisir),
+        new("Jeux & loisirs", TypeCategorie.Depense, Nature.Plaisir),
+        new("Hôtels & voyages", TypeCategorie.Depense, Nature.Plaisir, Deplacement: true),
+        new("Beauté & coiffeur", TypeCategorie.Depense, Nature.Plaisir),
+        new("Tabac & presse", TypeCategorie.Depense, Nature.Plaisir),
+        new("Cadeaux & dons", TypeCategorie.Depense, Nature.Plaisir),
+        new("Salaire", TypeCategorie.Revenu),
+        new("Aides & allocations", TypeCategorie.Revenu),
+        new("Remboursements", TypeCategorie.Revenu),
+        new("Autres revenus", TypeCategorie.Revenu),
+        new(EntreComptes, TypeCategorie.Interne),
+        new("Épargne", TypeCategorie.Interne),
+    ];
 
-    public static readonly JsonSerializerOptions OptionsJson = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
-    public static Configuration Charger(string chemin)
-    {
-        var config = JsonSerializer.Deserialize<Configuration>(File.ReadAllText(chemin), OptionsJson)
-            ?? throw new InvalidDataException($"{chemin} est vide.");
-        config.Verifier();
-        return config;
-    }
-
-    /// <summary>Le fichier s'il existe, sinon la configuration par défaut.</summary>
-    public static Configuration ChargerOuDefaut(string chemin) => File.Exists(chemin) ? Charger(chemin) : ConfigurationParDefaut.Creer();
-
-    public void Enregistrer(string chemin) => File.WriteAllText(chemin, JsonSerializer.Serialize(this, OptionsJson));
-
-    public Categorie? TrouverCategorie(string nom) =>
-        Categories.FirstOrDefault(c => string.Equals(c.Nom, nom, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Toute règle doit viser une catégorie déclarée.</summary>
-    public void Verifier()
-    {
-        var inconnues = Regles.Select(r => r.Categorie).Where(c => TrouverCategorie(c) is null).Distinct().ToList();
-        if (inconnues.Count > 0)
-            throw new InvalidDataException($"Règles vers des catégories non déclarées : {string.Join(", ", inconnues)}");
-        if (TrouverCategorie(AClasser) is not null)
-            throw new InvalidDataException($"« {AClasser} » est réservé, ne le déclare pas comme catégorie.");
-    }
+    public static Categorie? Trouver(string? nom) =>
+        Toutes.FirstOrDefault(c => string.Equals(c.Nom, nom, StringComparison.OrdinalIgnoreCase));
 }

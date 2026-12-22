@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mes Comptes</title>
+<link rel="icon" href="icone.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="barre">
+  <div class="barre-dedans">
+    <h1>Mes Comptes</h1>
+    <nav id="onglets" aria-label="Pages"></nav>
+    <div class="actions">
+      <select id="periode" aria-label="Période"></select>
+      <label class="bouton principal" id="importer">Ajouter un relevé<input type="file" id="fichiers" accept=".csv,.xlsx,.ofx" multiple></label>
+    </div>
+  </div>
+</header>
+<main id="page"></main>
+<footer id="pied"></footer>
+<div id="depose" hidden><p>Dépose ton relevé ici</p></div>
+<div id="infobulle" role="status" hidden></div>
+<div id="message" role="status" aria-live="polite" hidden></div>
+<dialog id="dialogue"></dialog>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using MesComptes.Core.Classement;
+using MesComptes.Core.Import;
+using MesComptes.Core.Modele;
+
+namespace MesComptes.Core;
+
+public sealed class Compte
+{
+    public required string Nom { get; init; }
+    public decimal? Solde { get; set; }
+    public DateOnly? DateSolde { get; set; }
+    public List<string> Titulaires { get; set; } = [];
+}
+
+public sealed class Donnees
+{
+    public List<Operation> Operations { get; set; } = [];
+    public List<Compte> Comptes { get; set; } = [];
+    public ReglagesOllama Ollama { get; set; } = new();
+}
+
+public sealed record BilanImport(string Fichier, int Lues, int Nouvelles, IReadOnlyList<string> Avertissements, string? Erreur = null);
+
+/// <summary>
+/// Les données de l'utilisateur, dans un seul fichier JSON sur son ordinateur.
+/// Chaque changement est enregistré aussitôt ; la version d'avant est gardée en .bak.
+/// </summary>
+public sealed class Depot
+{
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private readonly string _chemin;
+
+    public Donnees Donnees { get; private set; }
+
+    public Depot(string chemin)
+    {
+        _chemin = chemin;
+        Donnees = File.Exists(chemin)
+            ? JsonSerializer.Deserialize<Donnees>(File.ReadAllText(chemin), Json) ?? new()
+            : new();
+        Reclasser(); // une nouvelle version de l'application apporte de nouvelles règles
+    }
+
+    public BilanImport Importer(string nomFichier, byte[] contenu)
+    {
+        ReleveLu releve;
+        try { releve = LecteurReleve.Lire(nomFichier, contenu); }
+        catch (Exception e) when (e is FormatException or InvalidDataException or IOException or ArgumentException)
+        {
+            return new(nomFichier, 0, 0, [], e.Message);
+        }
+
+        var connues = Donnees.Operations.ToDictionary(o => o.Id);
+        var nouvelles = 0;
+        foreach (var op in releve.Operations)
+        {
+            if (connues.TryGetValue(op.Id, out var ancienne))
+            {
+                // La banque a pu compléter le libellé depuis le dernier export.
+                if (op.Libelle.Length > ancienne.Libelle.Length) ancienne.Libelle = op.Libelle;
+                continue;
+            }
+            Donnees.Operations.Add(op);
+            nouvelles++;
+        }
+        Donnees.Operations = [.. Donnees.Operations.OrderByDescending(o => o.Date)];
+
+        var compte = Donnees.Comptes.FirstOrDefault(c => c.Nom == releve.Compte);
+        if (compte is null) Donnees.Comptes.Add(compte = new Compte { Nom = releve.Compte });
+        if (releve.Titulaires.Count > 0) compte.Titulaires = [.. releve.Titulaires];
+        if (releve.Solde is not null && (compte.DateSolde is null || releve.DateSolde >= compte.DateSolde))
+            (compte.Solde, compte.DateSolde) = (releve.Solde, releve.DateSolde);
+
+        Reclasser();
+        Enregistrer();
+        return new(nomFichier, releve.Operations.Count, nouvelles, releve.Avertissements);
+    }
+
+    /// <param name="memeCommercant">Applique aussi le choix à toutes les opérations du même commerçant.</param>
+    /// <returns>Le nombre d'opérations changées.</returns>
+    public int Classer(string id, string categorie, bool memeCommercant)
+    {
+        if (Categories.Trouver(categorie) is null) throw new ArgumentException($"Catégorie inconnue : {categorie}");
+        var op = Trouver(id);
+        var cibles = memeCommercant && op.Lu.Cle.Length > 0
+            ? Donnees.Operations.Where(o => o.CleMemoire == op.CleMemoire && (o == op || !o.Exception)).ToList()
+            : [op];
+        foreach (var o in cibles) (o.Categorie, o.Source, o.Exception) = (categorie, SourceCategorie.Manuel, !memeCommercant);
+        Enregistrer();
+        return cibles.Count;
+    }
+
+    public Operation Trouver(string id) =>
+        Donnees.Operations.FirstOrDefault(o => o.Id == id) ?? throw new ArgumentException("Opération introuvable.");
+
+    public void ToutEffacer()
+    {
+        Donnees = new Donnees { Ollama = Donnees.Ollama };
+        Enregistrer();
+        File.Delete(_chemin + ".bak");
+    }
+
+    private void Reclasser()
+    {
+        LecteurLibelle.Harmoniser(Donnees.Operations);
+        ServiceClassement.ClasserParRegles(Donnees.Operations, Donnees.Comptes.SelectMany(c => c.Titulaires).ToHashSet());
+    }
+
+    /// <summary>Écrit à côté puis remplace : une coupure en plein enregistrement ne perd rien.</summary>
+    public void Enregistrer()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_chemin))!);
+        var temporaire = _chemin + ".tmp";
+        File.WriteAllText(temporaire, JsonSerializer.Serialize(Donnees, Json));
+        if (File.Exists(_chemin)) File.Copy(_chemin, _chemin + ".bak", overwrite: true);
+        File.Move(temporaire, _chemin, overwrite: true);
+    }
+}

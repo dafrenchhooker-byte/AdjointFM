@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    L'application : un petit serveur qui n'écoute que sur ce PC (127.0.0.1) et une fenêtre
+    Edge sans barre d'adresse. Rien n'est envoyé sur Internet.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>MesComptes</AssemblyName>
+    <RootNamespace>MesComptes.App</RootNamespace>
+    <Product>Mes Comptes</Product>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\MesComptes.Core\MesComptes.Core.csproj" />
+    <EmbeddedResource Include="wwwroot\*" LogicalName="web/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

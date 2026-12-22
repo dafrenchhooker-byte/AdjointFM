@@ -1,0 +1,247 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using MesComptes.Core;
+using MesComptes.Core.Classement;
+using MesComptes.Core.Export;
+using MesComptes.Core.Modele;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace MesComptes.App;
+
+public sealed record DemandeClasser(string Id, string Categorie, bool MemeCommercant);
+public sealed record DemandeDetail(string Id, bool? Pro, string? Note);
+public sealed record DemandeModele(string Modele);
+
+public static class Serveur
+{
+    private const string Cookie = "mescomptes";
+
+    /// <param name="cle">Secret tiré au hasard à chaque lancement : sans lui, aucune page web ne peut lire les comptes.</param>
+    /// <param name="arretAutomatique">S'arrêter quand la fenêtre est fermée.</param>
+    public static WebApplication Creer(Depot depot, string cle, bool arretAutomatique, HttpMessageHandler? ollama = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 50_000_000);
+        var app = builder.Build();
+        var verrou = new object();
+        var presence = new Presence(app.Lifetime, arretAutomatique);
+
+        app.Use(async (ctx, suite) =>
+        {
+            ctx.Response.Headers.CacheControl = "no-store";
+            ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
+            ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            if (ctx.Request.Host.Host != "127.0.0.1") { ctx.Response.StatusCode = 403; return; }
+            if (ctx.Request.Path == "/" && Egal(ctx.Request.Query["cle"], cle))
+            {
+                ctx.Response.Cookies.Append(Cookie, cle, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict });
+                ctx.Response.Redirect("/");
+                return;
+            }
+            if (!Egal(ctx.Request.Cookies[Cookie], cle))
+            {
+                ctx.Response.StatusCode = 403;
+                ctx.Response.ContentType = "text/plain; charset=utf-8";
+                await ctx.Response.WriteAsync("Ouvre Mes Comptes avec son icône.");
+                return;
+            }
+            // Un formulaire d'un autre site ne peut pas ajouter cet en-tête.
+            if (ctx.Request.Method == "POST" && ctx.Request.Path != "/api/fermeture" && !ctx.Request.Headers.ContainsKey("X-MesComptes"))
+            {
+                ctx.Response.StatusCode = 403;
+                return;
+            }
+            try { await suite(ctx); }
+            catch (ArgumentException e)
+            {
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsJsonAsync(new { erreur = e.Message });
+            }
+        });
+
+        app.MapGet("/", () => Fichier("index.html", "text/html; charset=utf-8"));
+        app.MapGet("/style.css", () => Fichier("style.css", "text/css; charset=utf-8"));
+        app.MapGet("/app.js", () => Fichier("app.js", "text/javascript; charset=utf-8"));
+        app.MapGet("/icone.svg", () => Fichier("icone.svg", "image/svg+xml"));
+
+        app.MapGet("/api/donnees", () => { lock (verrou) return Results.Json(Vue(depot)); });
+
+        app.MapPost("/api/import", async (HttpRequest requete) =>
+        {
+            var formulaire = await requete.ReadFormAsync();
+            var bilans = new List<BilanImport>();
+            foreach (var fichier in formulaire.Files)
+            {
+                using var memoire = new MemoryStream();
+                await fichier.CopyToAsync(memoire);
+                lock (verrou) bilans.Add(depot.Importer(fichier.FileName, memoire.ToArray()));
+            }
+            lock (verrou) return Results.Json(new { bilans, donnees = Vue(depot) });
+        });
+
+        app.MapPost("/api/classer", (DemandeClasser d) =>
+        {
+            lock (verrou)
+            {
+                var n = depot.Classer(d.Id, d.Categorie, d.MemeCommercant);
+                return Results.Json(new { n, donnees = Vue(depot) });
+            }
+        });
+
+        app.MapPost("/api/detail", (DemandeDetail d) =>
+        {
+            lock (verrou)
+            {
+                var op = depot.Trouver(d.Id);
+                if (d.Pro is { } pro) op.Pro = pro;
+                if (d.Note is not null) op.Note = d.Note.Trim() is { Length: > 0 } note ? note : null;
+                depot.Enregistrer();
+                return Results.Json(new { donnees = Vue(depot) });
+            }
+        });
+
+        app.MapPost("/api/effacer", () => { lock (verrou) { depot.ToutEffacer(); return Results.Json(new { donnees = Vue(depot) }); } });
+
+        app.MapGet("/api/excel", () =>
+        {
+            byte[] contenu;
+            lock (verrou) contenu = ClasseurExcel.Creer(depot.Donnees.Operations);
+            return Results.File(contenu, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"MesComptes {DateTime.Now:yyyy-MM-dd}.xlsx");
+        });
+
+        // ── IA locale ──
+        ClassifieurOllama Ollama() => new(ollama is null ? new HttpClient() : new HttpClient(ollama, disposeHandler: false), depot.Donnees.Ollama);
+
+        app.MapGet("/api/ia", async (CancellationToken annulation) =>
+        {
+            var ia = Ollama();
+            using var delai = CancellationTokenSource.CreateLinkedTokenSource(annulation);
+            delai.CancelAfter(TimeSpan.FromSeconds(4));
+            try
+            {
+                var modeles = (await ia.ListerModelesAsync(delai.Token)).Where(m => !m.Contains("embed", StringComparison.OrdinalIgnoreCase)).ToList();
+                var choisi = modeles.Contains(depot.Donnees.Ollama.Modele) ? depot.Donnees.Ollama.Modele : ClassifieurOllama.ChoisirModele(modeles);
+                return Results.Json(new { disponible = choisi is not null, modele = choisi, modeles });
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+            {
+                return Results.Json(new { disponible = false, modele = (string?)null, modeles = Array.Empty<string>() });
+            }
+        });
+
+        app.MapPost("/api/ia/modele", (DemandeModele d) =>
+        {
+            lock (verrou) { depot.Donnees.Ollama.Modele = d.Modele; depot.Enregistrer(); }
+            return Results.Ok();
+        });
+
+        app.MapPost("/api/ia/classer", async (CancellationToken annulation) =>
+        {
+            List<Operation> copie;
+            lock (verrou) copie = [.. depot.Donnees.Operations];
+            try
+            {
+                // L'IA peut mettre une minute : on ne bloque pas l'application pendant ce temps.
+                var propositions = await ServiceClassement.DemanderIAAsync(copie, Ollama(), annulation);
+                lock (verrou)
+                {
+                    var n = ServiceClassement.Appliquer(depot.Donnees.Operations, propositions);
+                    depot.Enregistrer();
+                    return Results.Json(new { n, donnees = Vue(depot) });
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                return Results.Json(new { erreur = e is TaskCanceledException ? "L'IA locale a mis trop de temps à répondre. Essaie un modèle plus petit." : $"L'IA locale n'a pas répondu : {e.Message}" }, statusCode: 502);
+            }
+        });
+
+        // ── Vie de la fenêtre ──
+        app.MapGet("/api/presence", async (HttpContext ctx) =>
+        {
+            ctx.Response.ContentType = "text/event-stream";
+            await ctx.Response.WriteAsync(": ouvert\n\n");
+            await ctx.Response.Body.FlushAsync();
+            using (presence.Entrer())
+            {
+                try { await Task.Delay(Timeout.Infinite, CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, app.Lifetime.ApplicationStopping).Token); }
+                catch (OperationCanceledException) { }
+            }
+        });
+        app.MapPost("/api/fermeture", () => { presence.FenetreFermee(); return Results.Ok(); });
+
+        return app;
+    }
+
+    private static bool Egal(string? recu, string attendu) =>
+        recu is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(recu), Encoding.UTF8.GetBytes(attendu));
+
+    private static IResult Fichier(string nom, string type) =>
+        Results.Stream(Assembly.GetExecutingAssembly().GetManifestResourceStream($"web/{nom}")!, type);
+
+    /// <summary>Ce que la page affiche. Les totaux et graphiques sont calculés dans la page.</summary>
+    public static object Vue(Depot depot) => new
+    {
+        operations = depot.Donnees.Operations.Select(o => new
+        {
+            o.Id, date = o.Date.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
+            o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), commercant = $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}",
+            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note,
+        }),
+        categories = Categories.Toutes.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString() }),
+        comptes = depot.Donnees.Comptes.Select(c => new { c.Nom, c.Solde, dateSolde = c.DateSolde?.ToString("yyyy-MM-dd") }),
+    };
+
+    /// <summary>Arrête le programme quand plus aucune fenêtre n'est ouverte.</summary>
+    private sealed class Presence(IHostApplicationLifetime vie, bool actif)
+    {
+        private readonly object _verrou = new();
+        private int _fenetres;
+        private CancellationTokenSource? _arret;
+
+        public IDisposable Entrer()
+        {
+            lock (_verrou) { _fenetres++; _arret?.Cancel(); _arret = null; }
+            return new Sortie(this);
+        }
+
+        /// <summary>La page annonce sa fermeture (ou un rechargement, qui la rouvre aussitôt).</summary>
+        public void FenetreFermee() => Programmer(TimeSpan.FromSeconds(8));
+
+        private void Programmer(TimeSpan delai)
+        {
+            if (!actif) return;
+            CancellationTokenSource arret;
+            lock (_verrou)
+            {
+                if (_arret is not null && delai > TimeSpan.FromSeconds(8)) return; // une fermeture annoncée est déjà en cours
+                _arret?.Cancel();
+                _arret = arret = new CancellationTokenSource();
+            }
+            _ = Task.Delay(delai, arret.Token).ContinueWith(t =>
+            {
+                if (t.IsCanceled) return;
+                lock (_verrou) { if (_fenetres > 0) { _arret = null; return; } }
+                vie.StopApplication();
+            }, TaskScheduler.Default);
+        }
+
+        private sealed class Sortie(Presence p) : IDisposable
+        {
+            public void Dispose()
+            {
+                lock (p._verrou) if (--p._fenetres > 0) return;
+                // Le navigateur n'annonce pas toujours sa fermeture. On laisse à une page encore ouverte
+                // (sortie de veille) le temps de se reconnecter ; tout est déjà enregistré de toute façon.
+                p.Programmer(TimeSpan.FromSeconds(20));
+            }
+        }
+    }
+}

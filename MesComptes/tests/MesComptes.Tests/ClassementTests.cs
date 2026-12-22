@@ -2,185 +2,73 @@ using System.Net;
 using System.Text.Json.Nodes;
 using MesComptes.Core.Classement;
 using MesComptes.Core.Modele;
-using Xunit;
+using static MesComptes.Tests.Exemples;
 
 namespace MesComptes.Tests;
 
 public class ClassementTests
 {
-    private static Operation Op(string libelle, decimal montant, int jour = 1) =>
-        new() { Date = new DateOnly(2026, 12, jour), Libelle = libelle, Montant = montant, Compte = "Compte courant" };
-
-    private static readonly MoteurRegles Regles = new(ConfigurationParDefaut.Creer().Regles);
+    private static readonly string[] Titulaires = ["PAUL", "MARTIN", "DURAND", "ANNE"];
+    private static string? Regle(string libelle, decimal montant) => new MoteurRegles(ReglesParDefaut.Toutes).Trouver(Op(libelle, montant), Titulaires);
 
     [Theory]
-    [InlineData("PAIEMENT PAR CARTE X4521 CARREFOUR MARKET 17/12", -50, "Courses")]
-    [InlineData("PAIEMENT PAR CARTE X4521 GRAND FRAIS 17/12", -50, "Courses")]
-    [InlineData("PAIEMENT PAR CARTE X4521 MCDONALDS 03/12", -9, "Restaurants & sorties")]
-    [InlineData("PAIEMENT PAR CARTE X4521 UBER EATS 03/12", -20, "Restaurants & sorties")]
-    [InlineData("PAIEMENT PAR CARTE X4521 UBER BV 03/12", -14, "Transports")]
-    [InlineData("PRELEVEMENT TOTALENERGIES ELECTRICITE ET GAZ", -80, "Énergie & eau")]
-    [InlineData("PAIEMENT PAR CARTE X4521 TOTAL ENERGIES RELAIS", -60, "Carburant")]
-    [InlineData("PAIEMENT PAR CARTE X4521 BP AUTOROUTE", -60, "Carburant")]
-    [InlineData("VIREMENT EN VOTRE FAVEUR SOCIETE EXEMPLE SALAIRE", 2000, "Salaire")]
-    [InlineData("VIREMENT EN VOTRE FAVEUR CPAM DU RHONE", 23, "Remboursements")]
-    [InlineData("PAIEMENT PAR CARTE X4521 PHARMACIE DU CENTRE", -12, "Santé")]
-    [InlineData("VIREMENT EMIS VERS LIVRET A", -200, "Épargne")]
-    public void Les_regles_par_defaut_reconnaissent_les_libelles_courants(string libelle, decimal montant, string attendu)
-    {
-        Assert.Equal(attendu, Regles.Trouver(libelle, montant)?.Categorie);
-    }
-
-    [Fact]
-    public void Un_mot_cle_est_un_mot_entier_sauf_avec_etoile()
-    {
-        Assert.NotEqual("Carburant", Regles.Trouver("VIREMENT BPCE PREVOYANCE", -10)?.Categorie);
-        Assert.Equal("Restaurants & sorties", Regles.Trouver("CARTE X4521 MCDONALDS", -9)?.Categorie);
-        Assert.Null(Regles.Trouver("PAIEMENT PAR CARTE X4521 TABAC DU COIN", -5));
-    }
-
-    [Fact]
-    public void Le_sens_est_respecte()
-    {
-        // « SALAIRE » est une règle de crédit : un débit qui le mentionne n'est pas un salaire.
-        Assert.NotEqual("Salaire", Regles.Trouver("VIREMENT EMIS AVANCE SUR SALAIRE", -100)?.Categorie);
-    }
+    [InlineData("Paiement par carte\nX1234 INTERMARCHE LYON 28/11 - Intermarché", -50, "Courses")]
+    [InlineData("Paiement par carte\nX1234 GRAND FRAIS 17/12", -50, "Courses")]
+    [InlineData("Paiement par carte\nX1234 LYON DAC DA 12/11 - Intermarché", -72, "Carburant")]
+    [InlineData("Paiement par carte\nX1234 RELAIS LYON N 27/11 - TotalEnergies", -64, "Carburant")]
+    [InlineData("Prélèvement\nTOTALENERGIES - TotalEnergies - CONTRAT", -80, "Énergie & eau")]
+    [InlineData("Paiement par carte\nX1234 UBER EATS 03/12", -20, "Restaurants & sorties")]
+    [InlineData("Paiement par carte\nX1234 UBER BV 03/12", -14, "Transports")]
+    [InlineData("Paiement par carte\nX1234 DR DUPONT LYON 01/11", -27, "Santé")]
+    [InlineData("Paiement par carte\nX1234 AMAZON PAYMENTS PARI 27/11 - Amazon", 36, "Shopping & jouets")] // achat remboursé
+    [InlineData("Prélèvement\nCRCAM - Crédit Agricole - PRELEVEMENT PRET PERSONNEL  N  7314", -78, "Crédits")]
+    [InlineData("Prélèvement\n0245312 CRCAM - Crédit Agricole - CREDIT AGRICOLE ASSURANCE HABITATION -ECHEANCE 11/2026", -49, "Assurances")]
+    [InlineData("Remboursement de prêt\n0000 ECHEANCE 10/11/26 - LOGEMENT RESID.PRINCIPALE", -707, "Logement")]
+    [InlineData("Prélèvement\nTenue de compte", -1.9, "Frais bancaires")]
+    [InlineData("Virement en votre faveur\nPaie octobre SAS EXEMPLE\nPaie octobre", 1500, "Salaire")]
+    [InlineData("Virement en votre faveur\nCAF DU RHONE 2079", 130, "Aides & allocations")]
+    [InlineData("Virement en votre faveur\nCPAM DU RHONE", 23, "Remboursements")]
+    [InlineData("Retrait au distributeur\nLYON 22/11 08H15", -40, "Retraits d'espèces")]
+    [InlineData("Virement émis\nWEB LIVRET A EPARGNE", -200, "Épargne")]
+    [InlineData("Paiement par carte\nX1234 TRUC INCONNU 03/12", -20, null)]
+    public void Les_regles_reconnaissent_les_libelles_courants(string libelle, decimal montant, string? attendu) =>
+        Assert.Equal(attendu, Regle(libelle, montant));
 
     [Theory]
-    [InlineData("PAIEMENT PAR CARTE X4521 BOULANGERIE DU PARC 03/12", "BOULANGERIE DU PARC")]
-    [InlineData("PAIEMENT PAR CARTE X4521 BOULANGERIE DU PARC 17/12", "BOULANGERIE DU PARC")]
-    [InlineData("PRELEVEMENT FREE MOBILE REF 123456", "FREE MOBILE REF")]
-    [InlineData("VIREMENT EN VOTRE FAVEUR M DUPONT PIERRE", "M DUPONT PIERRE")]
-    public void La_cle_marchand_ignore_dates_et_numeros(string libelle, string attendu)
-    {
-        Assert.Equal(attendu, CleMarchand.Calculer(libelle));
-    }
+    [InlineData("Virement en votre faveur\nDE M.       MARTIN PAUL", true)]
+    [InlineData("Virement en votre faveur\nCadeau MLE      DURAN\nCadeau", true)] // nom coupé par la banque
+    [InlineData("Virement émis\nWEB MLE MARTIN LEA Vacances\nVacances", false)] // même nom, mais pas titulaire
+    [InlineData("Virement émis\nWEB SAS EXEMPLE D-26 - DEVIS MARTIN DURAND", false)]
+    public void Les_virements_entre_titulaires_ne_sont_pas_des_depenses(string libelle, bool interne) =>
+        Assert.Equal(interne, Regle(libelle, -100) == Categories.EntreComptes);
 
-    private sealed class FausseIA(Func<DemandeClassement, string?> reponse) : IClassifieurIA
+    [Fact]
+    public void Un_choix_manuel_est_garde_et_vaut_pour_le_meme_commercant()
     {
-        public List<DemandeClassement> Demandes { get; } = [];
-        public IReadOnlyList<ExempleClassement> DerniersExemples { get; private set; } = [];
-
-        public Task<IReadOnlyList<string?>> ClasserAsync(IReadOnlyList<DemandeClassement> demandes, IReadOnlyList<Categorie> categories,
-            IReadOnlyList<ExempleClassement> exemples, CancellationToken annulation = default)
-        {
-            Demandes.AddRange(demandes);
-            DerniersExemples = exemples;
-            return Task.FromResult<IReadOnlyList<string?>>(demandes.Select(reponse).ToList());
-        }
+        var corrigee = Op("Paiement par carte\nX1234 CARREFOUR LYON 02/12", -15);
+        (corrigee.Categorie, corrigee.Source) = ("Maison & travaux", SourceCategorie.Manuel);
+        var suivante = Op("Paiement par carte\nX1234 CARREFOUR LYON 20/12", -45);
+        ServiceClassement.ClasserParRegles([corrigee, suivante], []);
+        Assert.Equal(("Maison & travaux", SourceCategorie.Manuel), (corrigee.Categorie, corrigee.Source));
+        Assert.Equal(("Maison & travaux", SourceCategorie.Memoire), (suivante.Categorie, suivante.Source));
     }
 
     [Fact]
-    public async Task L_IA_est_interrogee_une_fois_par_commercant()
+    public async Task L_IA_est_interrogee_une_fois_par_commercant_et_son_avis_est_garde()
     {
-        var ia = new FausseIA(_ => "Loisirs");
-        var ops = new List<Operation>
-        {
-            Op("PAIEMENT PAR CARTE X4521 LASER GAME STAR 03/12", -20, 3),
-            Op("PAIEMENT PAR CARTE X4521 LASER GAME STAR 10/12", -25, 10),
-            Op("PAIEMENT PAR CARTE X4521 CARREFOUR 10/12", -40, 10),
-        };
+        var http = new FauxHttp((_, _) => FauxHttp.Json("""{"message":{"content":"{\"resultats\":[{\"n\":1,\"categorie\":\"jeux & loisirs\"},{\"n\":2,\"categorie\":\"Inventée\"}]}"}}"""));
+        var ia = new ClassifieurOllama(new HttpClient(http), new ReglagesOllama { Modele = "qwen3:8b" });
+        Operation[] ops = [Op("Paiement par carte\nX1234 LASER STAR 03/12", -20), Op("Paiement par carte\nX1234 LASER STAR 10/12", -25), Op("Paiement par carte\nX1234 TRUC 10/12", -5)];
+        ServiceClassement.ClasserParRegles(ops, []);
 
-        var bilan = await new ServiceClassement(ConfigurationParDefaut.Creer(), ia).ClasserAsync(ops);
+        var propositions = await ServiceClassement.DemanderIAAsync(ops, ia);
+        Assert.Equal(2, ServiceClassement.Appliquer(ops, propositions));
 
-        Assert.Single(ia.Demandes);
-        Assert.Equal(2, bilan.ParIA);
-        Assert.Equal(1, bilan.ParRegle);
-        Assert.All(ops.Take(2), o => Assert.Equal(("Loisirs", SourceCategorie.IA), (o.Categorie, o.Source)));
-    }
-
-    [Fact]
-    public async Task Les_corrections_manuelles_sont_gardees_et_apprises()
-    {
-        var ia = new FausseIA(_ => "Divers");
-        var corrigee = Op("PAIEMENT PAR CARTE X4521 GARAGE MARTIN 02/12", -300, 2);
-        corrigee.Categorie = "Transports";
-        corrigee.Source = SourceCategorie.Manuel;
-        var carrefourCorrige = Op("PAIEMENT PAR CARTE X4521 CARREFOUR 01/12", -15, 1);
-        carrefourCorrige.Categorie = "Maison & bricolage";
-        carrefourCorrige.Source = SourceCategorie.Manuel;
-        var nouvelle = Op("PAIEMENT PAR CARTE X4521 GARAGE MARTIN 20/12", -45, 20);
-
-        var bilan = await new ServiceClassement(ConfigurationParDefaut.Creer(), ia).ClasserAsync([corrigee, carrefourCorrige, nouvelle]);
-
-        Assert.Equal("Transports", corrigee.Categorie);
-        Assert.Equal("Maison & bricolage", carrefourCorrige.Categorie);
-        Assert.Equal(("Transports", SourceCategorie.Memoire), (nouvelle.Categorie, nouvelle.Source));
-        Assert.Empty(ia.Demandes);
-        Assert.Equal(2, bilan.Manuelles);
-    }
-
-    [Fact]
-    public async Task Sans_IA_ce_qui_reste_est_a_classer()
-    {
-        var ia = new FausseIA(_ => throw new HttpRequestException("Connection refused"));
-        var op = Op("PAIEMENT PAR CARTE X4521 TRUC INCONNU", -10);
-
-        var bilan = await new ServiceClassement(ConfigurationParDefaut.Creer(), ia).ClasserAsync([op]);
-
-        Assert.Equal(Configuration.AClasser, op.Categorie);
-        Assert.Equal(1, bilan.AClasser);
-        Assert.Contains("Connection refused", bilan.ErreurIA);
-    }
-
-    [Fact]
-    public async Task Reclasser_redemande_a_l_IA_mais_pas_les_corrections()
-    {
-        var ia = new FausseIA(_ => "Loisirs");
-        var parIA = Op("PAIEMENT PAR CARTE X4521 LASER GAME STAR", -20);
-        parIA.Categorie = "Divers"; parIA.CategorieAuto = "Divers"; parIA.Source = SourceCategorie.IA;
-        var manuelle = Op("PAIEMENT PAR CARTE X4521 CINE PARADISO", -9);
-        manuelle.Categorie = "Cadeaux & dons"; manuelle.Source = SourceCategorie.Manuel;
-
-        await new ServiceClassement(ConfigurationParDefaut.Creer(), ia).ClasserAsync([parIA, manuelle]);
-        Assert.Equal("Divers", parIA.Categorie);
-
-        await new ServiceClassement(ConfigurationParDefaut.Creer(), ia).ClasserAsync([parIA, manuelle], reclasser: true);
-        Assert.Equal("Loisirs", parIA.Categorie);
-        Assert.Equal("Cadeaux & dons", manuelle.Categorie);
-    }
-
-    [Fact]
-    public async Task Ollama_recoit_un_schema_et_ses_reponses_sont_verifiees()
-    {
-        var http = new FauxHttp((req, _) => req.RequestUri!.AbsolutePath switch
-        {
-            "/api/tags" => FauxHttp.Json("""{"models":[{"name":"nomic-embed-text:latest"},{"name":"llama3.1:8b"},{"name":"qwen2.5:7b"}]}"""),
-            "/api/chat" => FauxHttp.Json("""{"message":{"role":"assistant","content":"{\"resultats\":[{\"n\":1,\"categorie\":\"loisirs\"},{\"n\":2,\"categorie\":\"Inventée\"}]}"}}"""),
-            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
-        });
-        var config = ConfigurationParDefaut.Creer();
-        var ia = new ClassifieurOllama(new HttpClient(http), config.Ollama);
-
-        var reponses = await ia.ClasserAsync([new("LASER GAME STAR", -20), new("TRUC", -5)], config.Categories, []);
-
-        Assert.Equal("qwen2.5:7b", ia.Modele);
-        Assert.Equal(["Loisirs", null], reponses);
-        var requete = JsonNode.Parse(http.Requetes.Single(r => r.Url == "/api/chat").Corps)!;
-        Assert.Equal("qwen2.5:7b", requete["model"]!.GetValue<string>());
-        var enumCategories = requete["format"]!["properties"]!["resultats"]!["items"]!["properties"]!["categorie"]!["enum"]!.AsArray();
-        Assert.Equal(config.Categories.Count, enumCategories.Count);
-        Assert.Contains("LASER GAME STAR", requete["messages"]![1]!["content"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task Ollama_decoupe_en_lots()
-    {
-        var appels = 0;
-        var http = new FauxHttp((_, corps) =>
-        {
-            appels++;
-            return FauxHttp.Json("""{"message":{"content":"{\"resultats\":[{\"n\":1,\"categorie\":\"Divers\"},{\"n\":2,\"categorie\":\"Divers\"}]}"}}""");
-        });
-        var config = ConfigurationParDefaut.Creer();
-        config.Ollama.Modele = "qwen2.5:7b";
-        config.Ollama.TailleLot = 2;
-        var ia = new ClassifieurOllama(new HttpClient(http), config.Ollama);
-
-        var reponses = await ia.ClasserAsync([new("A", -1), new("B", -1), new("C", -1)], config.Categories, []);
-
-        Assert.Equal(2, appels);
-        Assert.Equal(["Divers", "Divers", "Divers"], reponses);
+        ServiceClassement.ClasserParRegles(ops, []); // au prochain relevé
+        Assert.Equal(["Jeux & loisirs", "Jeux & loisirs", Categories.AClasser], ops.Select(o => o.Categorie));
+        var requete = JsonNode.Parse(Assert.Single(http.Requetes).Corps)!;
+        Assert.Equal("qwen3:8b", requete["model"]!.GetValue<string>());
+        Assert.Equal(Categories.Toutes.Count, requete["format"]!["properties"]!["resultats"]!["items"]!["properties"]!["categorie"]!["enum"]!.AsArray().Count);
     }
 
     [Theory]
@@ -188,8 +76,8 @@ public class ClassementTests
     [InlineData(new[] { "nomic-embed-text", "llama3.2:3b" }, "llama3.2:3b")]
     [InlineData(new[] { "mistral:7b" }, "mistral:7b")]
     [InlineData(new string[0], null)]
-    public void Choix_automatique_du_modele(string[] installes, string? attendu)
-    {
-        Assert.Equal(attendu, ClassifieurOllama.ChoisirModele(installes));
-    }
+    public void Choix_automatique_du_modele(string[] installes, string? attendu) => Assert.Equal(attendu, ClassifieurOllama.ChoisirModele(installes));
+
+    [Fact]
+    public void Toute_regle_vise_une_categorie_connue() => Assert.All(ReglesParDefaut.Toutes, r => Assert.NotNull(Categories.Trouver(r.Categorie)));
 }

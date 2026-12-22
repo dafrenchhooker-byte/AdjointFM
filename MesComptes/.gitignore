@@ -1,6 +1,6 @@
-# Tes vraies données ne vont jamais dans git.
-/exports/
+# Aucun relevé ni donnée personnelle dans git : seuls les exemples inventés y sont.
+*.csv
+*.ofx
 *.xlsx
-*.xlsx.bak
-!exemples/**
-mescomptes.json
+donnees.json*
+!exemples/*.csv

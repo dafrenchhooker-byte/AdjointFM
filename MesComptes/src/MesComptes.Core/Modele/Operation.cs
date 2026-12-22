@@ -1,71 +1,74 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
+using MesComptes.Core.Import;
 
 namespace MesComptes.Core.Modele;
 
 /// <summary>D'où vient la catégorie d'une opération.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum SourceCategorie
 {
     /// <summary>Pas encore classée.</summary>
     Aucune,
-    /// <summary>Un mot-clé des règles a reconnu le libellé.</summary>
+    /// <summary>Une règle a reconnu le libellé.</summary>
     Regle,
     /// <summary>Même commerçant qu'une opération déjà classée.</summary>
     Memoire,
     /// <summary>L'IA locale (Ollama) a proposé la catégorie.</summary>
     IA,
-    /// <summary>Choisie ou corrigée à la main dans le classeur : jamais modifiée ensuite.</summary>
+    /// <summary>Choisie à la main : jamais modifiée ensuite.</summary>
     Manuel,
 }
 
-/// <summary>
-/// Une ligne de relevé. Montant négatif = dépense (débit), positif = rentrée (crédit).
-/// </summary>
+/// <summary>Une ligne de relevé. Montant négatif = débit, positif = crédit.</summary>
 public sealed class Operation
 {
+    public required string Id { get; init; }
     public required DateOnly Date { get; init; }
-    public required string Libelle { get; init; }
     public required decimal Montant { get; init; }
     public required string Compte { get; init; }
 
-    /// <summary>
-    /// Rang de l'opération parmi les opérations identiques (même compte, date, montant, libellé)
-    /// d'un même relevé : deux cafés au même prix le même jour restent deux opérations.
-    /// </summary>
-    public int Occurrence { get; init; } = 1;
+    /// <summary>Le libellé tel que la banque l'écrit, une ligne par ligne non vide.</summary>
+    public required string Libelle
+    {
+        get => _libelle;
+        set { _libelle = value; Lu = LecteurLibelle.Lire(value); }
+    }
+    private string _libelle = "";
+
+    /// <summary>Ce qu'on a compris du libellé. Recalculé à chaque chargement, jamais enregistré.</summary>
+    [JsonIgnore]
+    public LibelleLu Lu { get; internal set; } = LibelleLu.Vide;
 
     public string? Categorie { get; set; }
     public SourceCategorie Source { get; set; } = SourceCategorie.Aucune;
 
+    /// <summary>Classée à la main pour elle seule : son commerçant garde sa catégorie habituelle.</summary>
+    public bool Exception { get; set; }
+
     /// <summary>Dépense liée à un déplacement professionnel.</summary>
     public bool Pro { get; set; }
-
-    /// <summary>Remarque libre (reprise du classeur).</summary>
     public string? Note { get; set; }
 
-    /// <summary>La catégorie proposée par le programme (règle, mémoire ou IA), avant toute correction.</summary>
-    public string? CategorieAuto { get; set; }
-
-    public string Mois => $"{Date.Year:D4}-{Date.Month:D2}";
+    /// <summary>Même commerçant, même sens : ce qu'on apprend de l'une vaut pour l'autre.</summary>
+    [JsonIgnore]
+    public (string Cle, bool Credit) CleMemoire => (Lu.Cle, Montant > 0);
 
     /// <summary>
-    /// Identifiant stable : le même d'un export à l'autre, ce qui permet de dédoublonner des
-    /// relevés qui se chevauchent et de retrouver les corrections faites dans le classeur.
+    /// Clé de dédoublonnage. Le Crédit Agricole ajoute parfois après coup le nom propre du commerçant
+    /// à la fin du libellé : on ne garde donc que le début, qui ne change pas d'un export à l'autre.
     /// </summary>
-    public string Id
+    public static string CleDoublon(string compte, DateOnly date, decimal montant, string libelle)
     {
-        get => _id ??= Calculer();
-        init => _id = string.IsNullOrWhiteSpace(value) ? null : value;
+        var lu = LecteurLibelle.Lire(libelle);
+        var debut = Texte.Normaliser(lu.Detail);
+        if (debut.Length > 16) debut = debut[..16];
+        return $"{compte}|{date:yyyy-MM-dd}|{montant.ToString("0.00", CultureInfo.InvariantCulture)}|{lu.Moyen}|{debut}";
     }
 
-    private string? _id;
-
-    private string Calculer()
-    {
-        var cle = $"{Compte}|{Date:yyyy-MM-dd}|{Montant.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}|{Texte.Normaliser(Libelle)}|{Occurrence}";
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(cle));
-        return Convert.ToHexString(hash, 0, 6);
-    }
-
-    public override string ToString() => $"{Date:dd/MM/yyyy} {Compte} {Montant,10:0.00} {Libelle}";
+    /// <param name="occurrence">Rang parmi les opérations de même clé dans un relevé : deux cafés identiques restent deux.</param>
+    public static string CalculerId(string cleDoublon, int occurrence) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{cleDoublon}|{occurrence}")), 0, 8);
 }
