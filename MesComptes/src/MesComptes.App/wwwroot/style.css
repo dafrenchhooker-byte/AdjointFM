@@ -208,3 +208,6 @@ dialog > p { margin-top: 8px; }
   .operations td.qui { grid-column: 1; grid-row: 1; } .operations td.montant { grid-column: 2; grid-row: 1; }
   .operations td.cat { grid-column: 1 / -1; } .operations td.cat select { width: 100%; } .operations td.plus { grid-column: 2; grid-row: 2; }
 }
+.segment .detail { display: block; }
+.segment .detail .bouton { margin: 8px 16px 0 0; }
+.segment .detail .marchand > summary { padding: 4px 0; }
