@@ -139,6 +139,19 @@ public class SuiviTests : IDisposable
     }
 
     [Fact]
+    public void Les_couleurs_sont_validees_et_gardees()
+    {
+        var depot = Exemples.DepotRempli(_dossier);
+        depot.Couleur("fixe", "#AA0000");
+        depot.Couleur("cat:Courses", "#00aa00");
+        Assert.Throws<ArgumentException>(() => depot.Couleur("fixe", "red;}"));
+        Assert.Throws<ArgumentException>(() => depot.Couleur("autre", "#000000"));
+        Assert.Equal("#aa0000", new Depot(_dossier.Fichier("donnees.json")).Donnees.Couleurs["fixe"]);
+        depot.Couleur(null, null);
+        Assert.Empty(depot.Donnees.Couleurs);
+    }
+
+    [Fact]
     public void Budgets_et_categories_perso_sont_gardes_et_une_suppression_reclasse()
     {
         var depot = Exemples.DepotRempli(_dossier);

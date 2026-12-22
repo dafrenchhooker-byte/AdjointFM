@@ -16,7 +16,8 @@ Tout reste sur l'ordinateur : ni compte à créer, ni envoi sur Internet.
 - **Alertes** : mois excessif (15 % et 150 € au-dessus de tes mois précédents), budget dépassé, compte en baisse,
   agios et amendes, double paiement, prélèvement en hausse, grosses dépenses, passages répétés ; et les dépenses
   que tu as toi-même marquées « à éviter ».
-- **Budgets** : un montant par mois et par catégorie ; tu peux aussi créer tes propres catégories.
+- **Budgets** : un montant par mois et par catégorie (bouton « Modifier ») ; la vue d'ensemble montre ce qu'il reste.
+- **Personnaliser** : tes couleurs et tes catégories. « + Nouvelle catégorie » est aussi dans chaque liste.
 - **Projets** : donne le même nom à un remboursement et à ses dépenses (un sinistre) pour voir le reste à charge.
 - **Vue d'ensemble** : dépenses du mois, charges fixes / vie courante / plaisirs, catégories, commerçants, évolution.
 - **Opérations** : chercher, changer une catégorie, et, avec « ⋯ », marquer « Pro » ou « à éviter », rattacher à un projet, ajouter une note.

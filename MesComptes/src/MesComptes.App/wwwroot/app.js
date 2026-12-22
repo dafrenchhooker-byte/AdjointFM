@@ -7,7 +7,7 @@ const NATURES = [
   { cle: 'Plaisir', nom: 'Plaisirs', couleur: 'var(--plaisir)' },
   { cle: 'Aucune', nom: A_CLASSER, couleur: 'var(--aucune)' },
 ];
-const ONGLETS = [['apercu', "Vue d'ensemble"], ['compta', 'Comptabilité'], ['conseils', 'Conseils'], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements']];
+const ONGLETS = [['apercu', "Vue d'ensemble"], ['compta', 'Comptabilité'], ['conseils', 'Conseils'], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements'], ['perso', 'Personnaliser']];
 
 // Sur un téléphone, la page vient du PC par le wifi.
 const SUR_TELEPHONE = location.protocol === 'https:';
@@ -15,7 +15,7 @@ const SUR_TELEPHONE = location.protocol === 'https:';
 // Un aperçu contient ses données dans la page et ne peut rien modifier.
 const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
-let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0 };
+let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0, couleurs: {} };
 const discussion = [];
 let reflechit = false;
 let ia = { disponible: false, modeles: [] };
@@ -226,26 +226,9 @@ function pageBudgets() {
   const habituel = nom => passes.length ? somme(donnees.operations.filter(o => passes.includes(mois(o)) && o.categorie === nom), depense) / passes.length : 0;
   const lignes = donnees.categories.filter(c => c.type === 'Depense').map(c => ({ c, depense: somme(ops.filter(o => o.categorie === c.nom), depense) / nb, budget: budgets.get(c.nom) }))
     .sort((a, b) => (b.budget != null) - (a.budget != null) || b.depense - a.depense);
-  const fixer = (nom, montant) => faire(() => appeler('/api/budget', { categorie: nom, montant }));
-  const etat = l => {
-    if (l.budget == null) return null;
-    const part = l.depense / l.budget, [signe, texte, niveau] = part > 1 ? ['✖', `dépassé de ${euros(l.depense - l.budget)}`, 'critique']
-      : part > .85 ? ['▲', 'presque atteint', 'attention'] : ['✔', `reste ${euros(l.budget - l.depense)}`, 'bon'];
-    return h('div', { class: 'jauge ' + niveau }, h('div', { class: 'rail' }, h('i', { style: `width: ${Math.min(part, 1) * 100}%` })), h('span', { class: 'discret' }, `${signe} ${texte}`));
-  };
-  const nom = h('input', { type: 'text', placeholder: 'Nom (ex. Animaux)', 'aria-label': 'Nom de la nouvelle catégorie', maxlength: 40, required: true });
-  const nature = h('select', { 'aria-label': 'Type de dépense' }, NATURES.slice(0, 3).map(n => h('option', { value: n.cle, selected: n.cle === 'Courante' }, n.nom)));
   return [
-    carte('Budgets par mois', 'Écris un montant ; vide pour retirer', h('div', { class: 'budgets' }, lignes.map(l => h('div', { class: 'budget' },
-      h('span', {}, l.c.nom), h('span', { class: 'nombre droite', title: nb > 1 ? 'Moyenne par mois' : null }, euros(l.depense)),
-      h('input', { type: 'number', min: 0, step: 10, class: 'montant-budget', value: l.budget ?? '', placeholder: habituel(l.c.nom) ? `≈ ${Math.round(habituel(l.c.nom))}` : 'budget', 'aria-label': `Budget ${l.c.nom}`, onchange: e => fixer(l.c.nom, +e.target.value || 0) }),
-      etat(l) ?? h('span', {}))))),
-    carte('Mes catégories', 'Elles s’ajoutent à celles d’origine',
-      h('form', { class: 'filtres', onsubmit: e => { e.preventDefault(); faire(() => appeler('/api/categorie', { nom: nom.value, nature: nature.value, supprimer: false })); } }, nom, nature, h('button', { class: 'bouton' }, 'Ajouter')),
-      h('div', { class: 'liste', style: 'margin-top: 14px' }, donnees.categories.filter(c => c.perso).map(c => h('div', {}, h('span', {}, c.nom),
-        h('button', { class: 'lien', onclick: () => faire(async () => {
-          if (await demander(`Supprimer « ${c.nom} » ? Ses opérations seront reclassées.`, [['Annuler', false, true], ['Supprimer', true]])) await appeler('/api/categorie', { nom: c.nom, nature: c.nature, supprimer: true });
-        }) }, 'Supprimer'))))),
+    carte('Budgets par mois', periode === 'tout' ? 'Dépenses moyennes par mois' : `Dépenses de ${nomMois(periode)}`,
+      h('div', { class: 'budgets' }, lignes.map(l => ligneBudget(l.c.nom, l.depense, l.budget, habituel(l.c.nom))))),
   ];
 }
 
@@ -329,6 +312,106 @@ function pageConseils() {
   ];
 }
 
+// ───────── Budgets ─────────
+
+function ligneBudget(nom, dep, budget, habituel) {
+  const part = budget ? dep / budget : 0;
+  const [signe, reste, niveau] = budget == null ? ['', '', ''] : part > 1 ? ['✖', `${euros(dep - budget)} en trop`, 'critique']
+    : [part > .85 ? '▲' : '✔', `reste ${euros(budget - dep)}`, part > .85 ? 'attention' : 'bon'];
+  return h('div', { class: 'budget ' + niveau },
+    h('div', { class: 'ligne' }, h('strong', {}, nom),
+      h('span', { class: 'nombre' }, euros(dep), h('span', { class: 'discret' }, budget == null ? ' dépensés' : ` sur ${euros(budget)}`)),
+      !APERCU && h('button', { class: 'bouton', onclick: () => modifierBudget(nom, dep, budget, habituel) }, budget == null ? 'Fixer' : 'Modifier')),
+    budget != null && h('div', { class: 'jauge' }, h('div', { class: 'rail' }, h('i', { style: `width: ${Math.min(part, 1) * 100}%` })), h('span', {}, `${signe} ${reste}`)));
+}
+
+function modifierBudget(nom, dep, budget, habituel) {
+  const d = $('dialogue');
+  const champ = h('input', { type: 'number', min: 0, step: 'any', class: 'grand', inputmode: 'decimal', 'aria-label': `Budget ${nom}`, value: budget ?? Math.round(habituel || dep || 100) });
+  const bouger = pas => h('button', { type: 'button', class: 'bouton', onclick: () => { champ.value = Math.max(0, Math.round((+champ.value + pas) * 100) / 100); } }, (pas > 0 ? '+ ' : '− ') + Math.abs(pas));
+  const fixer = montant => { d.close(); faire(() => appeler('/api/budget', { categorie: nom, montant })); };
+  d.oncancel = null;
+  d.replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); fixer(+champ.value || 0); } },
+    h('h2', {}, `Budget : ${nom}`), h('p', { class: 'discret' }, `Dépensé : ${euros(dep)}`),
+    h('div', { class: 'saisie' }, champ, h('span', {}, '€ par mois')),
+    h('div', { class: 'pas' }, [-50, -10, 10, 50].map(bouger)),
+    h('div', { class: 'choix' }, budget != null && h('button', { type: 'button', class: 'lien', onclick: () => fixer(0) }, 'Retirer'),
+      h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer'))));
+  d.showModal();
+}
+
+/** Vue d'ensemble : où en est le mois (le dernier connu quand on regarde toute la période). */
+function carteBudget() {
+  const m = periode === 'tout' ? lesMois().at(-1) : periode;
+  const ops = donnees.operations.filter(o => mois(o) === m);
+  if (!donnees.budgets.length) return carte('Mon budget', nomMois(m), h('p', {}, 'Fixe un montant par catégorie pour voir ce qu’il te reste.'),
+    !APERCU && h('button', { class: 'bouton principal', style: 'margin-top: 10px', onclick: () => allerA('budgets') }, 'Définir mes budgets'));
+  const lignes = donnees.budgets.map(b => ({ ...b, dep: somme(ops.filter(o => o.categorie === b.categorie), depense) })).sort((a, b) => b.dep / b.montant - a.dep / a.montant);
+  const prevu = somme(lignes, l => l.montant), depense_ = somme(lignes, l => l.dep), reste = Math.round((prevu - depense_) * 100) / 100;
+  const autres = Math.round((somme(ops.filter(estDepense), depense) - depense_) * 100) / 100;
+  return carte('Mon budget', nomMois(m),
+    h('p', { class: 'bilan ' + (reste < 0 ? 'critique' : 'bon') }, h('strong', { class: 'valeur' }, euros(Math.abs(reste))), reste < 0 ? ' en trop' : ' restants', h('span', { class: 'discret' }, ` · ${euros(depense_)} sur ${euros(prevu)}`)),
+    h('div', { class: 'budgets' }, lignes.map(l => ligneBudget(l.categorie, l.dep, l.montant))),
+    autres > 0 && h('p', { class: 'discret', style: 'margin-top: 8px' }, `Hors budget : ${euros(autres)} dépensés dans les autres catégories.`),
+    !APERCU && h('button', { class: 'lien', onclick: () => allerA('budgets') }, 'Toutes les catégories'));
+}
+
+// ───────── Personnalisation ─────────
+
+const NOUVELLE = '__nouvelle';
+const TEINTES = [['fixe', 'Charges fixes'], ['courante', 'Vie courante'], ['plaisir', 'Plaisirs'], ['aucune', A_CLASSER], ['accent', 'Boutons et liens']];
+
+function appliquerCouleurs() {
+  for (const [cle] of TEINTES) {
+    const c = donnees.couleurs?.[cle];
+    if (c) document.documentElement.style.setProperty('--' + cle, c);
+    else document.documentElement.style.removeProperty('--' + cle);
+  }
+}
+
+const couleurActuelle = valeur => /^var\(/.test(valeur) ? getComputedStyle(document.documentElement).getPropertyValue(valeur.slice(4, -1)).trim() : valeur;
+const colorer = (cle, couleur) => faire(() => appeler('/api/couleur', { cle, couleur }));
+const choixNature = () => h('select', { 'aria-label': 'Type de dépense' }, NATURES.slice(0, 3).map(n => h('option', { value: n.cle, selected: n.cle === 'Courante' }, n.nom)));
+const champNom = () => h('input', { type: 'text', placeholder: 'Nom (ex. Animaux)', 'aria-label': 'Nom de la nouvelle catégorie', maxlength: 40, required: true });
+
+/** Créer la catégorie au moment du doute, et y ranger l'opération. */
+function nouvelleCategorie(op, liste) {
+  liste.value = op.categorie;
+  const d = $('dialogue'), nom = champNom(), type = choixNature();
+  d.oncancel = null;
+  d.replaceChildren(h('form', { onsubmit: e => {
+    e.preventDefault();
+    d.close();
+    faire(async () => {
+      await appeler('/api/categorie', { nom: nom.value, nature: type.value, supprimer: false });
+      await classer(op, donnees.categories.filter(c => c.perso).at(-1).nom);
+    });
+  } }, h('h2', {}, 'Nouvelle catégorie'), h('p', { class: 'discret' }, `Pour « ${op.enseigne} »`), nom, type,
+    h('div', { class: 'choix' }, h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Créer'))));
+  d.showModal();
+}
+
+function pagePerso() {
+  const teinte = (cle, libelle, defaut) => h('div', {}, h('span', {}, libelle), h('span', { class: 'teinte' },
+    donnees.couleurs[cle] && h('button', { class: 'lien', onclick: () => colorer(cle, null) }, 'D’origine'),
+    h('input', { type: 'color', value: donnees.couleurs[cle] ?? couleurActuelle(defaut), 'aria-label': `Couleur : ${libelle}`, onchange: e => colorer(cle, e.target.value) })));
+  const nom = champNom(), type = choixNature();
+  return [
+    carte('Mes couleurs', 'Clique sur un carré pour changer',
+      h('div', { class: 'liste' }, TEINTES.map(([cle, libelle]) => teinte(cle, libelle, `var(--${cle})`))),
+      Object.keys(donnees.couleurs).length > 0 && h('button', { class: 'bouton', style: 'margin-top: 14px', onclick: () => colorer(null, null) }, 'Tout remettre d’origine')),
+    carte('Mes catégories', 'Aussi depuis chaque liste de catégories',
+      h('form', { class: 'filtres', onsubmit: e => { e.preventDefault(); faire(() => appeler('/api/categorie', { nom: nom.value, nature: type.value, supprimer: false })); } }, nom, type, h('button', { class: 'bouton' }, 'Ajouter')),
+      h('div', { class: 'liste', style: 'margin-top: 14px' }, donnees.categories.filter(c => c.type === 'Depense').sort((a, b) => !!b.perso - !!a.perso).map(c => h('div', {},
+        h('span', {}, c.nom, c.perso && etiquette('À moi')),
+        h('span', { class: 'teinte' },
+          c.perso && h('button', { class: 'lien', onclick: () => faire(async () => {
+            if (await demander(`Supprimer « ${c.nom} » ? Ses opérations seront reclassées.`, [['Annuler', false, true], ['Supprimer', true]])) await appeler('/api/categorie', { nom: c.nom, nature: c.nature, supprimer: true });
+          }) }, 'Supprimer'),
+          h('input', { type: 'color', value: donnees.couleurs['cat:' + c.nom] ?? couleurActuelle(NATURES.find(n => n.cle === c.nature).couleur), 'aria-label': `Couleur : ${c.nom}`, onchange: e => colorer('cat:' + c.nom, e.target.value) })))))),
+  ];
+}
+
 // ───────── Téléphones ─────────
 
 async function partager(action) {
@@ -385,11 +468,12 @@ function choixCategorie(op, nom = `Catégorie de ${op.enseigne}`) {
   const groupe = (titre, filtre) => h('optgroup', { label: titre }, donnees.categories.filter(filtre).map(c => h('option', { value: c.nom }, c.nom)));
   const s = h('select', {
     'aria-label': nom, class: op.categorie === A_CLASSER ? 'a-classer' : null, disabled: !!APERCU,
-    onchange: e => classer(op, e.target.value),
+    onchange: e => e.target.value === NOUVELLE ? nouvelleCategorie(op, e.target) : classer(op, e.target.value),
   },
     op.categorie === A_CLASSER && h('option', { value: A_CLASSER, disabled: true }, 'Choisir…'),
     NATURES.slice(0, 3).map(n => groupe(n.nom, c => c.type === 'Depense' && c.nature === n.cle)),
-    groupe('Revenus', c => c.type === 'Revenu'), groupe('Ni dépense ni revenu', c => c.type === 'Interne'));
+    groupe('Revenus', c => c.type === 'Revenu'), groupe('Ni dépense ni revenu', c => c.type === 'Interne'),
+    h('option', { value: NOUVELLE }, '+ Nouvelle catégorie…'));
   s.value = op.categorie;
   return s;
 }
@@ -438,7 +522,7 @@ function carteRepartition(ops) {
 
 function carteCategories(ops) {
   const groupes = [...grouper(ops.filter(estDepense), o => o.categorie)]
-    .map(([nom, l]) => ({ nom, ops: l, montant: somme(l, depense), couleur: NATURES.find(n => n.cle === nature(l[0])).couleur }))
+    .map(([nom, l]) => ({ nom, ops: l, montant: somme(l, depense), couleur: donnees.couleurs['cat:' + nom] ?? NATURES.find(n => n.cle === nature(l[0])).couleur }))
     .filter(g => g.montant > 0).sort((a, b) => b.montant - a.montant);
   const total = somme(groupes, g => g.montant), max = groupes[0]?.montant ?? 1;
   return carte("Où part l'argent", 'Clique sur une ligne pour le détail',
@@ -605,7 +689,7 @@ function carteMensuelle() {
 
 function pageApercu() {
   const ops = affichees();
-  return [carteResume(ops), carteAlertes(), carteAClasser(ops), carteRepartition(ops),
+  return [carteResume(ops), carteBudget(), carteAlertes(), carteAClasser(ops), carteRepartition(ops),
     h('div', { class: 'deux' }, carteCategories(ops), h('div', { class: 'pile' }, carteSavoir(ops), carteMarchands(ops))),
     periode !== 'tout' && carteCumul(ops), carteMensuelle()];
 }
@@ -671,6 +755,7 @@ function dessinerPied() {
 function allerA(o) { onglet = o; dessiner(); scrollTo(0, 0); }
 
 function dessiner() {
+  appliquerCouleurs();
   cacherBulle();
   const l = lesMois();
   if (periode !== 'tout' && !l.includes(periode)) periode = l.at(-1) ?? null;
@@ -679,7 +764,7 @@ function dessiner() {
   $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, nom)));
   $('periode').replaceChildren(...l.toReversed().map(m => h('option', { value: m }, nomMois(m))), ...(l.length > 1 ? [h('option', { value: 'tout' }, 'Toute la période')] : []));
   if (!vide) $('periode').value = periode;
-  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements }[onglet]()).filter(Boolean));
+  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
   dessinerPied();
 }
 

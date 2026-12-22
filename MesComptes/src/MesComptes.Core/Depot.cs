@@ -24,6 +24,8 @@ public sealed class Donnees
     public List<Categorie> MesCategories { get; set; } = [];
     /// <summary>Ce que l'utilisateur veut mettre de côté chaque mois.</summary>
     public decimal Objectif { get; set; }
+    /// <summary>Couleurs choisies : « fixe », « courante », « plaisir », « aucune », « accent » ou « cat:Nom ».</summary>
+    public Dictionary<string, string> Couleurs { get; set; } = [];
 }
 
 public sealed record BilanImport(string Fichier, int Lues, int Nouvelles, IReadOnlyList<string> Avertissements, string? Erreur = null);
@@ -57,6 +59,18 @@ public sealed class Depot
         Enregistrer();
     }
 
+    /// <summary>Une couleur nulle redonne celle d'origine ; une clé nulle les redonne toutes.</summary>
+    public void Couleur(string? cle, string? couleur)
+    {
+        if (cle is null) Donnees.Couleurs.Clear();
+        else if (cle is not ("fixe" or "courante" or "plaisir" or "aucune" or "accent") && !(cle.StartsWith("cat:") && Chercher(cle[4..]) is not null))
+            throw new ArgumentException("Couleur inconnue.");
+        else if (couleur is null) Donnees.Couleurs.Remove(cle);
+        else if (System.Text.RegularExpressions.Regex.IsMatch(couleur, @"\A#[0-9a-fA-F]{6}\z")) Donnees.Couleurs[cle] = couleur.ToLowerInvariant();
+        else throw new ArgumentException("Couleur invalide.");
+        Enregistrer();
+    }
+
     public void AjouterCategorie(string nom, Nature nature)
     {
         nom = Texte.Aplatir(nom);
@@ -73,6 +87,7 @@ public sealed class Depot
     {
         if (Donnees.MesCategories.RemoveAll(c => c.Nom == nom) == 0) throw new ArgumentException("Seules tes propres catégories peuvent être supprimées.");
         Donnees.Budgets.Remove(nom);
+        Donnees.Couleurs.Remove("cat:" + nom);
         foreach (var o in Donnees.Operations.Where(o => o.Categorie == nom))
             (o.Categorie, o.Source, o.Exception) = (null, SourceCategorie.Aucune, false);
         Reclasser();
@@ -142,7 +157,7 @@ public sealed class Depot
 
     public void ToutEffacer()
     {
-        Donnees = new Donnees { Ollama = Donnees.Ollama, Budgets = Donnees.Budgets, Objectif = Donnees.Objectif, MesCategories = Donnees.MesCategories };
+        Donnees = new Donnees { Ollama = Donnees.Ollama, Budgets = Donnees.Budgets, Objectif = Donnees.Objectif, Couleurs = Donnees.Couleurs, MesCategories = Donnees.MesCategories };
         Enregistrer();
         File.Delete(_chemin + ".bak");
     }

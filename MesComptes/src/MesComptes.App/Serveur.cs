@@ -21,6 +21,7 @@ public sealed record DemandeBudget(string Categorie, decimal Montant);
 public sealed record DemandeCategorie(string Nom, Nature Nature, bool Supprimer);
 public sealed record DemandeModele(string Modele);
 public sealed record DemandeObjectif(decimal Montant);
+public sealed record DemandeCouleur(string? Cle, string? Couleur);
 public sealed record DemandeQuestion(List<Message> Messages);
 
 public sealed record DemandeTelephones(string Action);
@@ -170,6 +171,8 @@ public static class Serveur
             }
         });
 
+        app.MapPost("/api/couleur", (DemandeCouleur d) => { lock (verrou) { depot.Couleur(d.Cle, d.Couleur); return Results.Json(new { donnees = Vue(depot) }); } });
+
         app.MapPost("/api/effacer", () => { lock (verrou) { depot.ToutEffacer(); return Results.Json(new { donnees = Vue(depot) }); } });
 
         app.MapGet("/api/excel", () =>
@@ -300,7 +303,7 @@ public static class Serveur
         var (bilan, conseils) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Objectif);
         return new
         {
-        bilan, conseils, objectif = depot.Donnees.Objectif,
+        bilan, conseils, objectif = depot.Donnees.Objectif, couleurs = depot.Donnees.Couleurs,
         operations = depot.Donnees.Operations.Select(o => new
         {
             o.Id, date = o.Date.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
