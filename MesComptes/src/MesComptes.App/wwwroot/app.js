@@ -7,6 +7,16 @@ const NATURES = [
   { cle: 'Plaisir', nom: 'Plaisirs', couleur: 'var(--plaisir)' },
   { cle: 'Aucune', nom: A_CLASSER, couleur: 'var(--aucune)' },
 ];
+// Un dessin par catégorie (emoji du système : rien n'est téléchargé).
+const LOGOS = {
+  'Logement': '🏠', 'Énergie & eau': '⚡', 'Téléphone & internet': '📱', 'Assurances': '🛡️', 'Crédits': '💳', 'Impôts & taxes': '🏛️', 'Frais bancaires': '🏦',
+  'Courses': '🛒', 'Carburant': '⛽', 'Péages & parking': '🅿️', 'Transports': '🚌', 'Voiture & entretien': '🚗', 'Santé': '💊', 'Enfants & école': '🎒',
+  'Maison & travaux': '🛠️', 'Retraits d\'espèces': '💶', 'Divers': '📦', 'Restaurants & sorties': '🍽️', 'Shopping & jouets': '🛍️', 'Jeux & loisirs': '🎮',
+  'Abonnements': '📺', 'Hôtels & voyages': '🧳', 'Tabac & presse': '📰', 'Beauté & coiffeur': '💇', 'Cadeaux & dons': '🎁', 'Salaire': '💼',
+  'Aides & allocations': '🤝', 'Remboursements': '↩️', 'Autres revenus': '💰', 'Épargne': '🐷', 'Virements internes': '🔁', 'À classer': '❓',
+};
+const logo = nom => h('span', { class: 'logo', 'aria-hidden': 'true' }, LOGOS[nom] ?? '🏷️');
+const PICTOS = { apercu: '🏡', compta: '📒', conseils: '💡', alertes: '🔔', budgets: '🎯', operations: '🧾', projets: '📁', prelevements: '📆', perso: '🎨' };
 const ONGLETS = [['apercu', "Vue d'ensemble"], ['compta', 'Comptabilité'], ['conseils', 'Conseils'], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements'], ['perso', 'Personnaliser']];
 
 // Sur un téléphone, la page vient du PC par le wifi.
@@ -331,7 +341,7 @@ function tuileBudget({ nom, dep, budget }) {
   const changer = montant => faire(() => appeler('/api/budget', { categorie: nom, montant: Math.max(1, Math.round(montant * 100) / 100) }));
   const pas = (v, texte) => h('button', { class: 'bouton rond', 'aria-label': `${v > 0 ? 'Augmenter' : 'Diminuer'} ${nom} de 10 €`, onclick: () => changer(budget + v) }, texte);
   return h('section', { class: 'carte tuile ' + niveau },
-    h('h2', {}, nom),
+    h('h2', { class: 'nom' }, logo(nom), nom),
     h('p', {}, h('strong', { class: 'gros' }, euros(Math.abs(budget - dep))), part > 1 ? ' en trop' : ' restants'),
     h('div', { class: 'jauge' }, h('div', { class: 'rail' }, h('i', { style: `width: ${Math.max(0, Math.min(part, 1)) * 100}%` }))),
     h('p', { class: 'discret' }, `${euros(dep)} dépensés`),
@@ -426,7 +436,7 @@ function carteCamembert(d) {
 
 function cartesTableaux(d) {
   const ecart = (e, aDepenser) => e == null ? '' : h('span', { class: (aDepenser ? e > 0 : e < 0) ? 'mal' : 'bien' }, (e > 0 ? '+' : '') + euros(e));
-  const nomLigne = l => l.c && !APERCU ? h('button', { class: 'lien', title: 'Modifier le budget', onclick: () => modifierBudget(l.nom, l.reel, l.budget, l.reel) }, l.nom) : l.nom;
+  const nomLigne = l => h('span', { class: 'nom' }, logo(l.nom), l.c && !APERCU ? h('button', { class: 'lien', title: 'Modifier le budget', onclick: () => modifierBudget(l.nom, l.reel, l.budget, l.reel) }, l.nom) : l.nom);
   const table = (titre, precision, entete, lignes, total) => carte(titre, precision, h('table', { class: 'compta' },
     h('thead', {}, h('tr', {}, [entete, 'Budget', 'Réel', 'Écart'].map((t, i) => h('th', { class: i ? 'droite' : null }, t)))),
     h('tbody', {}, [...lignes, total].filter(Boolean).map(l => h('tr', { class: l === total ? 'total' : null }, l.map((c, i) => h('td', { class: i ? 'droite nombre' : null }, c)))))));
@@ -437,7 +447,7 @@ function cartesTableaux(d) {
       ['Total', t.budget != null ? euros(t.budget) : '—', euros(t.reel), ecart(t.ecart, aDepenser)]);
   };
   return h('div', { class: 'tableaux' },
-    table('Récapitulatif', 'Écart affiché quand tous les postes ont un budget', 'Catégorie', d.recap.map(g => [g.nom, g.budget != null ? euros(g.budget) : '—', euros(g.reel), ecart(g.ecart, g.aDepenser)])),
+    table('Récapitulatif', 'Écart affiché quand tous les postes ont un budget', 'Catégorie', d.recap.map(g => [h('span', { class: 'nom' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, { 'Revenus': '💰', 'Charges fixes': '📌', 'Vie courante': '🛒', 'Plaisirs': '🎉' }[g.nom] ?? LOGOS[g.nom]), g.nom), g.budget != null ? euros(g.budget) : '—', euros(g.reel), ecart(g.ecart, g.aDepenser)])),
     detail('Revenus', 'La paie de fin de mois compte pour le mois suivant', d.revenus, false),
     detail('Dépenses fixes', 'Clique sur un poste pour son budget', d.depenses.filter(l => l.c?.nature === 'Fixe'), true),
     detail('Dépenses variables', 'Vie courante et plaisirs', d.depenses.filter(l => l.c?.nature !== 'Fixe'), true));
@@ -574,7 +584,7 @@ function carteAClasser(ops) {
       h('p', { class: 'discret' }, "Choisis une fois : l'application s'en souviendra pour les prochains relevés.")),
       ia.disponible && h('button', { class: 'bouton', disabled: iaEnCours, onclick: demanderIA }, iaEnCours ? "L'IA réfléchit…" : "Demander à l'IA")),
     h('div', { class: 'trier' }, groupes.map(g => h('div', { class: 'rang' },
-      h('div', { class: 'qui' }, h('p', {}, g[0].enseigne), h('p', { class: 'discret' }, [jourCourt(g[0].date), g[0].motif, g.length > 1 && `${g.length} fois`].filter(Boolean).join(' · '))),
+      logo(A_CLASSER), h('div', { class: 'qui' }, h('p', {}, g[0].enseigne), h('p', { class: 'discret' }, [jourCourt(g[0].date), g[0].motif, g.length > 1 && `${g.length} fois`].filter(Boolean).join(' · '))),
       h('span', { class: 'nombre' }, euros(somme(g, o => o.montant))), choixCategorie(g[0])))));
 }
 
@@ -586,7 +596,7 @@ function carteResume(ops) {
   const ecart = avant && depenses - somme(avant.ops, depense);
   const signe = n => (n > 0 ? '+' : '') + euros(n);
   const chiffre = (nom, valeur) => h('div', {}, h('p', { class: 'discret' }, nom), h('p', { class: 'valeur' }, valeur));
-  return h('section', { class: 'carte resume' },
+  return h('section', { class: 'carte resume accueil' },
     h('div', { class: 'phare' }, h('p', { class: 'discret' }, periode === 'tout' ? 'Dépensé sur toute la période' : `Dépensé en ${nomMois(periode)}`),
       h('p', { class: 'valeur' }, euros(depenses)),
       avant && h('p', { class: 'discret' }, `${eurosRonds(Math.abs(ecart))} de ${ecart > 0 ? 'plus' : 'moins'} qu'${avant.nom}`)),
@@ -620,7 +630,7 @@ function carteCategories(ops) {
       return h('div', { class: deplie ? 'segment ouvert' : 'segment', style: deplie ? `--teinte: ${g.couleur}` : null },
         h('button', { class: 'ligne-barre', 'aria-expanded': String(deplie), onclick: () => { ouverte = deplie ? null : g.nom; cacherBulle(); dessiner(); },
           ...bulle(euros(g.montant), g.budget != null ? `${g.nom}, budget ${euros(g.budget)}` : `${g.nom} : ${pourcent(total ? g.montant / total : 0)} des dépenses`, pluriel(g.ops.length, 'opération')) },
-          h('span', {}, g.nom), barre(g)),
+          h('span', { class: 'nom' }, logo(g.nom), g.nom), barre(g)),
         deplie && h('div', { class: 'detail' },
           marchands.slice(0, 12).map(m => h('details', { class: 'marchand' },
             h('summary', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 && h('span', { class: 'discret' }, ` ×${m.l.length}`)), h('span', { class: 'nombre' }, euros(m.montant))),
@@ -849,7 +859,7 @@ function dessiner() {
   if (periode !== 'tout' && !l.includes(periode)) periode = l.at(-1) ?? null;
   const vide = !l.length;
   $('onglets').hidden = $('periode').hidden = vide;
-  $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, nom)));
+  $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, h('span', { class: 'picto', 'aria-hidden': 'true' }, PICTOS[cle]), nom)));
   $('periode').replaceChildren(...l.toReversed().map(m => h('option', { value: m }, nomMois(m))), ...(l.length > 1 ? [h('option', { value: 'tout' }, 'Toute la période')] : []));
   if (!vide) $('periode').value = periode;
   $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
