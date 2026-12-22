@@ -437,20 +437,39 @@ function carteCamembert(d) {
 function cartesTableaux(d) {
   const ecart = (e, aDepenser) => e == null ? '' : h('span', { class: (aDepenser ? e > 0 : e < 0) ? 'mal' : 'bien' }, (e > 0 ? '+' : '') + euros(e));
   const nomLigne = l => h('span', { class: 'nom' }, logo(l.nom), l.c && !APERCU ? h('button', { class: 'lien', title: 'Modifier le budget', onclick: () => modifierBudget(l.nom, l.reel, l.budget, l.reel) }, l.nom) : l.nom);
-  const table = (titre, precision, entete, lignes, total) => carte(titre, precision, h('table', { class: 'compta' },
-    h('thead', {}, h('tr', {}, [entete, 'Budget', 'Réel', 'Écart'].map((t, i) => h('th', { class: i ? 'droite' : null }, t)))),
-    h('tbody', {}, [...lignes, total].filter(Boolean).map(l => h('tr', { class: l === total ? 'total' : null }, l.map((c, i) => h('td', { class: i ? 'droite nombre' : null }, c)))))));
-  const detail = (titre, precision, liste, aDepenser) => {
+  const table = (titre, liste, aDepenser) => {
+    if (!liste.length) return null;
     const t = totaux(liste, aDepenser);
-    return table(titre, precision, 'Poste',
-      [...liste].sort((a, b) => b.reel - a.reel).map(l => [nomLigne(l), l.budget != null ? euros(l.budget) : '—', euros(l.reel), ecart(l.budget != null ? Math.round((l.reel - l.budget) * 100) / 100 : null, aDepenser)]),
-      ['Total', t.budget != null ? euros(t.budget) : '—', euros(t.reel), ecart(t.ecart, aDepenser)]);
+    // Sans aucun budget, des colonnes de tirets n'apprennent rien.
+    const avec = t.budget != null;
+    const colonnes = ['nom', avec && 'prevu', 'reel', avec && 'ecart'].filter(Boolean);
+    const titres = { nom: 'Poste', prevu: 'Budget', reel: aDepenser ? 'Dépensé' : 'Reçu', ecart: 'Écart' };
+    const ligne = (cellules, classe) => h('tr', { class: classe }, colonnes.map(c => h('td', { class: c === 'nom' ? null : `droite nombre ${c}` }, cellules[c])));
+    return h('div', { class: 'bloc' }, h('h3', {}, titre),
+      h('table', { class: 'compta' },
+        h('thead', {}, h('tr', {}, colonnes.map(c => h('th', { class: c === 'nom' ? null : `droite ${c}` }, titres[c])))),
+        h('tbody', {},
+          [...liste].sort((a, b) => b.reel - a.reel).map(l => ligne({ nom: nomLigne(l), prevu: l.budget != null ? euros(l.budget) : '—', reel: euros(l.reel), ecart: ecart(l.budget != null ? Math.round((l.reel - l.budget) * 100) / 100 : null, aDepenser) })),
+          ligne({ nom: 'Total', prevu: avec && euros(t.budget), reel: euros(t.reel), ecart: ecart(t.ecart, aDepenser) }, 'total'))));
   };
-  return h('div', { class: 'tableaux' },
-    table('Récapitulatif', 'Écart affiché quand tous les postes ont un budget', 'Catégorie', d.recap.map(g => [h('span', { class: 'nom' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, { 'Revenus': '💰', 'Charges fixes': '📌', 'Vie courante': '🛒', 'Plaisirs': '🎉' }[g.nom] ?? LOGOS[g.nom]), g.nom), g.budget != null ? euros(g.budget) : '—', euros(g.reel), ecart(g.ecart, g.aDepenser)])),
-    detail('Revenus', 'La paie de fin de mois compte pour le mois suivant', d.revenus, false),
-    detail('Dépenses fixes', 'Clique sur un poste pour son budget', d.depenses.filter(l => l.c?.nature === 'Fixe'), true),
-    detail('Dépenses variables', 'Vie courante et plaisirs', d.depenses.filter(l => l.c?.nature !== 'Fixe'), true));
+  const entrees = somme(d.revenus, l => l.reel), sorties = somme(d.depenses, l => l.reel), reste = Math.round((entrees - sorties) * 100) / 100;
+  const max = Math.max(entrees, sorties, 1);
+  const cote = (classe, titre, montant) => h('div', { class: 'cote ' + classe }, h('p', {}, titre), h('p', { class: 'valeur' }, euros(montant)),
+    h('div', { class: 'rail' }, h('i', { style: `width: ${100 * Math.max(0, montant) / max}%` })));
+  const colonne = (classe, titre, total, ...blocs) => h('section', { class: 'carte colonne ' + classe },
+    h('header', {}, h('h2', {}, titre), h('strong', { class: 'nombre' }, euros(total))), ...blocs);
+  return h('div', { class: 'comptes' },
+    h('section', { class: 'carte' },
+      h('header', {}, h('h2', {}, `Rentré et sorti, ${nomMois(d.m)}`), h('p', { class: 'discret' }, 'Hors virements internes')),
+      h('div', { class: 'face' }, cote('entre', '⬇ Ce qui rentre', entrees), cote('sort', '⬆ Ce qui sort', sorties)),
+      h('p', { class: 'solde ' + (reste < 0 ? 'mal' : 'bien') }, reste < 0 ? `Il manque ${euros(-reste)}` : `Il reste ${euros(reste)}`,
+        donnees.objectif > 0 && h('span', { class: 'discret' }, ` · objectif d’épargne ${euros(donnees.objectif)}`))),
+    h('div', { class: 'tableaux' },
+      colonne('entre', '⬇ Ce qui rentre', entrees, table('Revenus', d.revenus, false),
+        h('p', { class: 'discret' }, 'La paie reçue à partir du 20 compte pour le mois suivant.')),
+      colonne('sort', '⬆ Ce qui sort', sorties,
+        table('Dépenses fixes', d.depenses.filter(l => l.c?.nature === 'Fixe'), true),
+        table('Dépenses variables', d.depenses.filter(l => l.c?.nature !== 'Fixe'), true))));
 }
 
 // ───────── Personnalisation ─────────

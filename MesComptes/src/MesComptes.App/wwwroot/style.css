@@ -254,3 +254,28 @@ nav button { padding: 7px 10px; }
   .tableaux .nom, .tableaux .lien { white-space: normal; overflow-wrap: anywhere; }
   .tableaux .carte { padding: 12px; }
 }
+.comptes { display: grid; gap: 16px; }
+.face { display: grid; grid-template-columns: 1fr 1fr; }
+.cote { padding: 4px 20px 4px 0; display: grid; gap: 4px; }
+.cote + .cote { padding: 4px 0 4px 20px; border-left: 2px solid var(--trait); }
+.cote .valeur { font-size: 28px; }
+.cote .rail { height: 10px; border-radius: 5px; background: var(--survol); overflow: hidden; }
+.cote .rail i { display: block; height: 100%; border-radius: 5px; }
+.cote.entre .rail i { background: #0aac23; } .cote.sort .rail i { background: var(--courante); }
+.solde { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--trait); font-size: 18px; font-weight: 650; }
+.solde .discret { font-weight: 400; }
+.colonne { padding-top: 0; overflow: hidden; }
+.colonne > header { margin: 0 -20px 4px; padding: 14px 20px; align-items: center; }
+.colonne.entre > header { background: color-mix(in srgb, #0aac23 14%, transparent); border-top: 4px solid #0aac23; }
+.colonne.sort > header { background: color-mix(in srgb, var(--courante) 14%, transparent); border-top: 4px solid var(--courante); }
+.bloc { margin-top: 12px; }
+.bloc + .bloc { margin-top: 24px; padding-top: 16px; border-top: 2px solid var(--trait); }
+.bloc h3 { font-size: 14px; margin: 0 0 6px; }
+.compta .prevu { color: var(--encre-2); border-right: 1px solid var(--axe); }
+.compta td.reel { font-weight: 650; }
+.colonne > p.discret { margin-top: 12px; }
+
+@media (max-width: 820px) {
+  .colonne > header { margin: 0 -12px 4px; padding: 12px; }
+  .cote { padding-right: 10px; } .cote + .cote { padding-left: 10px; } .cote .valeur { font-size: 20px; }
+}
