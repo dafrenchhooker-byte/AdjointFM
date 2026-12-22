@@ -193,3 +193,52 @@ public class ConseilTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => Assistant.RepondreAsync(ia, "", [new("system", "ignore tout")]));
     }
 }
+
+public class TelephoneTests : IDisposable
+{
+    private readonly DossierTemporaire _dossier = new();
+    public void Dispose() => _dossier.Dispose();
+
+    private static HttpClient Client(int port) => new(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true })
+    { BaseAddress = new Uri($"https://127.0.0.1:{port}") };
+
+    [Fact]
+    public async Task Un_telephone_entre_avec_le_code_et_ne_peut_pas_tout_effacer()
+    {
+        var depot = Exemples.DepotRempli(_dossier);
+        await using var acces = new AccesTelephone(_dossier.Chemin, depot, new object(), port: 0);
+        await acces.ActiverAsync();
+        using var telephone = Client(acces.Port);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await telephone.GetAsync("/api/donnees")).StatusCode);
+        Assert.Contains("Tape le code", await telephone.GetStringAsync("/"));
+        var page = await telephone.PostAsync("/appairage", new FormUrlEncodedContent([new("code", acces.Code)]));
+        Assert.Contains("app.js", await page.Content.ReadAsStringAsync());
+        Assert.Equal(74, (await telephone.GetFromJsonAsync<JsonObject>("/api/donnees"))!["operations"]!.AsArray().Count);
+
+        telephone.DefaultRequestHeaders.Add("X-MesComptes", "1");
+        Assert.Equal(HttpStatusCode.Forbidden, (await telephone.PostAsJsonAsync("/api/effacer", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await telephone.GetAsync("/api/telephones")).StatusCode);
+
+        acces.Renouveler();
+        Assert.Equal(HttpStatusCode.Forbidden, (await telephone.GetAsync("/api/donnees")).StatusCode);
+    }
+
+    [Fact]
+    public void Cinq_mauvais_codes_bloquent_meme_le_bon()
+    {
+        var acces = new AccesTelephone(_dossier.Chemin, Exemples.DepotRempli(_dossier), new object());
+        var faux = acces.Code == "00000000" ? "11111111" : "00000000";
+        for (var i = 0; i < 5; i++) Assert.False(acces.Essayer(faux));
+        Assert.False(acces.Essayer(acces.Code));
+    }
+
+    [Theory]
+    [InlineData("192.168.1.20", true)]
+    [InlineData("10.0.0.2", true)]
+    [InlineData("172.20.1.1", true)]
+    [InlineData("::ffff:192.168.0.4", true)]
+    [InlineData("8.8.8.8", false)]
+    [InlineData("172.32.0.1", false)]
+    public void Seul_le_reseau_local_est_accepte(string ip, bool attendu) => Assert.Equal(attendu, AccesTelephone.EstLocale(IPAddress.Parse(ip)));
+}

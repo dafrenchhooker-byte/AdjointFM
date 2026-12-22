@@ -35,6 +35,19 @@ dépense ni comme revenu.
 Si [Ollama](https://ollama.com) est lancé avec un modèle (Qwen, Llama…), le bouton « Demander à l'IA » propose
 une catégorie pour les commerçants inconnus. Ces propositions portent l'étiquette « IA ».
 
+### Téléphones Android (en wifi)
+
+Le PC garde les données ; les téléphones les consultent et les modifient sur le wifi de la maison.
+
+1. Sur le PC : *Téléphones* (en bas), *Activer*. Si Windows demande une autorisation, accepter pour les réseaux privés.
+2. Sur chaque téléphone : installer `MesComptes.apk` (autoriser l'installation depuis cette source).
+3. Taper l'adresse affichée sur le PC, comparer l'empreinte, puis taper le code.
+
+L'application doit rester ouverte sur le PC. La connexion est chiffrée, limitée au réseau local, et cinq mauvais
+codes bloquent les essais cinq minutes. *Nouveau code* déconnecte tous les téléphones.
+
+Fabriquer l'APK : `android/construire.sh ma-cle.keystore MesComptes.apk` (garder la même clé pour les mises à jour).
+
 ### Où sont les données
 
 Dans `%LOCALAPPDATA%\MesComptes\donnees.json`, non chiffré. « Effacer mes données » vide ce fichier.

@@ -9,6 +9,9 @@ const NATURES = [
 ];
 const ONGLETS = [['apercu', "Vue d'ensemble"], ['compta', 'Comptabilité'], ['conseils', 'Conseils'], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements']];
 
+// Sur un téléphone, la page vient du PC par le wifi.
+const SUR_TELEPHONE = location.protocol === 'https:';
+
 // Un aperçu contient ses données dans la page et ne peut rien modifier.
 const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
@@ -326,6 +329,36 @@ function pageConseils() {
   ];
 }
 
+// ───────── Téléphones ─────────
+
+async function partager(action) {
+  const etat = await appeler('/api/telephones', typeof action === 'string' ? { action } : undefined);
+  const d = $('dialogue');
+  const bouton = (texte, a, principal) => h('button', { class: 'bouton' + (principal ? ' principal' : ''), onclick: () => { d.close(); faire(() => partager(a)); } }, texte);
+  d.oncancel = null;
+  if (d.open) d.close();
+  d.replaceChildren(h('h2', {}, 'Téléphones en wifi'), ...(etat.actif ? [
+    h('p', {}, '1. Installe MesComptes.apk sur le téléphone.'),
+    h('p', {}, '2. Tape cette adresse :'), h('p', { class: 'gros' }, etat.adresses[0] ?? 'Ce PC n’est pas connecté au réseau'),
+    etat.adresses.length > 1 && h('p', { class: 'discret' }, 'Sinon : ' + etat.adresses.slice(1).join(', ')),
+    h('p', {}, '3. Puis ce code :'), h('p', { class: 'gros' }, etat.code.replace(/(\d{4})/, '$1 ')),
+    h('p', { class: 'discret' }, `Empreinte à comparer : ${etat.empreinte}`),
+    h('p', { class: 'discret' }, 'Laisse cette application ouverte sur le PC. Ces informations donnent accès à tes comptes.'),
+  ] : [h('p', {}, 'Tes téléphones verront les mêmes comptes, sur le wifi de la maison. La connexion est chiffrée et protégée par un code.'),
+    h('p', { class: 'discret' }, 'Windows peut demander une autorisation : accepte pour les réseaux privés seulement.')]),
+    h('div', { class: 'choix' }, etat.actif && bouton('Désactiver', 'desactiver'), etat.actif && bouton('Nouveau code', 'renouveler'), !etat.actif && bouton('Activer', 'activer', true),
+      h('button', { class: 'bouton', onclick: () => d.close() }, 'Fermer')));
+  d.showModal();
+}
+
+/** Reprend les changements faits sur un autre appareil, sans gêner une saisie en cours. */
+async function actualiser() {
+  if (document.hidden || $('dialogue').open || iaEnCours || reflechit || document.activeElement?.matches('input, select, textarea')) return;
+  const avant = JSON.stringify(donnees);
+  try { donnees = await appeler('/api/donnees'); } catch { return; }
+  if (JSON.stringify(donnees) !== avant) dessiner();
+}
+
 // ───────── Infobulle ─────────
 
 function montrerBulle(evenement, valeur, ...lignes) {
@@ -628,8 +661,9 @@ function dessinerPied() {
   $('pied').replaceChildren(...c,
     ia.disponible ? h('label', {}, 'IA locale : ', h('select', { onchange: e => { ia.modele = e.target.value; faire(() => appeler('/api/ia/modele', { modele: ia.modele })); } }, ia.modeles.map(m => h('option', { value: m, selected: m === ia.modele }, m))))
       : h('span', {}, 'IA locale : Ollama n’est pas lancé ', h('button', { class: 'lien', onclick: chercherIA }, 'Réessayer')),
-    donnees.operations.length > 0 && h('a', { class: 'lien', href: '/api/excel', download: '' }, 'Exporter vers Excel'),
-    donnees.operations.length > 0 && h('button', { class: 'lien', onclick: () => faire(async () => {
+    !SUR_TELEPHONE && h('button', { class: 'lien', onclick: () => faire(partager) }, 'Téléphones'),
+    !SUR_TELEPHONE && donnees.operations.length > 0 && h('a', { class: 'lien', href: '/api/excel', download: '' }, 'Exporter vers Excel'),
+    !SUR_TELEPHONE && donnees.operations.length > 0 && h('button', { class: 'lien', onclick: () => faire(async () => {
       if (await demander('Effacer toutes les opérations et tes classements de cette application ? C’est définitif.', [['Annuler', false, true], ['Tout effacer', true]])) { await appeler('/api/effacer', {}); periode = null; }
     }) }, 'Effacer mes données'));
 }
@@ -671,5 +705,7 @@ if (APERCU) {
   addEventListener('drop', e => { e.preventDefault(); survols = 0; $('depose').hidden = true; importer([...e.dataTransfer.files]); });
   new EventSource('/api/presence');
   addEventListener('pagehide', () => navigator.sendBeacon('/api/fermeture'));
+  setInterval(actualiser, 15000);
+  addEventListener('visibilitychange', actualiser);
   faire(() => appeler('/api/donnees').then(d => { donnees = d; })).then(chercherIA);
 }

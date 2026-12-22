@@ -32,8 +32,11 @@ catch (Exception e) when (e is JsonException or IOException or UnauthorizedAcces
 }
 
 var cle = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
-var app = Serveur.Creer(depot, cle, arretAutomatique: !sansFenetre);
+var verrou = new object();
+await using var telephones = new AccesTelephone(dossier, depot, verrou);
+var app = Serveur.Creer(depot, cle, arretAutomatique: !sansFenetre, verrouCommun: verrou, partage: telephones);
 await app.StartAsync();
+await telephones.ReprendreAsync();
 var adresse = $"{app.Urls.First()}/?cle={cle}";
 File.WriteAllText(fichierSession, adresse);
 if (sansFenetre) Console.WriteLine(adresse);

@@ -1,5 +1,7 @@
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using MesComptes.Core;
 using MesComptes.Core.Classement;
@@ -21,20 +23,32 @@ public sealed record DemandeModele(string Modele);
 public sealed record DemandeObjectif(decimal Montant);
 public sealed record DemandeQuestion(List<Message> Messages);
 
+public sealed record DemandeTelephones(string Action);
+
 public static class Serveur
 {
     private const string Cookie = "mescomptes";
 
     /// <param name="cle">Secret tiré au hasard à chaque lancement : sans lui, aucune page web ne peut lire les comptes.</param>
     /// <param name="arretAutomatique">S'arrêter quand la fenêtre est fermée.</param>
-    public static WebApplication Creer(Depot depot, string cle, bool arretAutomatique, HttpMessageHandler? ollama = null)
+    /// <param name="telephone">Non nul : ce serveur est celui du wifi, pour les téléphones.</param>
+    /// <param name="partage">Sur le serveur du PC : le partage à piloter depuis la fenêtre.</param>
+    public static WebApplication Creer(Depot depot, string cle, bool arretAutomatique, HttpMessageHandler? ollama = null,
+        object? verrouCommun = null, AccesTelephone? telephone = null, X509Certificate2? certificat = null, int port = 0,
+        AccesTelephone? partage = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        if (telephone is null) builder.WebHost.UseUrls("http://127.0.0.1:0");
+        else
+        {
+            builder.WebHost.UseKestrelHttpsConfiguration();
+            builder.WebHost.UseUrls($"https://0.0.0.0:{port}");
+            builder.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.ServerCertificate = certificat));
+        }
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 50_000_000);
         var app = builder.Build();
-        var verrou = new object();
+        var verrou = verrouCommun ?? new object();
         var presence = new Presence(app.Lifetime, arretAutomatique);
 
         app.Use(async (ctx, suite) =>
@@ -42,6 +56,7 @@ public static class Serveur
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
             ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+            if (telephone is not null) { await PorteTelephone(ctx, suite, telephone); return; }
             if (ctx.Request.Host.Host != "127.0.0.1") { ctx.Response.StatusCode = 403; return; }
             if (ctx.Request.Path == "/" && Egal(ctx.Request.Query["cle"], cle))
             {
@@ -76,6 +91,23 @@ public static class Serveur
         app.MapGet("/icone.svg", () => Fichier("icone.svg", "image/svg+xml"));
 
         app.MapGet("/api/donnees", () => { lock (verrou) return Results.Json(Vue(depot)); });
+
+        if (partage is not null)
+        {
+            object Etat() => new { actif = partage.Actif, code = partage.Actif ? partage.Code : null, empreinte = partage.Empreinte, adresses = partage.Actif ? partage.Adresses() : [] };
+            app.MapGet("/api/telephones", () => Results.Json(Etat()));
+            app.MapPost("/api/telephones", async (DemandeTelephones d) =>
+            {
+                try
+                {
+                    if (d.Action == "activer") await partage.ActiverAsync();
+                    else if (d.Action == "desactiver") await partage.DesactiverAsync();
+                    else partage.Renouveler();
+                }
+                catch (IOException) { return Results.Json(new { erreur = "Le partage n'a pas démarré : le port est déjà utilisé. Redémarre le PC et réessaie." }, statusCode: 502); }
+                return Results.Json(Etat());
+            });
+        }
 
         app.MapPost("/api/import", async (HttpRequest requete) =>
         {
@@ -209,6 +241,51 @@ public static class Serveur
         app.MapPost("/api/fermeture", () => { presence.FenetreFermee(); return Results.Ok(); });
 
         return app;
+    }
+
+    /// <summary>Contrôle d'accès du serveur wifi.</summary>
+    private static async Task PorteTelephone(HttpContext ctx, RequestDelegate suite, AccesTelephone acces)
+    {
+        // Réseau local seulement, et appelé par son adresse : un nom de domaine trompeur est refusé.
+        var ip = ctx.Connection.RemoteIpAddress;
+        if (ip is null || !AccesTelephone.EstLocale(ip) || !IPAddress.TryParse(ctx.Request.Host.Host, out _)) { ctx.Response.StatusCode = 403; return; }
+
+        if (ctx.Request.Method == "POST" && ctx.Request.Path == "/appairage" && ctx.Request.HasFormContentType)
+        {
+            var formulaire = await ctx.Request.ReadFormAsync();
+            if (!acces.Essayer(formulaire["code"].ToString())) { await PageCode(ctx, "Code refusé. Après cinq erreurs, attends cinq minutes."); return; }
+            ctx.Response.Cookies.Append(Cookie, acces.Jeton, new CookieOptions { HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, MaxAge = TimeSpan.FromDays(365) });
+            ctx.Response.Redirect("/");
+            return;
+        }
+        if (!Egal(ctx.Request.Cookies[Cookie], acces.Jeton))
+        {
+            if (ctx.Request.Path == "/") await PageCode(ctx, "");
+            else ctx.Response.StatusCode = 403;
+            return;
+        }
+        if (ctx.Request.Method == "POST" && ctx.Request.Path != "/api/fermeture" && !ctx.Request.Headers.ContainsKey("X-MesComptes")) { ctx.Response.StatusCode = 403; return; }
+        // Effacer toutes les données reste réservé au PC.
+        if (ctx.Request.Path.StartsWithSegments("/api/effacer")) { ctx.Response.StatusCode = 403; return; }
+        try { await suite(ctx); }
+        catch (ArgumentException e)
+        {
+            ctx.Response.StatusCode = 400;
+            await ctx.Response.WriteAsJsonAsync(new { erreur = e.Message });
+        }
+    }
+
+    private static Task PageCode(HttpContext ctx, string erreur)
+    {
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        return ctx.Response.WriteAsync("""
+            <!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mes Comptes</title>
+            <style>body{font:17px system-ui,sans-serif;max-width:320px;margin:15vh auto;padding:0 20px;text-align:center;color-scheme:light dark}
+            input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;border-radius:8px;border:1px solid #888;margin-top:12px;text-align:center}
+            button{background:#2370cd;color:#fff;border:0;font-weight:600}</style>
+            <h1>Mes Comptes</h1><p>Tape le code affiché sur le PC.</p><p>{erreur}</p>
+            <form method="post" action="/appairage"><input name="code" inputmode="numeric" autocomplete="off" maxlength="12" required autofocus><button>Entrer</button></form></html>
+            """.Replace("{erreur}", erreur));
     }
 
     private static bool Egal(string? recu, string attendu) =>

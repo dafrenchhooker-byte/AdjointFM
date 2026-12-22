@@ -3,4 +3,7 @@
 *.ofx
 *.xlsx
 donnees.json*
+telephones.json
+*.apk
+*.keystore
 !exemples/*.csv
