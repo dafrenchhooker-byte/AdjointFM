@@ -761,7 +761,7 @@ function carteMensuelle() {
 
 function pageApercu() {
   const ops = affichees(), d = chiffresDuMois();
-  return [carteResume(ops), h('div', { class: 'moitie' }, carteBudgetReel(d), carteCamembert(d)), carteCategories(ops), carteAClasser(ops), cartesTableaux(d), carteAlertes(),
+  return [carteResume(ops), h('div', { class: 'moitie' }, carteBudgetReel(d), carteCamembert(d)), carteCategories(ops), cartesTableaux(d), carteAClasser(ops), carteAlertes(),
     h('div', { class: 'moitie' }, carteSavoir(ops), carteMarchands(ops)), periode !== 'tout' && carteCumul(ops), carteMensuelle()];
 }
 
