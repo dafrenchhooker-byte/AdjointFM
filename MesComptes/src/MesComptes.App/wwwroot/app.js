@@ -614,10 +614,10 @@ function carteCategories(ops) {
       h('span', { class: 'nombre valeurs' }, euros(g.montant), reste < 0 && h('b', { class: 'mal' }, ` +${euros(-reste)}`), b != null && reste >= 0 && h('span', { class: 'bien' }, ` reste ${euros(reste)}`)));
   };
   return carte("Où part l'argent", budgets.size ? 'Couleur : dépensé · vert : reste · rouge : dépassement' : 'Clique sur une ligne pour le détail et le budget',
-    h('div', { class: 'barres' }, groupes.map(g => {
+    h('div', { class: 'barres' + (noms.has(ouverte) ? ' focus' : '') }, groupes.map(g => {
       const deplie = ouverte === g.nom;
       const marchands = [...grouper(g.ops, o => o.enseigne + '|' + o.motif).values()].map(l => ({ l, montant: somme(l, depense) })).sort((a, b) => b.montant - a.montant);
-      return h('div', {},
+      return h('div', { class: deplie ? 'segment ouvert' : 'segment', style: deplie ? `--teinte: ${g.couleur}` : null },
         h('button', { class: 'ligne-barre', 'aria-expanded': String(deplie), onclick: () => { ouverte = deplie ? null : g.nom; cacherBulle(); dessiner(); },
           ...bulle(euros(g.montant), g.budget != null ? `${g.nom}, budget ${euros(g.budget)}` : `${g.nom} : ${pourcent(total ? g.montant / total : 0)} des dépenses`, pluriel(g.ops.length, 'opération')) },
           h('span', {}, g.nom), barre(g)),

@@ -185,6 +185,11 @@ dialog > p { margin-top: 8px; }
 .marchand summary:hover { background: var(--survol); }
 .passage { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 4px 22px; font-size: 14px; color: var(--encre-2); border-top: 1px dashed var(--trait); }
 
+.barres.focus .segment:not(.ouvert) { opacity: .4; }
+.barres.focus .segment:not(.ouvert):hover, .barres.focus .segment:not(.ouvert):focus-within { opacity: 1; }
+.segment.ouvert { border: 2px solid var(--teinte); border-radius: 10px; background: color-mix(in srgb, var(--teinte) 8%, transparent); margin: 6px 0; padding: 2px 6px 6px; }
+.segment.ouvert .ligne-barre > span:first-child { font-weight: 700; font-size: 16px; }
+
 @media (max-width: 820px) {
   .moitie, .tableaux { grid-template-columns: minmax(0, 1fr); }
   .ligne-barre .valeurs { width: 92px; font-size: 12px; white-space: normal; }
