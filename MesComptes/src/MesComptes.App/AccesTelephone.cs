@@ -16,6 +16,11 @@ namespace MesComptes.App;
 public sealed class AccesTelephone : IAsyncDisposable
 {
     public const int PortParDefaut = 5443;
+    internal const string Sujet = "CN=Mes Comptes";
+
+    /// <summary>Ce que l'on compare à l'œil d'un appareil à l'autre.</summary>
+    internal static string EmpreinteCourte(byte[] certificat) =>
+        string.Join(" ", Convert.ToHexString(SHA256.HashData(certificat))[..16].Chunk(4).Select(c => new string(c)));
 
     private sealed record Reglage(bool Actif, string Code, string Jeton, string Certificat);
 
@@ -105,7 +110,7 @@ public sealed class AccesTelephone : IAsyncDisposable
     private async Task DemarrerAsync()
     {
         var certificat = Certificat();
-        Empreinte = string.Join(" ", Convert.ToHexString(SHA256.HashData(certificat.RawData))[..16].Chunk(4).Select(c => new string(c)));
+        Empreinte = EmpreinteCourte(certificat.RawData);
         var serveur = Serveur.Creer(_depot, "", arretAutomatique: false, _ollama, _verrou, this, certificat, _port);
         try { await serveur.StartAsync(); }
         catch
@@ -129,7 +134,7 @@ public sealed class AccesTelephone : IAsyncDisposable
     {
         if (_reglage.Certificat.Length > 0) return new X509Certificate2(Convert.FromBase64String(_reglage.Certificat));
         using var cle = RSA.Create(2048);
-        var demande = new CertificateRequest("CN=Mes Comptes", cle, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var demande = new CertificateRequest(Sujet, cle, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificat = demande.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
         var pfx = certificat.Export(X509ContentType.Pfx);
         Enregistrer(_reglage with { Certificat = Convert.ToBase64String(pfx) });

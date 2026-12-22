@@ -40,12 +40,18 @@ une catégorie pour les commerçants inconnus. Ces propositions portent l'étiqu
 
 Le PC garde les données ; les téléphones les consultent et les modifient sur le wifi de la maison.
 
-1. Sur le PC : *Téléphones* (en bas), *Activer*. Si Windows demande une autorisation, accepter pour les réseaux privés.
+1. Sur le PC : *Téléphones et autre PC* (en bas), *Activer*. Si Windows demande une autorisation, accepter pour les réseaux privés.
 2. Sur chaque téléphone : installer `MesComptes.apk` (autoriser l'installation depuis cette source).
 3. Taper l'adresse affichée sur le PC, comparer l'empreinte, puis taper le code.
 
 L'application doit rester ouverte sur le PC. La connexion est chiffrée, limitée au réseau local, et cinq mauvais
 codes bloquent les essais cinq minutes. *Nouveau code* déconnecte tous les téléphones.
+
+### Un deuxième PC
+
+Un PC garde les comptes, l'autre les affiche et les modifie. Sur le PC principal : *Téléphones et autre PC*, *Activer*.
+Sur l'autre, lancer la même application, puis *Relier à un autre PC* : elle cherche le PC principal sur le wifi, montre son
+empreinte à comparer, et demande le code. *Enlever le lien* rend à ce PC ses propres comptes, qui n'ont pas été touchés.
 
 Fabriquer l'APK : `android/construire.sh ma-cle.keystore MesComptes.apk` (garder la même clé pour les mises à jour).
 

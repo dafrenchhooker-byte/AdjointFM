@@ -26,6 +26,7 @@ const SUR_TELEPHONE = location.protocol === 'https:';
 const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
 let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0, couleurs: {}, reports: {} };
+let liaison = { adresse: null, panne: null }; // ce PC affiche les comptes d'un autre
 const discussion = [];
 let reflechit = false;
 let ia = { disponible: false, modeles: [] };
@@ -125,6 +126,7 @@ async function appeler(chemin, corps, enCours) {
   catch { throw new Error("L'application est arrêtée. Ferme cette fenêtre et relance Mes Comptes."); }
   const texte = await reponse.text();
   const json = texte ? JSON.parse(texte) : {};
+  if (liaison.adresse && chemin !== '/api/liaison') liaison.panne = json.panne ? json.erreur : null;
   if (!reponse.ok) throw new Error(json.erreur ?? 'Quelque chose a échoué.');
   if (json.donnees) donnees = json.donnees;
   return json;
@@ -575,26 +577,78 @@ async function partager(action) {
   const bouton = (texte, a, principal) => h('button', { class: 'bouton' + (principal ? ' principal' : ''), onclick: () => { d.close(); faire(() => partager(a)); } }, texte);
   d.oncancel = null;
   if (d.open) d.close();
-  d.replaceChildren(h('h2', {}, 'Téléphones en wifi'), ...(etat.actif ? [
-    h('p', {}, '1. Installe MesComptes.apk sur le téléphone.'),
-    h('p', {}, '2. Tape cette adresse :'), h('p', { class: 'gros' }, etat.adresses[0] ?? 'Ce PC n’est pas connecté au réseau'),
-    etat.adresses.length > 1 && h('p', { class: 'discret' }, 'Sinon : ' + etat.adresses.slice(1).join(', ')),
-    h('p', {}, '3. Puis ce code :'), h('p', { class: 'gros' }, etat.code.replace(/(\d{4})/, '$1 ')),
+  d.replaceChildren(h('h2', {}, 'Téléphones et autre PC'), ...(etat.actif ? [
+    h('p', {}, '1. Téléphone : installe MesComptes.apk. Autre PC : ouvre Mes Comptes, puis « Relier à un autre PC ».'),
+    h('p', {}, '2. L’adresse, si on te la demande :'), h('p', { class: 'gros' }, etat.adresses[0] ?? 'Ce PC n’est pas connecté au réseau'),
+    etat.adresses.length > 1 ? h('p', { class: 'discret' }, 'Sinon : ' + etat.adresses.slice(1).join(', ')) : '',
+    h('p', {}, '3. Le code :'), h('p', { class: 'gros' }, etat.code.replace(/(\d{4})/, '$1 ')),
     h('p', { class: 'discret' }, `Empreinte à comparer : ${etat.empreinte}`),
     h('p', { class: 'discret' }, 'Laisse cette application ouverte sur le PC. Ces informations donnent accès à tes comptes.'),
-  ] : [h('p', {}, 'Tes téléphones verront les mêmes comptes, sur le wifi de la maison. La connexion est chiffrée et protégée par un code.'),
+  ] : [h('p', {}, 'Tes téléphones et ton autre PC verront les mêmes comptes, sur le wifi de la maison. La connexion est chiffrée et protégée par un code.'),
     h('p', { class: 'discret' }, 'Windows peut demander une autorisation : accepte pour les réseaux privés seulement.')]),
     h('div', { class: 'choix' }, etat.actif && bouton('Désactiver', 'desactiver'), etat.actif && bouton('Nouveau code', 'renouveler'), !etat.actif && bouton('Activer', 'activer', true),
       h('button', { class: 'bouton', onclick: () => d.close() }, 'Fermer')));
   d.showModal();
 }
 
+// ───────── Relier ce PC à un autre ─────────
+
+function relier() {
+  const d = $('dialogue');
+  const suite = h('div', { class: 'relier' });
+  const erreur = h('p', { class: 'erreur', role: 'alert' });
+  const fermer = h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler');
+  const essayer = async action => { erreur.textContent = ''; try { await action(); } catch (e) { erreur.textContent = e.message; } };
+
+  const demanderCode = pc => {
+    const code = h('input', { type: 'text', class: 'intitule', inputmode: 'numeric', autocomplete: 'off', maxlength: 12, placeholder: 'Code à 8 chiffres', 'aria-label': 'Code affiché sur le PC principal' });
+    const ok = h('button', { class: 'bouton principal' }, 'Relier');
+    suite.replaceChildren(h('form', { class: 'relier', onsubmit: e => { e.preventDefault(); ok.disabled = true; essayer(async () => {
+      try { await appeler('/api/liaison', { action: 'relier', adresse: pc.adresse, empreinte: pc.empreinte, code: code.value }); location.reload(); } finally { ok.disabled = false; }
+    }); } },
+      h('p', {}, `PC trouvé : ${pc.adresse}`), h('p', {}, 'Vérifie que son empreinte est la même que sur l’autre écran :'), h('p', { class: 'gros' }, pc.empreinte),
+      h('p', {}, 'Puis tape le code affiché là-bas.'), code, h('div', { class: 'choix' }, fermer, ok)));
+    code.focus();
+  };
+
+  const chercher = adresse => essayer(async () => {
+    suite.replaceChildren(h('p', { class: 'discret' }, 'Je cherche l’autre PC…'), h('div', { class: 'choix' }, fermer));
+    let trouves = [];
+    try { trouves = (await appeler('/api/liaison', { action: 'chercher', adresse })).trouves; }
+    finally { if (trouves.length === 1) demanderCode(trouves[0]); else choisir(trouves, adresse); }
+  });
+
+  const choisir = (trouves, adresse) => {
+    const champ = h('input', { type: 'text', class: 'intitule', value: adresse ?? '', placeholder: '192.168.1.20:5443', 'aria-label': 'Adresse du PC principal', autocomplete: 'off' });
+    suite.replaceChildren(trouves.length ? h('div', { class: 'relier' }, h('p', {}, 'Plusieurs PC trouvés. Choisis le PC principal :'), trouves.map(t => h('button', { class: 'bouton', onclick: () => demanderCode(t) }, `${t.adresse} · ${t.empreinte}`)))
+      : h('form', { class: 'relier', onsubmit: e => { e.preventDefault(); chercher(champ.value); } }, h('p', {}, 'Je ne trouve pas l’autre PC. Le partage y est-il activé ? Tu peux aussi taper son adresse :'), champ,
+        h('div', { class: 'choix' }, fermer, h('button', { type: 'button', class: 'bouton', onclick: () => chercher() }, 'Chercher encore'), h('button', { class: 'bouton principal' }, 'Continuer'))));
+  };
+
+  suite.replaceChildren(h('p', {}, 'Sur le PC principal, ouvre Mes Comptes, clique sur « Téléphones et autre PC » en bas, puis « Activer ».'),
+    donnees.operations.length > 0 && h('p', { class: 'discret' }, 'Les comptes déjà présents sur ce PC sont gardés à part. Tu les retrouveras si tu enlèves le lien.') || '',
+    h('div', { class: 'choix' }, fermer, h('button', { class: 'bouton principal', onclick: () => chercher() }, 'C’est fait, chercher')));
+  d.oncancel = null;
+  d.replaceChildren(h('h2', {}, 'Relier à un autre PC'), suite, erreur);
+  d.showModal();
+}
+
+async function delier() {
+  if (!await demander('Enlever le lien ? Ce PC reviendra à ses propres comptes. Le PC principal ne change pas.', [['Annuler', false, true], ['Enlever le lien', true]])) return;
+  await appeler('/api/liaison', { action: 'quitter' });
+  location.reload();
+}
+
+const pagePanne = () => [h('div', { class: 'vide' }, h('h2', {}, 'PC principal introuvable'), h('p', {}, liaison.panne),
+  h('div', { class: 'choix' }, h('button', { class: 'bouton', onclick: relier }, 'Relier à nouveau'), h('button', { class: 'bouton principal', onclick: () => location.reload() }, 'Réessayer')))];
+
 /** Reprend les changements faits sur un autre appareil, sans gêner une saisie en cours. */
 async function actualiser() {
   if (document.hidden || $('dialogue').open || iaEnCours || reflechit || document.activeElement?.matches('input, select, textarea')) return;
   const avant = JSON.stringify(donnees);
-  try { donnees = await appeler('/api/donnees'); } catch { return; }
-  if (JSON.stringify(donnees) !== avant) dessiner();
+  const panne = liaison.panne;
+  try { donnees = await appeler('/api/donnees'); } catch { if (liaison.panne !== panne) dessiner(); return; }
+  if (JSON.stringify(donnees) !== avant || liaison.panne !== panne) dessiner();
 }
 
 // ───────── Infobulle ─────────
@@ -921,19 +975,22 @@ function pagePrelevements() {
 
 const pageVide = () => [h('div', { class: 'vide' }, h('h2', {}, 'Ajoute ton premier relevé'),
   h('ol', {}, h('li', {}, 'Sur le site du Crédit Agricole, ouvre ton compte et clique sur « Télécharger ».'), h('li', {}, 'Choisis le format CSV et la période.'), h('li', {}, 'Dépose le fichier ici, ou utilise le bouton « Ajouter un relevé ».')),
-  h('p', { class: 'discret' }, 'Tes données restent sur cet ordinateur.'))];
+  h('p', { class: 'discret' }, 'Tes données restent sur cet ordinateur.'),
+  !SUR_TELEPHONE && !liaison.adresse && h('button', { class: 'lien', onclick: relier }, 'Tes comptes sont sur un autre PC ? Relie-le'))];
 
 function dessinerPied() {
   const c = donnees.comptes.filter(c => c.solde != null).map(c => h('span', {}, `${c.nom} : ${euros(c.solde)} au ${jourCourt(c.dateSolde)}`));
   if (APERCU) return $('pied').replaceChildren(...c, h('span', {}, "Aperçu en lecture seule. Pour corriger, utilise l'application."));
-  $('pied').replaceChildren(...c,
+  $('pied').replaceChildren(...[...c,
     ia.disponible ? h('label', {}, 'IA locale : ', h('select', { onchange: e => { ia.modele = e.target.value; faire(() => appeler('/api/ia/modele', { modele: ia.modele })); } }, ia.modeles.map(m => h('option', { value: m, selected: m === ia.modele }, m))))
       : h('span', {}, 'IA locale : Ollama n’est pas lancé ', h('button', { class: 'lien', onclick: chercherIA }, 'Réessayer')),
-    !SUR_TELEPHONE && h('button', { class: 'lien', onclick: () => faire(partager) }, 'Téléphones'),
+    liaison.adresse && h('span', {}, liaison.panne ? 'PC principal introuvable ' : `Relié au PC ${liaison.adresse} `, h('button', { class: 'lien', onclick: () => faire(delier) }, 'Enlever le lien')),
+    !SUR_TELEPHONE && !liaison.adresse && h('button', { class: 'lien', onclick: () => faire(partager) }, 'Téléphones et autre PC'),
+    !SUR_TELEPHONE && !liaison.adresse && h('button', { class: 'lien', onclick: relier }, 'Relier à un autre PC'),
     !SUR_TELEPHONE && donnees.operations.length > 0 && h('a', { class: 'lien', href: '/api/excel', download: '' }, 'Exporter vers Excel'),
-    !SUR_TELEPHONE && donnees.operations.length > 0 && h('button', { class: 'lien', onclick: () => faire(async () => {
+    !SUR_TELEPHONE && !liaison.adresse && donnees.operations.length > 0 && h('button', { class: 'lien', onclick: () => faire(async () => {
       if (await demander('Effacer toutes les opérations et tes classements de cette application ? C’est définitif.', [['Annuler', false, true], ['Tout effacer', true]])) { await appeler('/api/effacer', {}); periode = null; }
-    }) }, 'Effacer mes données'));
+    }) }, 'Effacer mes données')].filter(Boolean));
 }
 
 function allerA(o) { onglet = o; dessiner(); scrollTo(0, 0); }
@@ -976,7 +1033,7 @@ function dessiner() {
   $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, h('span', { class: 'picto', 'aria-hidden': 'true' }, PICTOS[cle]), nom)));
   $('periode').replaceChildren(...l.toReversed().map(m => h('option', { value: m }, nomMois(m))), ...(l.length > 1 ? [h('option', { value: 'tout' }, 'Toute la période')] : []));
   if (!vide) $('periode').value = periode;
-  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
+  $('page').replaceChildren(...(vide && liaison.panne ? pagePanne() : vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
   dessinerPied();
   caleBarre();
 }
@@ -1007,5 +1064,8 @@ if (APERCU) {
   addEventListener('pagehide', () => navigator.sendBeacon('/api/fermeture'));
   setInterval(actualiser, 15000);
   addEventListener('visibilitychange', actualiser);
-  faire(() => appeler('/api/donnees').then(d => { donnees = d; })).then(chercherIA);
+  faire(async () => {
+    if (!SUR_TELEPHONE) liaison.adresse = (await appeler('/api/liaison')).adresse;
+    donnees = await appeler('/api/donnees');
+  }).then(chercherIA);
 }

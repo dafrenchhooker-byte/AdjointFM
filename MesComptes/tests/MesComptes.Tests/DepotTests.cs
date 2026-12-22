@@ -250,6 +250,63 @@ public class TelephoneTests : IDisposable
     }
 
     [Fact]
+    public async Task Un_autre_PC_se_relie_modifie_et_retrouve_ses_comptes()
+    {
+        var principal = Exemples.DepotRempli(_dossier);
+        await using var acces = new AccesTelephone(_dossier.Chemin, principal, new object(), port: 0);
+        await acces.ActiverAsync();
+        using var ailleurs = new DossierTemporaire();
+        var liaison = new Liaison(ailleurs.Chemin, () => [IPAddress.Loopback]);
+        await using var autre = Serveur.Creer(new Depot(ailleurs.Fichier("donnees.json")), "cle", false, liaison: liaison);
+        await autre.StartAsync();
+        using var fenetre = new HttpClient { BaseAddress = new Uri(autre.Urls.First()) };
+        await fenetre.GetAsync("/?cle=cle");
+        fenetre.DefaultRequestHeaders.Add("X-MesComptes", "1");
+        async Task<int> Nombre() => (await fenetre.GetFromJsonAsync<JsonObject>("/api/donnees"))!["operations"]!.AsArray().Count;
+        Assert.Equal(0, await Nombre());
+
+        var pc = Assert.Single(await liaison.ChercherAsync($"127.0.0.1:{acces.Port}"));
+        Assert.Equal(acces.Empreinte, pc.Empreinte);
+        await Assert.ThrowsAsync<ArgumentException>(() => liaison.RelierAsync(pc.Adresse, "0000 0000 0000 0000", acces.Code));
+        await Assert.ThrowsAsync<ArgumentException>(() => liaison.RelierAsync(pc.Adresse, pc.Empreinte, "faux"));
+        await Assert.ThrowsAsync<ArgumentException>(() => liaison.ChercherAsync("8.8.8.8"));
+        Assert.Equal(0, await Nombre());
+        await liaison.RelierAsync(pc.Adresse, pc.Empreinte, acces.Code);
+
+        Assert.Equal(74, await Nombre());
+        Assert.True((await fenetre.PostAsJsonAsync("/api/budget", new { categorie = "Courses", montant = 500 })).IsSuccessStatusCode);
+        Assert.Equal(500, principal.Donnees.Budgets["Courses"]);
+        Assert.Equal(HttpStatusCode.Forbidden, (await fenetre.PostAsJsonAsync("/api/effacer", new { })).StatusCode);
+        Assert.Equal(74, principal.Donnees.Operations.Count);
+
+        acces.Renouveler();
+        Assert.Equal(HttpStatusCode.BadGateway, (await fenetre.GetAsync("/api/donnees")).StatusCode);
+        Assert.Contains("app.js", await fenetre.GetStringAsync("/"));
+        liaison.Quitter();
+        Assert.Equal(0, await Nombre());
+    }
+
+    [Fact]
+    public async Task Le_PC_principal_est_retrouve_quand_son_adresse_change()
+    {
+        await using var acces = new AccesTelephone(_dossier.Chemin, Exemples.DepotRempli(_dossier), new object(), port: 0);
+        await acces.ActiverAsync();
+        using var ailleurs = new DossierTemporaire();
+        var premiere = new Liaison(ailleurs.Chemin);
+        await premiere.RelierAsync($"127.0.0.1:{acces.Port}", acces.Empreinte, acces.Code);
+        var fichier = ailleurs.Fichier("liaison.json");
+        File.WriteAllText(fichier, File.ReadAllText(fichier).Replace("127.0.0.1", "169.254.1.1"));
+
+        var liaison = new Liaison(ailleurs.Chemin, () => [IPAddress.Loopback]);
+        await using var autre = Serveur.Creer(new Depot(ailleurs.Fichier("donnees.json")), "cle", false, liaison: liaison);
+        await autre.StartAsync();
+        using var fenetre = new HttpClient { BaseAddress = new Uri(autre.Urls.First()) };
+        await fenetre.GetAsync("/?cle=cle");
+        Assert.Equal(74, (await fenetre.GetFromJsonAsync<JsonObject>("/api/donnees"))!["operations"]!.AsArray().Count);
+        Assert.Equal($"127.0.0.1:{acces.Port}", liaison.Adresse);
+    }
+
+    [Fact]
     public void Cinq_mauvais_codes_bloquent_meme_le_bon()
     {
         var acces = new AccesTelephone(_dossier.Chemin, Exemples.DepotRempli(_dossier), new object());

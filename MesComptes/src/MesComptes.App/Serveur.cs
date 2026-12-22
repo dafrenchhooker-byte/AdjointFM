@@ -26,18 +26,21 @@ public sealed record DemandeCouleur(string? Cle, string? Couleur);
 public sealed record DemandeQuestion(List<Message> Messages);
 
 public sealed record DemandeTelephones(string Action);
+public sealed record DemandeLiaison(string Action, string? Adresse, string? Empreinte, string? Code);
 
 public static class Serveur
 {
-    private const string Cookie = "mescomptes";
+    internal const string Cookie = "mescomptes";
+    internal const string EnTetePageCode = "X-MesComptes-Code";
 
     /// <param name="cle">Secret tiré au hasard à chaque lancement : sans lui, aucune page web ne peut lire les comptes.</param>
     /// <param name="arretAutomatique">S'arrêter quand la fenêtre est fermée.</param>
     /// <param name="telephone">Non nul : ce serveur est celui du wifi, pour les téléphones.</param>
     /// <param name="partage">Sur le serveur du PC : le partage à piloter depuis la fenêtre.</param>
+    /// <param name="liaison">Sur le serveur du PC : le lien vers un autre PC qui garde les comptes.</param>
     public static WebApplication Creer(Depot depot, string cle, bool arretAutomatique, HttpMessageHandler? ollama = null,
         object? verrouCommun = null, AccesTelephone? telephone = null, X509Certificate2? certificat = null, int port = 0,
-        AccesTelephone? partage = null)
+        AccesTelephone? partage = null, Liaison? liaison = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -79,6 +82,7 @@ public static class Serveur
                 ctx.Response.StatusCode = 403;
                 return;
             }
+            if (liaison is not null && await liaison.RelayerAsync(ctx)) return;
             try { await suite(ctx); }
             catch (ArgumentException e)
             {
@@ -108,6 +112,24 @@ public static class Serveur
                 }
                 catch (IOException) { return Results.Json(new { erreur = "Le partage n'a pas démarré : le port est déjà utilisé. Redémarre le PC et réessaie." }, statusCode: 502); }
                 return Results.Json(Etat());
+            });
+        }
+
+        if (liaison is not null)
+        {
+            app.MapGet("/api/liaison", () => Results.Json(new { adresse = liaison.Adresse }));
+            app.MapPost("/api/liaison", async (DemandeLiaison d) =>
+            {
+                if (d.Action == "chercher") return Results.Json(new { trouves = await liaison.ChercherAsync(d.Adresse) });
+                if (d.Action == "relier")
+                {
+                    if (partage is { Actif: true } && partage.Empreinte == d.Empreinte) throw new ArgumentException("C'est ce PC. Indique l'adresse de l'autre.");
+                    await liaison.RelierAsync(d.Adresse ?? "", d.Empreinte ?? "", d.Code ?? "");
+                    // Un PC relié ne partage plus ses propres comptes : on ne saurait plus lesquels on regarde.
+                    if (partage is { Actif: true }) await partage.DesactiverAsync();
+                }
+                else if (d.Action == "quitter") liaison.Quitter();
+                return Results.Json(new { adresse = liaison.Adresse });
             });
         }
 
@@ -285,6 +307,7 @@ public static class Serveur
     private static Task PageCode(HttpContext ctx, string erreur)
     {
         ctx.Response.ContentType = "text/html; charset=utf-8";
+        ctx.Response.Headers[EnTetePageCode] = "1";
         return ctx.Response.WriteAsync("""
             <!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mes Comptes</title>
             <style>body{font:17px system-ui,sans-serif;max-width:320px;margin:15vh auto;padding:0 20px;text-align:center;color-scheme:light dark}
