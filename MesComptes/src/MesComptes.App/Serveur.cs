@@ -16,7 +16,8 @@ using Microsoft.Extensions.Logging;
 namespace MesComptes.App;
 
 public sealed record DemandeClasser(string Id, string Categorie, bool MemeCommercant);
-public sealed record DemandeDetail(string Id, bool? Pro, string? Note, bool? Regret, string? Projet);
+public sealed record DemandeDetail(string Id, bool? Pro, string? Note, bool? Regret, string? Projet, string? ComptePour);
+public sealed record DemandeReport(string Mois, decimal Montant);
 public sealed record DemandeBudget(string Categorie, decimal Montant);
 public sealed record DemandeCategorie(string Nom, Nature Nature, bool Supprimer);
 public sealed record DemandeModele(string Modele);
@@ -140,6 +141,7 @@ public static class Serveur
                 if (d.Pro is { } pro) op.Pro = pro;
                 if (d.Note is not null) op.Note = d.Note.Trim() is { Length: > 0 } note ? note : null;
                 if (d.Regret is { } regret) op.Regret = regret;
+                if (d.ComptePour is not null) op.MoisSuivant = d.ComptePour switch { "suivant" => true, "meme" => false, _ => null };
                 if (d.Projet is not null) op.Projet = Texte.Aplatir(d.Projet) is { Length: > 0 } projet ? projet : null;
                 depot.Enregistrer();
                 return Results.Json(new { donnees = Vue(depot) });
@@ -170,6 +172,8 @@ public static class Serveur
                 return Results.Json(new { erreur = e is TaskCanceledException ? "L'IA a mis trop de temps. Essaie un modèle plus petit." : $"L'IA locale n'a pas répondu : {e.Message}" }, statusCode: 502);
             }
         });
+
+        app.MapPost("/api/report", (DemandeReport d) => { lock (verrou) { depot.Report(d.Mois, d.Montant); return Results.Json(new { donnees = Vue(depot) }); } });
 
         app.MapPost("/api/couleur", (DemandeCouleur d) => { lock (verrou) { depot.Couleur(d.Cle, d.Couleur); return Results.Json(new { donnees = Vue(depot) }); } });
 
@@ -303,12 +307,12 @@ public static class Serveur
         var (bilan, conseils) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Objectif);
         return new
         {
-        bilan, conseils, objectif = depot.Donnees.Objectif, couleurs = depot.Donnees.Couleurs,
+        bilan, conseils, objectif = depot.Donnees.Objectif, couleurs = depot.Donnees.Couleurs, reports = depot.Donnees.Reports,
         operations = depot.Donnees.Operations.Select(o => new
         {
             o.Id, date = o.Date.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
             o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), commercant = $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}",
-            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note, o.Regret, o.Projet,
+            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note, o.Regret, o.Projet, o.MoisSuivant,
         }),
         categories = depot.ToutesCategories.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString(), perso = depot.Donnees.MesCategories.Contains(c) }),
         budgets = depot.Donnees.Budgets.Select(b => new { categorie = b.Key, montant = b.Value }),

@@ -196,7 +196,7 @@ dialog > p { margin-top: 8px; }
   .compta { font-size: 13px; } .compta th, .compta td { padding-left: 4px; padding-right: 4px; }
   nav { overflow-x: auto; max-width: 100%; }
   .budget .ligne { grid-template-columns: 1fr auto; } .budget .ligne strong { grid-column: 1 / -1; } .budget .ligne .bouton { grid-column: 2; }
-  .barre { position: static; } nav { margin: 0 -8px; } nav button { padding: 7px 8px; } .barre-dedans, main { padding-left: 14px; padding-right: 14px; } .actions { margin-left: 0; }
+  h1 { order: -2; } .actions { order: -1; } nav { margin: 0 -8px; width: calc(100% + 16px); scrollbar-width: none; } nav button { padding: 7px 8px; } .barre-dedans, main { padding-left: 14px; padding-right: 14px; } .actions { margin-left: 0; }
   main { padding-top: 14px; } .carte { padding: 16px; }
   .deux, .resume { grid-template-columns: minmax(0, 1fr); } .compte { justify-content: flex-start; }
   .phare .valeur { font-size: 42px; }
@@ -248,7 +248,7 @@ nav button[aria-current] { background: color-mix(in srgb, var(--accent) 14%, tra
 }
 nav button { padding: 7px 10px; }
 @media (max-width: 820px) {
-  .compta .logo { display: none; }
+  .tableaux .compta .logo { display: none; }
   .tableaux .compta { font-size: 12px; width: 100%; }
   .tableaux .compta th, .tableaux .compta td { padding-left: 3px; padding-right: 3px; }
   .tableaux .nom, .tableaux .lien { white-space: normal; overflow-wrap: anywhere; }
@@ -279,3 +279,7 @@ nav button { padding: 7px 10px; }
   .colonne > header { margin: 0 -12px 4px; padding: 12px; }
   .cote { padding-right: 10px; } .cote + .cote { padding-left: 10px; } .cote .valeur { font-size: 20px; }
 }
+
+.accueil .compte .bouton { color: var(--encre); }
+.apres { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--survol); }
+.compta .nom { flex-wrap: wrap; } .compta .nom .discret { flex-basis: 100%; }

@@ -139,6 +139,18 @@ public class SuiviTests : IDisposable
     }
 
     [Fact]
+    public void L_argent_de_fin_de_mois_saisi_est_garde()
+    {
+        var depot = Exemples.DepotRempli(_dossier);
+        depot.Report("2026-10", 1700);
+        Assert.Throws<ArgumentException>(() => depot.Report("octobre", 10));
+        Assert.Throws<ArgumentException>(() => depot.Report("2026-10", -1));
+        Assert.Equal(1700, new Depot(_dossier.Fichier("donnees.json")).Donnees.Reports["2026-10"]);
+        depot.Report("2026-10", 0);
+        Assert.Empty(depot.Donnees.Reports);
+    }
+
+    [Fact]
     public void Les_couleurs_sont_validees_et_gardees()
     {
         var depot = Exemples.DepotRempli(_dossier);

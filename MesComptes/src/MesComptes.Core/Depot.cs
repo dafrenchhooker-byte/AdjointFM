@@ -26,6 +26,8 @@ public sealed class Donnees
     public decimal Objectif { get; set; }
     /// <summary>Couleurs choisies : « fixe », « courante », « plaisir », « aucune », « accent » ou « cat:Nom ».</summary>
     public Dictionary<string, string> Couleurs { get; set; } = [];
+    /// <summary>Argent reçu fin du mois d'avant, saisi à la main quand ce relevé manque (« 2026-11 » → montant).</summary>
+    public Dictionary<string, decimal> Reports { get; set; } = [];
 }
 
 public sealed record BilanImport(string Fichier, int Lues, int Nouvelles, IReadOnlyList<string> Avertissements, string? Erreur = null);
@@ -68,6 +70,15 @@ public sealed class Depot
         else if (couleur is null) Donnees.Couleurs.Remove(cle);
         else if (System.Text.RegularExpressions.Regex.IsMatch(couleur, @"\A#[0-9a-fA-F]{6}\z")) Donnees.Couleurs[cle] = couleur.ToLowerInvariant();
         else throw new ArgumentException("Couleur invalide.");
+        Enregistrer();
+    }
+
+    public void Report(string mois, decimal montant)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(mois, @"\A\d{4}-(0[1-9]|1[0-2])\z")) throw new ArgumentException("Mois invalide.");
+        if (montant is < 0 or > 1_000_000) throw new ArgumentException("Montant invalide.");
+        if (montant > 0) Donnees.Reports[mois] = Math.Round(montant, 2);
+        else Donnees.Reports.Remove(mois);
         Enregistrer();
     }
 

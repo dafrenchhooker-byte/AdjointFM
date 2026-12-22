@@ -54,6 +54,8 @@ public sealed class Operation
 
     /// <summary>Marquée par l'utilisateur comme une dépense qu'il aurait préféré éviter.</summary>
     public bool Regret { get; set; }
+    /// <summary>Argent reçu : vrai s'il sert au mois suivant, faux s'il sert à son mois, nul pour la règle automatique.</summary>
+    public bool? MoisSuivant { get; set; }
     /// <summary>Sinistre, travaux, vacances… : pour suivre un ensemble de dépenses et de remboursements.</summary>
     public string? Projet { get; set; }
 

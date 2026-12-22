@@ -25,7 +25,7 @@ const SUR_TELEPHONE = location.protocol === 'https:';
 // Un aperçu contient ses données dans la page et ne peut rien modifier.
 const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
-let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0, couleurs: {} };
+let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0, couleurs: {}, reports: {} };
 const discussion = [];
 let reflechit = false;
 let ia = { disponible: false, modeles: [] };
@@ -181,10 +181,12 @@ function fiche(op) {
   const champ = (cle, texte, liste) => h('label', { class: 'champ' }, texte, h('input', { type: 'text', name: cle, value: op[cle] ?? '', list: liste, maxlength: 80 }));
   const formulaire = h('form', { method: 'dialog', onsubmit: () => {
     const v = n => formulaire.elements[n];
-    faire(() => appeler('/api/detail', { id: op.id, pro: v('pro').checked, regret: v('regret').checked, projet: v('projet').value, note: v('note').value }));
+    faire(() => appeler('/api/detail', { id: op.id, pro: v('pro').checked, regret: v('regret').checked, projet: v('projet').value, note: v('note').value, comptePour: v('comptePour')?.value }));
   } },
     h('h2', {}, op.enseigne), h('p', { class: 'discret' }, `${jourCourt(op.date)} · ${euros(op.montant)}`), h('p', { class: 'discret' }, op.libelle),
     coche('regret', 'Dépense que j’aurais préféré éviter'), coche('pro', 'Déplacement professionnel'),
+    op.montant > 0 && h('label', { class: 'champ' }, 'Cet argent compte pour', h('select', { name: 'comptePour' },
+      [['auto', 'Automatique'], ['meme', 'Le mois où il arrive'], ['suivant', 'Le mois suivant']].map(([v, t]) => h('option', { value: v, selected: v === (op.moisSuivant == null ? 'auto' : op.moisSuivant ? 'suivant' : 'meme') }, t)))),
     champ('projet', 'Projet (sinistre, travaux, vacances…)', 'liste-projets'), champ('note', 'Note'),
     h('datalist', { id: 'liste-projets' }, lesProjets().map(p => h('option', { value: p }))),
     h('div', { class: 'choix' }, h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer')));
@@ -289,7 +291,7 @@ function pageCompta() {
     h('section', { class: 'carte resume' }, h('div', { class: 'phare' }, h('p', { class: 'discret' }, periode === 'tout' ? 'Solde de la période' : `Solde de ${nomMois(periode)}`), h('p', { class: 'valeur' }, net(somme(ops, o => o.montant)))),
       h('div', { class: 'compte' }, chiffre('Total des débits', euros(debit(ops))), chiffre('Total des crédits', euros(credit(ops))))),
     carte('Par catégorie', 'Tout ce qui sort et tout ce qui entre, virements internes compris',
-      table(['Catégorie', 'Débit', 'Crédit'], parCategorie.map(l => [l.nom, l.d ? euros(l.d) : '', l.c ? euros(l.c) : '']), ['Total', euros(debit(ops)), euros(credit(ops))])),
+      table(['Catégorie', 'Débit', 'Crédit'], parCategorie.map(l => [h('span', { class: 'nom' }, logo(l.nom), l.nom), l.d ? euros(l.d) : '', l.c ? euros(l.c) : '']), ['Total', euros(debit(ops)), euros(credit(ops))])),
     carte('Mois par mois', 'Le cumul additionne les soldes depuis le premier relevé', table(['Mois', 'Débits', 'Crédits', 'Solde', 'Cumul'], parMois)),
   ];
 }
@@ -369,8 +371,18 @@ function modifierBudget(nom, dep, budget, habituel) {
 
 const lesBudgets = () => new Map(donnees.budgets.map(b => [b.categorie, b.montant]));
 const moisSuivant = m => { const [a, n] = m.split('-').map(Number); return n === 12 ? `${a + 1}-01` : `${a}-${String(n + 1).padStart(2, '0')}`; };
-/** La paie reçue en fin de mois (à partir du 20) sert au mois suivant. */
-const moisRevenu = o => o.categorie === 'Salaire' && +o.date.slice(8) >= 20 ? moisSuivant(mois(o)) : mois(o);
+const moisAvant = m => { const [a, n] = m.split('-').map(Number); return n === 1 ? `${a - 1}-12` : `${a}-${String(n - 1).padStart(2, '0')}`; };
+const nomCourt = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { month: 'long' });
+
+/** L'argent de fin de mois sert au mois suivant : paie dès le 20, virement entre vous dès le 25, sauf choix contraire. */
+function moisRevenu(o) {
+  if (o.montant <= 0) return mois(o);
+  const jour = +o.date.slice(8);
+  // Un simple passage d'un de tes comptes à l'autre n'est pas de l'argent nouveau.
+  const entreComptes = () => donnees.operations.some(x => x.montant === -o.montant && x.date === o.date && genre(x) === 'Interne');
+  const auto = o.categorie === 'Salaire' ? jour >= 20 : genre(o) === 'Interne' && jour >= 25 && !entreComptes();
+  return o.moisSuivant ?? auto ? moisSuivant(mois(o)) : mois(o);
+}
 
 /** Un écart global n'a de sens que si chaque poste dépensé a son budget ; les revenus se comparent en bloc. */
 function totaux(liste, aDepenser) {
@@ -382,20 +394,30 @@ function totaux(liste, aDepenser) {
 function chiffresDuMois() {
   const m = periode === 'tout' ? lesMois().at(-1) : periode;
   const sorties = donnees.operations.filter(o => mois(o) === m && estDepense(o));
-  const entrees = donnees.operations.filter(o => genre(o) === 'Revenu' && moisRevenu(o) === m);
+  // Les virements entre titulaires alimentent le compte ; l'argent mis de côté n'est pas un revenu en moins.
+  const recu = o => genre(o) === 'Revenu' || (genre(o) === 'Interne' && (o.montant > 0 || o.categorie === 'Virements internes'));
+  const entrees = donnees.operations.filter(o => recu(o) && moisRevenu(o) === m);
+  const pourApres = somme(donnees.operations.filter(o => recu(o) && mois(o) === m && moisRevenu(o) !== m), o => o.montant);
+  const moisConnu = lesMois().includes(moisAvant(m)), saisi = moisConnu ? 0 : donnees.reports?.[m] ?? 0;
+  const deAvant = l => somme(l.filter(o => mois(o) !== m), o => o.montant);
   const budgets = lesBudgets();
   const ligne = (c, reel) => ({ c, nom: c.nom, budget: budgets.get(c.nom), reel });
   const depenses = donnees.categories.filter(c => c.type === 'Depense').map(c => ligne(c, somme(sorties.filter(o => o.categorie === c.nom), depense))).filter(l => l.reel || l.budget != null);
   const aClasser = somme(sorties.filter(o => !categorie(o.categorie)), depense);
   if (aClasser) depenses.push({ nom: A_CLASSER, reel: aClasser });
   const revenus = donnees.categories.filter(c => c.type === 'Revenu').map(c => ligne(c, somme(entrees.filter(o => o.categorie === c.nom), o => o.montant))).filter(l => l.reel || l.budget != null);
+  const autres = [['Virements internes', entrees.filter(o => genre(o) === 'Interne')], [A_CLASSER, entrees.filter(o => genre(o) === 'Revenu' && !categorie(o.categorie))]];
+  for (const [nom, l] of autres) if (l.length) revenus.push({ nom, reel: somme(l, o => o.montant) });
+  for (const l of revenus) l.avant = deAvant(entrees.filter(o => l.nom === 'Virements internes' ? genre(o) === 'Interne' : o.categorie === l.nom));
+  if (saisi) revenus.push({ nom: `Reçu fin ${nomCourt(moisAvant(m))}`, reel: saisi, saisi: true });
+  const reporte = Math.round((saisi + deAvant(entrees)) * 100) / 100;
   const groupe = (nom, liste, aDepenser = true) => ({ nom, ...totaux(liste, aDepenser), aDepenser });
   const de = n => depenses.filter(l => l.c?.nature === n);
   const recap = [groupe('Revenus', revenus, false), groupe('Charges fixes', de('Fixe')), groupe('Vie courante', de('Courante')), groupe('Plaisirs', de('Plaisir'))];
   if (aClasser) recap.push(groupe(A_CLASSER, depenses.filter(l => !l.c)));
   const reste = Math.round((recap[0].reel - somme(depenses, l => l.reel)) * 100) / 100;
   recap.push({ nom: 'Épargne', reel: reste, budget: donnees.objectif || null, ecart: donnees.objectif ? Math.round((reste - donnees.objectif) * 100) / 100 : null, aDepenser: false });
-  return { m, depenses, revenus, recap };
+  return { m, depenses, revenus, recap, reste, reporte, pourApres, moisConnu };
 }
 
 function carteBudgetReel(d) {
@@ -434,9 +456,20 @@ function carteCamembert(d) {
     h('div', { class: 'legende' }, parts.map(p => h('span', {}, h('i', { class: 'pastille', style: `background: ${p.couleur}` }), p.nom))));
 }
 
+function saisirReport(d) {
+  const f = $('dialogue'), avant = nomCourt(moisAvant(d.m));
+  const champ = h('input', { type: 'number', min: 0, step: 'any', class: 'grand', inputmode: 'decimal', 'aria-label': `Argent reçu fin ${avant}`, value: donnees.reports?.[d.m] ?? '' });
+  f.oncancel = null;
+  f.replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); f.close(); faire(() => appeler('/api/report', { mois: d.m, montant: +champ.value || 0 })); } },
+    h('h2', {}, `Argent reçu fin ${avant}`), h('p', { class: 'discret' }, `Paie et virements de fin ${avant}, qui servent à ${nomCourt(d.m)}.`),
+    h('div', { class: 'saisie' }, champ, h('span', {}, '€')),
+    h('div', { class: 'choix' }, h('button', { type: 'button', class: 'bouton', onclick: () => f.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer'))));
+  f.showModal();
+}
+
 function cartesTableaux(d) {
   const ecart = (e, aDepenser) => e == null ? '' : h('span', { class: (aDepenser ? e > 0 : e < 0) ? 'mal' : 'bien' }, (e > 0 ? '+' : '') + euros(e));
-  const nomLigne = l => h('span', { class: 'nom' }, logo(l.nom), l.c && !APERCU ? h('button', { class: 'lien', title: 'Modifier le budget', onclick: () => modifierBudget(l.nom, l.reel, l.budget, l.reel) }, l.nom) : l.nom);
+  const nomLigne = l => h('span', { class: 'nom' }, logo(l.nom), l.c && !APERCU ? h('button', { class: 'lien', title: 'Modifier le budget', onclick: () => modifierBudget(l.nom, l.reel, l.budget, l.reel) }, l.nom) : l.nom, l.avant > 0 && h('span', { class: 'discret' }, `dont ${euros(l.avant)} de fin ${nomCourt(moisAvant(d.m))}`));
   const table = (titre, liste, aDepenser) => {
     if (!liste.length) return null;
     const t = totaux(liste, aDepenser);
@@ -460,13 +493,15 @@ function cartesTableaux(d) {
     h('header', {}, h('h2', {}, titre), h('strong', { class: 'nombre' }, euros(total))), ...blocs);
   return h('div', { class: 'comptes' },
     h('section', { class: 'carte' },
-      h('header', {}, h('h2', {}, `Rentré et sorti, ${nomMois(d.m)}`), h('p', { class: 'discret' }, 'Hors virements internes')),
+      h('header', {}, h('h2', {}, `Rentré et sorti, ${nomMois(d.m)}`), h('p', { class: 'discret' }, 'Virements entre vous compris')),
       h('div', { class: 'face' }, cote('entre', '⬇ Ce qui rentre', entrees), cote('sort', '⬆ Ce qui sort', sorties)),
       h('p', { class: 'solde ' + (reste < 0 ? 'mal' : 'bien') }, reste < 0 ? `Il manque ${euros(-reste)}` : `Il reste ${euros(reste)}`,
         donnees.objectif > 0 && h('span', { class: 'discret' }, ` · objectif d’épargne ${euros(donnees.objectif)}`))),
     h('div', { class: 'tableaux' },
       colonne('entre', '⬇ Ce qui rentre', entrees, table('Revenus', d.revenus, false),
-        h('p', { class: 'discret' }, 'La paie reçue à partir du 20 compte pour le mois suivant.')),
+        d.pourApres > 0 && h('p', { class: 'apres' }, `➡ ${euros(d.pourApres)} reçus fin ${nomCourt(d.m)} : comptés en ${nomCourt(moisSuivant(d.m))}.`),
+        !d.moisConnu && h('p', { class: 'discret' }, `Relevé manquant : ${nomMois(moisAvant(d.m))}. Ajoute-le`, !APERCU && [' ou ', h('button', { class: 'lien', onclick: () => saisirReport(d) }, `saisis l’argent reçu fin ${nomCourt(moisAvant(d.m))}`)], '.'),
+        h('p', { class: 'discret' }, 'Pour changer le mois d’une somme : Opérations, puis « ⋯ ».')),
       colonne('sort', '⬆ Ce qui sort', sorties,
         table('Dépenses fixes', d.depenses.filter(l => l.c?.nature === 'Fixe'), true),
         table('Dépenses variables', d.depenses.filter(l => l.c?.nature !== 'Fixe'), true))));
@@ -607,7 +642,7 @@ function carteAClasser(ops) {
       h('span', { class: 'nombre' }, euros(somme(g, o => o.montant))), choixCategorie(g[0])))));
 }
 
-function carteResume(ops) {
+function carteResume(ops, d) {
   const depenses = somme(ops, depense);
   const revenus = somme(ops.filter(o => genre(o) === 'Revenu'), o => o.montant);
   const internes = somme(ops.filter(o => genre(o) === 'Interne'), o => o.montant);
@@ -619,7 +654,11 @@ function carteResume(ops) {
     h('div', { class: 'phare' }, h('p', { class: 'discret' }, periode === 'tout' ? 'Dépensé sur toute la période' : `Dépensé en ${nomMois(periode)}`),
       h('p', { class: 'valeur' }, euros(depenses)),
       avant && h('p', { class: 'discret' }, `${eurosRonds(Math.abs(ecart))} de ${ecart > 0 ? 'plus' : 'moins'} qu'${avant.nom}`)),
-    h('div', { class: 'compte' }, chiffre('Revenus', signe(revenus)), chiffre('Virements internes', signe(internes)),
+    periode !== 'tout' ? h('div', { class: 'compte' },
+      chiffre(`Reçu fin ${nomCourt(moisAvant(d.m))}`, d.moisConnu || d.reporte || APERCU ? signe(d.reporte) : h('button', { class: 'bouton', onclick: () => saisirReport(d) }, 'Saisir')),
+      chiffre(`Reçu en ${nomCourt(d.m)}`, signe(Math.round((d.recap[0].reel - d.reporte) * 100) / 100)),
+      chiffre('Dépenses', signe(-depenses)), chiffre(d.reste < 0 ? 'Il manque' : 'Il reste', euros(Math.abs(d.reste))))
+    : h('div', { class: 'compte' }, chiffre('Revenus', signe(revenus)), chiffre('Virements internes', signe(internes)),
       chiffre('Dépenses', signe(-depenses)), chiffre('Le compte a varié de', signe(somme(ops, o => o.montant)))));
 }
 
@@ -807,7 +846,7 @@ function carteMensuelle() {
 
 function pageApercu() {
   const ops = affichees(), d = chiffresDuMois();
-  return [carteResume(ops), h('div', { class: 'moitie' }, carteBudgetReel(d), carteCamembert(d)), carteCategories(ops), cartesTableaux(d), carteAClasser(ops), carteAlertes(),
+  return [carteResume(ops, d), h('div', { class: 'moitie' }, carteBudgetReel(d), carteCamembert(d)), carteCategories(ops), cartesTableaux(d), carteAClasser(ops), carteAlertes(),
     h('div', { class: 'moitie' }, carteSavoir(ops), carteMarchands(ops)), periode !== 'tout' && carteCumul(ops), carteMensuelle()];
 }
 
@@ -871,6 +910,34 @@ function dessinerPied() {
 
 function allerA(o) { onglet = o; dessiner(); scrollTo(0, 0); }
 
+/** Sur téléphone, seule la rangée des pages reste en haut ; l'onglet actif y est gardé en vue. */
+function caleBarre() {
+  const barre = document.querySelector('.barre'), nav = $('onglets');
+  barre.style.top = matchMedia('(max-width: 820px)').matches ? `${-Math.max(0, nav.offsetTop - 6)}px` : '0';
+  const actif = nav.querySelector('[aria-current]');
+  if (actif) nav.scrollTo({ left: actif.offsetLeft - nav.offsetLeft - (nav.clientWidth - actif.offsetWidth) / 2 });
+}
+
+const defileDeCote = e => { const c = e.closest('.cadre'); return !!c && c.scrollWidth > c.clientWidth + 1; };
+
+/** Glisser le doigt vers la gauche ou la droite change de page. */
+function glisserEntrePages() {
+  let depart = null;
+  addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    // Pas depuis un champ, une fenêtre, ni une zone qui défile déjà de côté.
+    depart = e.touches.length === 1 && !e.target.closest('input, select, textarea, dialog, nav') && !defileDeCote(e.target) ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  addEventListener('touchend', e => {
+    if (!depart) return;
+    const t = e.changedTouches[0], dx = t.clientX - depart.x, dy = t.clientY - depart.y;
+    depart = null;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const i = ONGLETS.findIndex(([cle]) => cle === onglet) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < ONGLETS.length) allerA(ONGLETS[i][0]);
+  }, { passive: true });
+}
+
 function dessiner() {
   appliquerCouleurs();
   cacherBulle();
@@ -883,6 +950,7 @@ function dessiner() {
   if (!vide) $('periode').value = periode;
   $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
   dessinerPied();
+  caleBarre();
 }
 
 async function chercherIA() {
@@ -905,6 +973,8 @@ if (APERCU) {
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('dragleave', () => { if (--survols <= 0) { survols = 0; $('depose').hidden = true; } });
   addEventListener('drop', e => { e.preventDefault(); survols = 0; $('depose').hidden = true; importer([...e.dataTransfer.files]); });
+  glisserEntrePages();
+  addEventListener('resize', caleBarre);
   new EventSource('/api/presence');
   addEventListener('pagehide', () => navigator.sendBeacon('/api/fermeture'));
   setInterval(actualiser, 15000);
