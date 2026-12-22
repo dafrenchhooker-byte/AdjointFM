@@ -177,6 +177,14 @@ dialog > p { margin-top: 8px; }
 .montant:hover { background: var(--survol); }
 .phare.bien .valeur { color: var(--bon); } .phare.mal .valeur { color: var(--critique); }
 
+.marchand summary { display: flex; align-items: center; gap: 12px; padding: 6px 0; cursor: pointer; list-style: none; }
+.marchand summary::-webkit-details-marker { display: none; }
+.marchand summary::before { content: "▸"; color: var(--encre-2); width: 10px; flex: none; }
+.marchand[open] summary::before { content: "▾"; }
+.marchand summary > :first-of-type { flex: 1; min-width: 0; }
+.marchand summary:hover { background: var(--survol); }
+.passage { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 4px 22px; font-size: 14px; color: var(--encre-2); border-top: 1px dashed var(--trait); }
+
 @media (max-width: 820px) {
   .moitie, .tableaux { grid-template-columns: minmax(0, 1fr); }
   .ligne-barre .valeurs { width: 92px; font-size: 12px; white-space: normal; }

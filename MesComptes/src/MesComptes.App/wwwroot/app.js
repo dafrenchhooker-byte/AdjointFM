@@ -31,6 +31,7 @@ const $ = id => document.getElementById(id);
 const euros = n => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const eurosRonds = n => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const pourcent = n => n.toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 0 });
+const jourLong = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const nomMois = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 const moisCourt = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
 const jourCourt = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -621,7 +622,9 @@ function carteCategories(ops) {
           ...bulle(euros(g.montant), g.budget != null ? `${g.nom}, budget ${euros(g.budget)}` : `${g.nom} : ${pourcent(total ? g.montant / total : 0)} des dépenses`, pluriel(g.ops.length, 'opération')) },
           h('span', {}, g.nom), barre(g)),
         deplie && h('div', { class: 'detail' },
-          marchands.slice(0, 12).map(m => h('div', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 && h('span', { class: 'discret' }, ` ×${m.l.length}`)), h('span', { class: 'nombre' }, euros(m.montant)))),
+          marchands.slice(0, 12).map(m => h('details', { class: 'marchand' },
+            h('summary', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 && h('span', { class: 'discret' }, ` ×${m.l.length}`)), h('span', { class: 'nombre' }, euros(m.montant))),
+            [...m.l].sort((a, b) => b.date.localeCompare(a.date)).map(o => h('div', { class: 'passage' }, h('span', {}, jourLong(o.date)), h('span', { class: 'nombre' }, euros(-o.montant)))))),
           !APERCU && categorie(g.nom) && h('button', { class: 'bouton', onclick: () => modifierBudget(g.nom, g.montant, lesBudgets().get(g.nom), g.montant) }, lesBudgets().has(g.nom) ? 'Modifier le budget' : 'Fixer un budget'),
           h('button', { class: 'lien', onclick: () => { Object.assign(filtres, { texte: '', categorie: g.nom, genre: '' }); allerA('operations'); } }, 'Voir et corriger ces opérations')));
     })));
