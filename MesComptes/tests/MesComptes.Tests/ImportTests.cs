@@ -114,4 +114,18 @@ public class ImportTests
         Assert.Equal("Compte …8901", r.Compte);
         Assert.Equal([-19.99m, 50m], r.Operations.Select(o => o.Montant));
     }
+
+    [Theory]
+    [InlineData("2026-11-30", "Paiement par carte\nX1234 BOUTIQUE EXEMPLE 27/11 - Boutique", "2026-11-27")]
+    [InlineData("2026-11-30", "Paiement par carte\nX1234 BOUTIQUE EXEMPLE 27/11", "2026-11-27")]
+    [InlineData("2027-01-02", "Paiement par carte\nX1234 BOUTIQUE EXEMPLE 30/12", "2026-12-30")]
+    [InlineData("2026-11-30", "Paiement par carte\nX1234 BOUTIQUE EXEMPLE 24/12", "2026-11-30")]
+    [InlineData("2026-11-30", "Paiement par carte\nX1234 BOUTIQUE EXEMPLE 45/99", "2026-11-30")]
+    [InlineData("2026-11-30", "Prelevement\nFACTURE 27/11", "2026-11-30")]
+    public void Le_jour_du_paiement_par_carte_est_lu(string banque, string libelle, string attendu)
+    {
+        var op = new MesComptes.Core.Modele.Operation { Id = "1", Date = DateOnly.Parse(banque), Libelle = libelle, Montant = -5, Compte = "C" };
+        Assert.Equal(DateOnly.Parse(attendu), op.DateAchat);
+        Assert.Equal(DateOnly.Parse(banque), op.Date);
+    }
 }

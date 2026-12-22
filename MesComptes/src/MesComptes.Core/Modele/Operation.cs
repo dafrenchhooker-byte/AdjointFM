@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using MesComptes.Core.Import;
 
 namespace MesComptes.Core.Modele;
@@ -23,7 +24,7 @@ public enum SourceCategorie
 }
 
 /// <summary>Une ligne de relevé. Montant négatif = débit, positif = crédit.</summary>
-public sealed class Operation
+public sealed partial class Operation
 {
     public required string Id { get; init; }
     public required DateOnly Date { get; init; }
@@ -41,6 +42,28 @@ public sealed class Operation
     /// <summary>Ce qu'on a compris du libellé. Recalculé à chaque chargement, jamais enregistré.</summary>
     [JsonIgnore]
     public LibelleLu Lu { get; internal set; } = LibelleLu.Vide;
+
+    /// <summary>
+    /// Jour du paiement par carte, écrit « 27/11 » dans le libellé ; à défaut, la date de la banque.
+    /// Sert seulement à l'affichage : les totaux suivent toujours <see cref="Date"/>.
+    /// </summary>
+    [JsonIgnore]
+    public DateOnly DateAchat
+    {
+        get
+        {
+            var lu = JourDeCarte().Match(Libelle);
+            if (!lu.Success) return Date;
+            foreach (var annee in (int[])[Date.Year, Date.Year - 1])
+                if (DateOnly.TryParseExact($"{lu.Groups[1].Value}/{annee}", "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var jour)
+                    && jour <= Date && Date.DayNumber - jour.DayNumber <= 60)
+                    return jour;
+            return Date;
+        }
+    }
+
+    [GeneratedRegex(@"^X\d{4}\s.*?\s(\d{2}/\d{2})(?:\s+-\s.*)?\s*$", RegexOptions.Multiline)]
+    private static partial Regex JourDeCarte();
 
     public string? Categorie { get; set; }
     public SourceCategorie Source { get; set; } = SourceCategorie.Aucune;

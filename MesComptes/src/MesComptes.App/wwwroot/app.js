@@ -673,7 +673,7 @@ const cleMarchand = o => [o.categorie, o.enseigne, o.motif].join('|');
 
 /** Un achat : son intitulé s'il en a un, sinon la date (le commerçant est écrit au-dessus). Un appui permet de l'écrire. */
 const passage = o => h('button', { class: 'passage', disabled: !!APERCU, title: 'Dire ce que c’était', onclick: () => intituler(o) },
-  h('span', {}, o.note ? [h('strong', {}, o.note), ' - ', h('em', {}, jourLong(o.date))] : jourLong(o.date)),
+  h('span', {}, o.note ? [h('strong', {}, o.note), ' - ', h('em', {}, jourLong(o.achat))] : jourLong(o.achat)),
   h('span', { class: 'nombre' }, euros(-o.montant)), !APERCU && h('span', { class: 'crayon', 'aria-hidden': 'true' }, '✎'));
 
 function intituler(o) {
@@ -682,7 +682,8 @@ function intituler(o) {
   const garder = note => { d.close(); faire(() => appeler('/api/detail', { id: o.id, note })); };
   d.oncancel = null;
   d.replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); garder(champ.value); } },
-    h('h2', {}, 'C’était quoi ?'), h('p', { class: 'discret' }, `${o.enseigne} · ${jourLong(o.date)} · ${euros(-o.montant)}`), champ,
+    h('h2', {}, 'C’était quoi ?'), h('p', { class: 'discret' }, `${o.enseigne} · ${jourLong(o.achat)} · ${euros(-o.montant)}`),
+    o.achat !== o.date && h('p', { class: 'discret debite' }, `Débité le ${jourCourt(o.date)}`), champ,
     h('div', { class: 'choix' }, o.note && h('button', { type: 'button', class: 'lien', onclick: () => garder('') }, 'Retirer'),
       h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer'))));
   d.showModal();
@@ -719,7 +720,7 @@ function carteCategories(ops) {
         deplie && h('div', { class: 'detail' },
           marchands.slice(0, 12).map(m => h('details', { class: 'marchand', open: depliees.has(cleMarchand(m.l[0])), ontoggle: e => depliees[e.target.open ? 'add' : 'delete'](cleMarchand(m.l[0])) },
             h('summary', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 ? h('span', { class: 'discret' }, ` ×${m.l.length}`) : m.l[0].note && h('span', { class: 'discret' }, ` ${m.l[0].note}`)), h('span', { class: 'nombre' }, euros(m.montant))),
-            [...m.l].sort((a, b) => b.date.localeCompare(a.date)).map(passage))),
+            [...m.l].sort((a, b) => b.achat.localeCompare(a.achat)).map(passage))),
           !APERCU && categorie(g.nom) && h('button', { class: 'bouton', onclick: () => modifierBudget(g.nom, g.montant, lesBudgets().get(g.nom), g.montant) }, lesBudgets().has(g.nom) ? 'Modifier le budget' : 'Fixer un budget'),
           h('button', { class: 'lien', onclick: () => { Object.assign(filtres, { texte: '', categorie: g.nom, genre: '' }); allerA('operations'); } }, 'Voir et corriger ces opérations')));
     })));

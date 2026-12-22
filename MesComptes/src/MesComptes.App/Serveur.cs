@@ -310,7 +310,7 @@ public static class Serveur
         bilan, conseils, objectif = depot.Donnees.Objectif, couleurs = depot.Donnees.Couleurs, reports = depot.Donnees.Reports,
         operations = depot.Donnees.Operations.Select(o => new
         {
-            o.Id, date = o.Date.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
+            o.Id, date = o.Date.ToString("yyyy-MM-dd"), achat = o.DateAchat.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
             o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), commercant = $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}",
             libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note, o.Regret, o.Projet, o.MoisSuivant,
         }),
