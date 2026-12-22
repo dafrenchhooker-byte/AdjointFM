@@ -1,0 +1,6 @@
+# Tes vraies données ne vont jamais dans git.
+/exports/
+*.xlsx
+*.xlsx.bak
+!exemples/**
+mescomptes.json
