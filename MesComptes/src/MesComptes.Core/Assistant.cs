@@ -46,7 +46,7 @@ public static class Assistant
 
         sb.AppendLine("\nDERNIÈRES OPÉRATIONS (date ; nom ; catégorie ; montant)");
         foreach (var o in ops.OrderByDescending(o => o.Date).Take(250))
-            sb.AppendLine($"{o.Date:yyyy-MM-dd} ; {o.Lu.Enseigne} {o.Lu.Motif} ; {o.Categorie} ; {M(o.Montant)}");
+            sb.AppendLine($"{o.Date:yyyy-MM-dd} ; {o.Lu.Enseigne} {o.Lu.Motif} {o.Note} ; {o.Categorie} ; {M(o.Montant)}");
         return sb.ToString();
     }
 

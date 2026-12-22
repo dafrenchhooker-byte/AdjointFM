@@ -41,7 +41,8 @@ const $ = id => document.getElementById(id);
 const euros = n => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const eurosRonds = n => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 const pourcent = n => n.toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 0 });
-const jourLong = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const majuscule = t => t[0].toUpperCase() + t.slice(1);
+const jourLong = d => majuscule(new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(/ 1 /, ' 1er '));
 const nomMois = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 const moisCourt = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' });
 const jourCourt = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -187,7 +188,7 @@ function fiche(op) {
     coche('regret', 'Dépense que j’aurais préféré éviter'), coche('pro', 'Déplacement professionnel'),
     op.montant > 0 && h('label', { class: 'champ' }, 'Cet argent compte pour', h('select', { name: 'comptePour' },
       [['auto', 'Automatique'], ['meme', 'Le mois où il arrive'], ['suivant', 'Le mois suivant']].map(([v, t]) => h('option', { value: v, selected: v === (op.moisSuivant == null ? 'auto' : op.moisSuivant ? 'suivant' : 'meme') }, t)))),
-    champ('projet', 'Projet (sinistre, travaux, vacances…)', 'liste-projets'), champ('note', 'Note'),
+    champ('projet', 'Projet (sinistre, travaux, vacances…)', 'liste-projets'), champ('note', 'C’est quoi ? (ex. tamagotchi)'),
     h('datalist', { id: 'liste-projets' }, lesProjets().map(p => h('option', { value: p }))),
     h('div', { class: 'choix' }, h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer')));
   d.oncancel = null;
@@ -371,6 +372,7 @@ function modifierBudget(nom, dep, budget, habituel) {
 
 const lesBudgets = () => new Map(donnees.budgets.map(b => [b.categorie, b.montant]));
 const moisSuivant = m => { const [a, n] = m.split('-').map(Number); return n === 12 ? `${a + 1}-01` : `${a}-${String(n + 1).padStart(2, '0')}`; };
+const deMois = m => (/^[aeiouéâ]/i.test(nomCourt(m)) ? 'd’' : 'de ') + nomCourt(m);
 const moisAvant = m => { const [a, n] = m.split('-').map(Number); return n === 1 ? `${a - 1}-12` : `${a}-${String(n - 1).padStart(2, '0')}`; };
 const nomCourt = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { month: 'long' });
 
@@ -417,7 +419,9 @@ function chiffresDuMois() {
   if (aClasser) recap.push(groupe(A_CLASSER, depenses.filter(l => !l.c)));
   const reste = Math.round((recap[0].reel - somme(depenses, l => l.reel)) * 100) / 100;
   recap.push({ nom: 'Épargne', reel: reste, budget: donnees.objectif || null, ecart: donnees.objectif ? Math.round((reste - donnees.objectif) * 100) / 100 : null, aDepenser: false });
-  return { m, depenses, revenus, recap, reste, reporte, pourApres, moisConnu };
+  // Les salaires du mois : les paies, et l'argent de fin du mois d'avant (virement entre vous ou montant saisi).
+  const salaires = [...(saisi ? [saisi] : []), ...entrees.filter(o => o.categorie === 'Salaire' || (genre(o) === 'Interne' && mois(o) !== m)).sort((a, b) => a.date.localeCompare(b.date)).map(o => o.montant)];
+  return { m, depenses, revenus, recap, reste, reporte, pourApres, moisConnu, salaires };
 }
 
 function carteBudgetReel(d) {
@@ -655,11 +659,34 @@ function carteResume(ops, d) {
       h('p', { class: 'valeur' }, euros(depenses)),
       avant && h('p', { class: 'discret' }, `${eurosRonds(Math.abs(ecart))} de ${ecart > 0 ? 'plus' : 'moins'} qu'${avant.nom}`)),
     periode !== 'tout' ? h('div', { class: 'compte' },
-      chiffre(`Reçu fin ${nomCourt(moisAvant(d.m))}`, d.moisConnu || d.reporte || APERCU ? signe(d.reporte) : h('button', { class: 'bouton', onclick: () => saisirReport(d) }, 'Saisir')),
-      chiffre(`Reçu en ${nomCourt(d.m)}`, signe(Math.round((d.recap[0].reel - d.reporte) * 100) / 100)),
+      h('div', { class: 'salaire' }, h('p', { class: 'discret' }, `Salaire ${deMois(d.m)}`), h('p', { class: 'valeur' }, euros(somme(d.salaires, x => x)),
+        d.salaires.length > 1 && h('span', { class: 'discret' }, ` (${d.salaires.map(euros).join(' + ')})`)),
+        !d.moisConnu && !d.reporte && !APERCU && h('button', { class: 'bouton', onclick: () => saisirReport(d) }, `Ajouter celui de fin ${nomCourt(moisAvant(d.m))}`)),
+      chiffre('Autres rentrées', signe(Math.round((d.recap[0].reel - somme(d.salaires, x => x)) * 100) / 100)),
       chiffre('Dépenses', signe(-depenses)), chiffre(d.reste < 0 ? 'Il manque' : 'Il reste', euros(Math.abs(d.reste))))
     : h('div', { class: 'compte' }, chiffre('Revenus', signe(revenus)), chiffre('Virements internes', signe(internes)),
       chiffre('Dépenses', signe(-depenses)), chiffre('Le compte a varié de', signe(somme(ops, o => o.montant)))));
+}
+
+const depliees = new Set();
+const cleMarchand = o => [o.categorie, o.enseigne, o.motif].join('|');
+
+/** Un achat : son intitulé s'il en a un, sinon le commerçant et la date. Un appui permet de l'écrire. */
+const passage = o => h('button', { class: 'passage', disabled: !!APERCU, title: 'Dire ce que c’était', onclick: () => intituler(o) },
+  h('span', {}, o.note ? [h('strong', {}, o.note), ' - ', h('em', {}, jourLong(o.date))] : `${o.enseigne} : ${jourLong(o.date)}`),
+  h('span', { class: 'nombre' }, euros(-o.montant)), !APERCU && h('span', { class: 'crayon', 'aria-hidden': 'true' }, '✎'));
+
+function intituler(o) {
+  const d = $('dialogue');
+  const champ = h('input', { type: 'text', class: 'intitule', value: o.note ?? '', maxlength: 80, placeholder: 'Ex. courses, tamagotchi…', 'aria-label': 'Intitulé de l’achat', autocomplete: 'off' });
+  const garder = note => { d.close(); faire(() => appeler('/api/detail', { id: o.id, note })); };
+  d.oncancel = null;
+  d.replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); garder(champ.value); } },
+    h('h2', {}, 'C’était quoi ?'), h('p', { class: 'discret' }, `${o.enseigne} · ${jourLong(o.date)} · ${euros(-o.montant)}`), champ,
+    h('div', { class: 'choix' }, o.note && h('button', { type: 'button', class: 'lien', onclick: () => garder('') }, 'Retirer'),
+      h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer'))));
+  d.showModal();
+  champ.focus();
 }
 
 function carteCategories(ops) {
@@ -690,9 +717,9 @@ function carteCategories(ops) {
           ...bulle(euros(g.montant), g.budget != null ? `${g.nom}, budget ${euros(g.budget)}` : `${g.nom} : ${pourcent(total ? g.montant / total : 0)} des dépenses`, pluriel(g.ops.length, 'opération')) },
           h('span', { class: 'nom' }, logo(g.nom), g.nom), barre(g)),
         deplie && h('div', { class: 'detail' },
-          marchands.slice(0, 12).map(m => h('details', { class: 'marchand' },
-            h('summary', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 && h('span', { class: 'discret' }, ` ×${m.l.length}`)), h('span', { class: 'nombre' }, euros(m.montant))),
-            [...m.l].sort((a, b) => b.date.localeCompare(a.date)).map(o => h('div', { class: 'passage' }, h('span', {}, jourLong(o.date)), h('span', { class: 'nombre' }, euros(-o.montant)))))),
+          marchands.slice(0, 12).map(m => h('details', { class: 'marchand', open: depliees.has(cleMarchand(m.l[0])), ontoggle: e => depliees[e.target.open ? 'add' : 'delete'](cleMarchand(m.l[0])) },
+            h('summary', {}, h('span', {}, m.l[0].enseigne, m.l[0].motif && h('span', { class: 'discret' }, ` ${m.l[0].motif}`), m.l.length > 1 ? h('span', { class: 'discret' }, ` ×${m.l.length}`) : m.l[0].note && h('span', { class: 'discret' }, ` ${m.l[0].note}`)), h('span', { class: 'nombre' }, euros(m.montant))),
+            [...m.l].sort((a, b) => b.date.localeCompare(a.date)).map(passage))),
           !APERCU && categorie(g.nom) && h('button', { class: 'bouton', onclick: () => modifierBudget(g.nom, g.montant, lesBudgets().get(g.nom), g.montant) }, lesBudgets().has(g.nom) ? 'Modifier le budget' : 'Fixer un budget'),
           h('button', { class: 'lien', onclick: () => { Object.assign(filtres, { texte: '', categorie: g.nom, genre: '' }); allerA('operations'); } }, 'Voir et corriger ces opérations')));
     })));
