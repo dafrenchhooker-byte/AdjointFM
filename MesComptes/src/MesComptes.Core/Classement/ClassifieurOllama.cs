@@ -116,6 +116,27 @@ public sealed class ClassifieurOllama : IClassifieurIA
         return resultats;
     }
 
+    /// <summary>Une réponse libre à partir d'un contexte et de la conversation.</summary>
+    public async Task<string> DiscuterAsync(string contexte, IReadOnlyList<Message> messages, CancellationToken annulation = default)
+    {
+        var liste = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = contexte } };
+        foreach (var m in messages) liste.Add(new JsonObject { ["role"] = m.Role, ["content"] = m.Contenu });
+        var requete = new JsonObject
+        {
+            ["model"] = await ResoudreModeleAsync(annulation),
+            ["stream"] = false,
+            // Sans cela, Ollama ne lit que le début d'un long contexte.
+            ["options"] = new JsonObject { ["temperature"] = 0.2, ["num_ctx"] = 16384 },
+            ["messages"] = liste,
+        };
+        using var reponse = await _http.PostAsync("api/chat", new StringContent(requete.ToJsonString(), Encoding.UTF8, "application/json"), annulation);
+        reponse.EnsureSuccessStatusCode();
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonObject>(annulation);
+        var texte = corps?["message"]?["content"]?.GetValue<string>() ?? "";
+        var fin = texte.LastIndexOf("</think>", StringComparison.Ordinal);
+        return (fin >= 0 ? texte[(fin + 8)..] : texte).Trim();
+    }
+
     internal static string ConsigneSysteme(IReadOnlyList<Categorie> categories, IReadOnlyList<ExempleClassement> exemples)
     {
         var sb = new StringBuilder();

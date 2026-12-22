@@ -22,6 +22,8 @@ public sealed class Donnees
     /// <summary>Montant mensuel prévu, par catégorie de dépense.</summary>
     public Dictionary<string, decimal> Budgets { get; set; } = [];
     public List<Categorie> MesCategories { get; set; } = [];
+    /// <summary>Ce que l'utilisateur veut mettre de côté chaque mois.</summary>
+    public decimal Objectif { get; set; }
 }
 
 public sealed record BilanImport(string Fichier, int Lues, int Nouvelles, IReadOnlyList<string> Avertissements, string? Erreur = null);
@@ -46,6 +48,12 @@ public sealed class Depot
         if (Chercher(categorie) is not { Type: TypeCategorie.Depense } c) throw new ArgumentException("Un budget porte sur une catégorie de dépense.");
         if (montant > 0) Donnees.Budgets[c.Nom] = Math.Round(montant, 2);
         else Donnees.Budgets.Remove(c.Nom);
+        Enregistrer();
+    }
+
+    public void Objectif(decimal montant)
+    {
+        Donnees.Objectif = Math.Clamp(Math.Round(montant, 2), 0, 1_000_000);
         Enregistrer();
     }
 
@@ -134,7 +142,7 @@ public sealed class Depot
 
     public void ToutEffacer()
     {
-        Donnees = new Donnees { Ollama = Donnees.Ollama, Budgets = Donnees.Budgets, MesCategories = Donnees.MesCategories };
+        Donnees = new Donnees { Ollama = Donnees.Ollama, Budgets = Donnees.Budgets, Objectif = Donnees.Objectif, MesCategories = Donnees.MesCategories };
         Enregistrer();
         File.Delete(_chemin + ".bak");
     }

@@ -18,6 +18,8 @@ public sealed record DemandeDetail(string Id, bool? Pro, string? Note, bool? Reg
 public sealed record DemandeBudget(string Categorie, decimal Montant);
 public sealed record DemandeCategorie(string Nom, Nature Nature, bool Supprimer);
 public sealed record DemandeModele(string Modele);
+public sealed record DemandeObjectif(decimal Montant);
+public sealed record DemandeQuestion(List<Message> Messages);
 
 public static class Serveur
 {
@@ -123,6 +125,19 @@ public static class Serveur
             }
         });
 
+        app.MapPost("/api/objectif", (DemandeObjectif d) => { lock (verrou) { depot.Objectif(d.Montant); return Results.Json(new { donnees = Vue(depot) }); } });
+
+        app.MapPost("/api/question", async (DemandeQuestion d, CancellationToken annulation) =>
+        {
+            string contexte;
+            lock (verrou) contexte = Assistant.Contexte(depot.Donnees, depot.ToutesCategories);
+            try { return Results.Json(new { reponse = await Assistant.RepondreAsync(Ollama(), contexte, d.Messages, annulation) }); }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                return Results.Json(new { erreur = e is TaskCanceledException ? "L'IA a mis trop de temps. Essaie un modèle plus petit." : $"L'IA locale n'a pas répondu : {e.Message}" }, statusCode: 502);
+            }
+        });
+
         app.MapPost("/api/effacer", () => { lock (verrou) { depot.ToutEffacer(); return Results.Json(new { donnees = Vue(depot) }); } });
 
         app.MapGet("/api/excel", () =>
@@ -203,8 +218,12 @@ public static class Serveur
         Results.Stream(Assembly.GetExecutingAssembly().GetManifestResourceStream($"web/{nom}")!, type);
 
     /// <summary>Ce que la page affiche. Les totaux et graphiques sont calculés dans la page.</summary>
-    public static object Vue(Depot depot) => new
+    public static object Vue(Depot depot)
     {
+        var (bilan, conseils) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Objectif);
+        return new
+        {
+        bilan, conseils, objectif = depot.Donnees.Objectif,
         operations = depot.Donnees.Operations.Select(o => new
         {
             o.Id, date = o.Date.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
@@ -215,7 +234,8 @@ public static class Serveur
         budgets = depot.Donnees.Budgets.Select(b => new { categorie = b.Key, montant = b.Value }),
         alertes = Alertes.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Budgets),
         comptes = depot.Donnees.Comptes.Select(c => new { c.Nom, c.Solde, dateSolde = c.DateSolde?.ToString("yyyy-MM-dd") }),
-    };
+        };
+    }
 
     /// <summary>Arrête le programme quand plus aucune fenêtre n'est ouverte.</summary>
     private sealed class Presence(IHostApplicationLifetime vie, bool actif)

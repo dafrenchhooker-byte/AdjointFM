@@ -7,12 +7,14 @@ const NATURES = [
   { cle: 'Plaisir', nom: 'Plaisirs', couleur: 'var(--plaisir)' },
   { cle: 'Aucune', nom: A_CLASSER, couleur: 'var(--aucune)' },
 ];
-const ONGLETS = [['apercu', "Vue d'ensemble"], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements']];
+const ONGLETS = [['apercu', "Vue d'ensemble"], ['compta', 'Comptabilité'], ['conseils', 'Conseils'], ['alertes', 'Alertes'], ['budgets', 'Budgets'], ['operations', 'Opérations'], ['projets', 'Projets'], ['prelevements', 'Prélèvements']];
 
 // Un aperçu contient ses données dans la page et ne peut rien modifier.
 const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
-let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [] };
+let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0 };
+const discussion = [];
+let reflechit = false;
 let ia = { disponible: false, modeles: [] };
 let iaEnCours = false;
 let onglet = 'apercu';
@@ -256,6 +258,72 @@ function pageProjets() {
       h('div', { class: 'compte', style: 'justify-content: flex-start; margin-bottom: 14px' }, chiffre('Dépensé', sorti), chiffre('Reçu', recu), chiffre(sorti >= recu ? 'Reste à ta charge' : 'Reçu en plus', Math.abs(sorti - recu))),
       h('div', { class: 'liste' }, ops.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${jourCourt(o.date)}`)), h('span', { class: 'nombre' + (o.montant > 0 ? ' entree' : '') }, (o.montant > 0 ? '+' : '') + euros(o.montant))))));
   });
+}
+
+// ───────── Comptabilité et conseils ─────────
+
+function pageCompta() {
+  const ops = affichees();
+  const debit = l => -somme(l.filter(o => o.montant < 0), o => o.montant), credit = l => somme(l.filter(o => o.montant > 0), o => o.montant);
+  const net = n => (n > 0 ? '+' : '') + euros(n);
+  const table = (entetes, lignes, total) => h('div', { class: 'cadre' }, h('table', { class: 'compta' },
+    h('thead', {}, h('tr', {}, entetes.map((t, i) => h('th', { class: i ? 'droite' : null }, t)))),
+    h('tbody', {}, [...lignes, total].filter(Boolean).map(l => h('tr', { class: l === total ? 'total' : null }, l.map((c, i) => h('td', { class: i ? 'droite nombre' : null }, c)))))));
+  const parCategorie = [...grouper(ops, o => o.categorie)].map(([nom, l]) => ({ nom, d: debit(l), c: credit(l) })).sort((a, b) => b.d - a.d || b.c - a.c);
+  let cumul = 0;
+  const parMois = lesMois().map(m => {
+    const l = donnees.operations.filter(o => mois(o) === m), s = somme(l, o => o.montant);
+    cumul = Math.round((cumul + s) * 100) / 100;
+    return [nomMois(m), euros(debit(l)), euros(credit(l)), net(s), net(cumul)];
+  });
+  const chiffre = (t, v) => h('div', {}, h('p', { class: 'discret' }, t), h('p', { class: 'valeur' }, v));
+  return [
+    h('section', { class: 'carte resume' }, h('div', { class: 'phare' }, h('p', { class: 'discret' }, periode === 'tout' ? 'Solde de la période' : `Solde de ${nomMois(periode)}`), h('p', { class: 'valeur' }, net(somme(ops, o => o.montant)))),
+      h('div', { class: 'compte' }, chiffre('Total des débits', euros(debit(ops))), chiffre('Total des crédits', euros(credit(ops))))),
+    carte('Par catégorie', 'Tout ce qui sort et tout ce qui entre, virements internes compris',
+      table(['Catégorie', 'Débit', 'Crédit'], parCategorie.map(l => [l.nom, l.d ? euros(l.d) : '', l.c ? euros(l.c) : '']), ['Total', euros(debit(ops)), euros(credit(ops))])),
+    carte('Mois par mois', 'Le cumul additionne les soldes depuis le premier relevé', table(['Mois', 'Débits', 'Crédits', 'Solde', 'Cumul'], parMois)),
+  ];
+}
+
+const QUESTIONS = ['Analyse mes débits et crédits.', 'Où puis-je économiser ?', 'Pourquoi ce mois a-t-il coûté cher ?', 'Pose-moi des questions pour mieux me conseiller.'];
+
+async function poser(texte) {
+  if (!texte.trim() || reflechit) return;
+  discussion.push({ role: 'user', contenu: texte.trim() });
+  reflechit = true;
+  dessiner();
+  try {
+    const { reponse } = await appeler('/api/question', { messages: discussion });
+    discussion.push({ role: 'assistant', contenu: reponse || 'Pas de réponse.' });
+  } catch (e) { discussion.pop(); dire(e.message); }
+  reflechit = false;
+  dessiner();
+}
+
+function carteDiscussion() {
+  if (!ia.disponible) return carte('Pose tes questions', null, h('p', {}, 'Lance Ollama sur ce PC, avec un modèle Qwen ou Llama.'), h('button', { class: 'bouton', style: 'margin-top: 10px', onclick: chercherIA }, 'Réessayer'));
+  const champ = h('input', { type: 'text', id: 'question', placeholder: 'Ta question…', 'aria-label': 'Ta question', maxlength: 2000, autocomplete: 'off' });
+  return carte('Pose tes questions', 'IA locale. Elle peut se tromper : vérifie les chiffres.',
+    h('div', { class: 'fil', 'aria-live': 'polite' }, discussion.map(m => h('p', { class: 'bulle-' + m.role }, m.contenu)), reflechit && h('p', { class: 'discret' }, "L'IA réfléchit…")),
+    h('div', { class: 'suggestions' }, QUESTIONS.map(x => periode === 'tout' ? x.replace('ce mois a-t-il', 'mon dernier mois a-t-il') : x.replace('ce mois', nomMois(periode))).map(q => h('button', { class: 'bouton', disabled: reflechit, onclick: () => poser(q) }, q))),
+    h('form', { class: 'filtres', onsubmit: e => { e.preventDefault(); poser(champ.value); } }, champ, h('button', { class: 'bouton principal', disabled: reflechit }, 'Envoyer'),
+      discussion.length > 0 && h('button', { type: 'button', class: 'lien', disabled: reflechit, onclick: () => { discussion.length = 0; dessiner(); } }, 'Recommencer')));
+}
+
+function pageConseils() {
+  const b = donnees.bilan;
+  const chiffre = (t, v) => h('div', {}, h('p', { class: 'discret' }, t), h('p', { class: 'valeur' }, euros(v)));
+  const objectif = h('input', { type: 'number', min: 0, step: 10, class: 'montant-budget', style: 'width: 140px', value: donnees.objectif || '', 'aria-label': 'Objectif par mois', onchange: e => faire(() => appeler('/api/objectif', { montant: +e.target.value || 0 })) });
+  return [
+    carte('En moyenne chaque mois', b.mois > 1 ? `Sur ${b.mois} mois` : 'Sur un seul mois : à confirmer avec d’autres relevés',
+      h('div', { class: 'compte', style: 'justify-content: flex-start' }, chiffre('Revenus', b.revenus), chiffre('Dépenses', b.depenses), chiffre('dont charges fixes', b.fixes), chiffre('Variation du compte', b.reste)),
+      h('label', { class: 'case', style: 'margin-top: 16px; flex-wrap: wrap' }, 'Combien veux-tu mettre de côté par mois ?', objectif, '€')),
+    carte('Mes conseils', 'Calculés à partir de tes relevés', h('div', { class: 'alertes' }, donnees.conseils.map(c => h('div', { class: 'alerte' },
+      h('div', { class: 'qui' }, h('p', {}, h('strong', {}, c.titre)), h('p', { class: 'discret' }, c.detail)),
+      c.parAn > 0 && h('span', { class: 'nombre' }, `${eurosRonds(c.parAn)} par an`))))),
+    carteDiscussion(),
+  ];
 }
 
 // ───────── Infobulle ─────────
@@ -577,7 +645,7 @@ function dessiner() {
   $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, nom)));
   $('periode').replaceChildren(...l.toReversed().map(m => h('option', { value: m }, nomMois(m))), ...(l.length > 1 ? [h('option', { value: 'tout' }, 'Toute la période')] : []));
   if (!vide) $('periode').value = periode;
-  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements }[onglet]()).filter(Boolean));
+  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements }[onglet]()).filter(Boolean));
   dessinerPied();
 }
 

@@ -10,6 +10,9 @@ Tout reste sur l'ordinateur : ni compte à créer, ni envoi sur Internet.
 2. Sur le site du Crédit Agricole : ton compte, *Télécharger*, format **CSV**.
 3. Dépose le fichier dans la fenêtre. Les relevés peuvent se chevaucher, rien n'est compté deux fois.
 
+- **Comptabilité** : débits, crédits et solde, par catégorie et mois par mois.
+- **Conseils** : moyennes, objectif d'épargne, pistes d'économie (calculées sans IA), et une zone pour poser des
+  questions à l'IA locale sur tes comptes.
 - **Alertes** : mois excessif (15 % et 150 € au-dessus de tes mois précédents), budget dépassé, compte en baisse,
   agios et amendes, double paiement, prélèvement en hausse, grosses dépenses, passages répétés ; et les dépenses
   que tu as toi-même marquées « à éviter ».
