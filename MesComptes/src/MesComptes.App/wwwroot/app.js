@@ -671,9 +671,9 @@ function carteResume(ops, d) {
 const depliees = new Set();
 const cleMarchand = o => [o.categorie, o.enseigne, o.motif].join('|');
 
-/** Un achat : son intitulé s'il en a un, sinon le commerçant et la date. Un appui permet de l'écrire. */
+/** Un achat : son intitulé s'il en a un, sinon la date (le commerçant est écrit au-dessus). Un appui permet de l'écrire. */
 const passage = o => h('button', { class: 'passage', disabled: !!APERCU, title: 'Dire ce que c’était', onclick: () => intituler(o) },
-  h('span', {}, o.note ? [h('strong', {}, o.note), ' - ', h('em', {}, jourLong(o.date))] : `${o.enseigne} : ${jourLong(o.date)}`),
+  h('span', {}, o.note ? [h('strong', {}, o.note), ' - ', h('em', {}, jourLong(o.date))] : jourLong(o.date)),
   h('span', { class: 'nombre' }, euros(-o.montant)), !APERCU && h('span', { class: 'crayon', 'aria-hidden': 'true' }, '✎'));
 
 function intituler(o) {
