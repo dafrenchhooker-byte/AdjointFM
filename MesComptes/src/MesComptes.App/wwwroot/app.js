@@ -220,15 +220,26 @@ function pageAlertes() {
 }
 
 function pageBudgets() {
-  const nb = periode === 'tout' ? lesMois().length : 1, ops = affichees();
-  const budgets = new Map(donnees.budgets.map(b => [b.categorie, b.montant]));
-  const passes = lesMois().filter(m => periode === 'tout' || m < periode).slice(-6);
-  const habituel = nom => passes.length ? somme(donnees.operations.filter(o => passes.includes(mois(o)) && o.categorie === nom), depense) / passes.length : 0;
-  const lignes = donnees.categories.filter(c => c.type === 'Depense').map(c => ({ c, depense: somme(ops.filter(o => o.categorie === c.nom), depense) / nb, budget: budgets.get(c.nom) }))
-    .sort((a, b) => (b.budget != null) - (a.budget != null) || b.depense - a.depense);
+  const m = periode === 'tout' ? lesMois().at(-1) : periode;
+  const ops = donnees.operations.filter(o => mois(o) === m && estDepense(o));
+  const budgets = lesBudgets();
+  const passes = lesMois().filter(x => x < m).slice(-6);
+  const lignes = donnees.categories.filter(c => c.type === 'Depense').map(c => ({
+    nom: c.nom, dep: somme(ops.filter(o => o.categorie === c.nom), depense), budget: budgets.get(c.nom),
+    habituel: passes.length ? somme(donnees.operations.filter(o => passes.includes(mois(o)) && o.categorie === c.nom), depense) / passes.length : 0,
+  }));
+  const suivis = lignes.filter(l => l.budget != null).sort((a, b) => b.dep / b.budget - a.dep / a.budget);
+  const autres = lignes.filter(l => l.budget == null).sort((a, b) => b.dep - a.dep);
+  const prevu = somme(suivis, l => l.budget), depense_ = somme(suivis, l => l.dep), reste = Math.round((prevu - depense_) * 100) / 100;
+  const chiffre = (t, v) => h('div', {}, h('p', { class: 'discret' }, t), h('p', { class: 'valeur' }, v));
   return [
-    carte('Budgets par mois', periode === 'tout' ? 'Dépenses moyennes par mois' : `Dépenses de ${nomMois(periode)}`,
-      h('div', { class: 'budgets' }, lignes.map(l => ligneBudget(l.c.nom, l.depense, l.budget, habituel(l.c.nom))))),
+    suivis.length > 0 && h('section', { class: 'carte resume' },
+      h('div', { class: 'phare ' + (reste < 0 ? 'mal' : 'bien') }, h('p', { class: 'discret' }, `${reste < 0 ? 'Dépassement' : 'Il te reste'} en ${nomMois(m)}`), h('p', { class: 'valeur' }, euros(Math.abs(reste)))),
+      h('div', { class: 'compte' }, chiffre('Budget prévu', euros(prevu)), chiffre('Déjà dépensé', euros(depense_)))),
+    suivis.length > 0 && h('div', { class: 'tuiles' }, suivis.map(tuileBudget)),
+    carte(suivis.length ? 'Ajouter un budget' : 'Choisis une catégorie à suivre', `Le montant affiché est ta dépense de ${nomMois(m)}`,
+      h('div', { class: 'suggestions' }, autres.map(l => h('button', { class: 'bouton', onclick: () => modifierBudget(l.nom, l.dep, undefined, l.habituel) },
+        `+ ${l.nom}`, l.dep > 0 && h('span', { class: 'discret' }, ` ${eurosRonds(l.dep)}`))))),
   ];
 }
 
@@ -314,15 +325,18 @@ function pageConseils() {
 
 // ───────── Budgets ─────────
 
-function ligneBudget(nom, dep, budget, habituel) {
-  const part = budget ? dep / budget : 0;
-  const [signe, reste, niveau] = budget == null ? ['', '', ''] : part > 1 ? ['✖', `${euros(dep - budget)} en trop`, 'critique']
-    : [part > .85 ? '▲' : '✔', `reste ${euros(budget - dep)}`, part > .85 ? 'attention' : 'bon'];
-  return h('div', { class: 'budget ' + niveau },
-    h('div', { class: 'ligne' }, h('strong', {}, nom),
-      h('span', { class: 'nombre' }, euros(dep), h('span', { class: 'discret' }, budget == null ? ' dépensés' : ` sur ${euros(budget)}`)),
-      !APERCU && h('button', { class: 'bouton', onclick: () => modifierBudget(nom, dep, budget, habituel) }, budget == null ? 'Fixer' : 'Modifier')),
-    budget != null && h('div', { class: 'jauge' }, h('div', { class: 'rail' }, h('i', { style: `width: ${Math.min(part, 1) * 100}%` })), h('span', {}, `${signe} ${reste}`)));
+function tuileBudget({ nom, dep, budget }) {
+  const part = dep / budget, niveau = part > 1 ? 'critique' : part > .85 ? 'attention' : 'bon';
+  const changer = montant => faire(() => appeler('/api/budget', { categorie: nom, montant: Math.max(1, Math.round(montant * 100) / 100) }));
+  const pas = (v, texte) => h('button', { class: 'bouton rond', 'aria-label': `${v > 0 ? 'Augmenter' : 'Diminuer'} ${nom} de 10 €`, onclick: () => changer(budget + v) }, texte);
+  return h('section', { class: 'carte tuile ' + niveau },
+    h('h2', {}, nom),
+    h('p', {}, h('strong', { class: 'gros' }, euros(Math.abs(budget - dep))), part > 1 ? ' en trop' : ' restants'),
+    h('div', { class: 'jauge' }, h('div', { class: 'rail' }, h('i', { style: `width: ${Math.max(0, Math.min(part, 1)) * 100}%` }))),
+    h('p', { class: 'discret' }, `${euros(dep)} dépensés`),
+    !APERCU && h('div', { class: 'reglage' }, pas(-10, '−'),
+      h('button', { class: 'montant', title: 'Saisir un montant', onclick: () => modifierBudget(nom, dep, budget, budget) }, h('span', { class: 'discret' }, 'Budget '), h('strong', {}, euros(budget)), ' ✎'),
+      pas(10, '+')));
 }
 
 function modifierBudget(nom, dep, budget, habituel) {
