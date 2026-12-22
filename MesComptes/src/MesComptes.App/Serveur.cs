@@ -324,23 +324,27 @@ public static class Serveur
     private static IResult Fichier(string nom, string type) =>
         Results.Stream(Assembly.GetExecutingAssembly().GetManifestResourceStream($"web/{nom}")!, type);
 
-    /// <summary>Ce que la page affiche. Les totaux et graphiques sont calculés dans la page.</summary>
+    /// <summary>
+    /// Ce que la page affiche. Les totaux et graphiques sont calculés dans la page. Tout est copié ici, sous le
+    /// verrou : l'envoi a lieu après, quand un autre appareil peut déjà modifier les données.
+    /// </summary>
     public static object Vue(Depot depot)
     {
         var (bilan, conseils) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Objectif);
         return new
         {
-        bilan, conseils, objectif = depot.Donnees.Objectif, couleurs = depot.Donnees.Couleurs, reports = depot.Donnees.Reports,
+        bilan, conseils, objectif = depot.Donnees.Objectif, couleurs = depot.Donnees.Couleurs.ToDictionary(), reports = depot.Donnees.Reports.ToDictionary(),
         operations = depot.Donnees.Operations.Select(o => new
         {
             o.Id, date = o.Date.ToString("yyyy-MM-dd"), achat = o.DateAchat.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
-            o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), commercant = $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}",
+            o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), // Un chèque ne dit pas à qui il va : chacun se classe seul.
+            commercant = o.Lu.Cle.Length > 0 ? $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}" : o.Id,
             libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note, o.Regret, o.Projet, o.MoisSuivant,
-        }),
-        categories = depot.ToutesCategories.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString(), perso = depot.Donnees.MesCategories.Contains(c) }),
-        budgets = depot.Donnees.Budgets.Select(b => new { categorie = b.Key, montant = b.Value }),
+        }).ToList(),
+        categories = depot.ToutesCategories.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString(), perso = depot.Donnees.MesCategories.Contains(c) }).ToList(),
+        budgets = depot.Donnees.Budgets.Select(b => new { categorie = b.Key, montant = b.Value }).ToList(),
         alertes = Alertes.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Budgets),
-        comptes = depot.Donnees.Comptes.Select(c => new { c.Nom, c.Solde, dateSolde = c.DateSolde?.ToString("yyyy-MM-dd") }),
+        comptes = depot.Donnees.Comptes.Select(c => new { c.Nom, c.Solde, dateSolde = c.DateSolde?.ToString("yyyy-MM-dd") }).ToList(),
         };
     }
 

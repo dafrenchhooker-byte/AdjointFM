@@ -31,21 +31,22 @@ public static partial class Alertes
         // ── Frais et pénalités qu'on aurait pu éviter ──
         foreach (var o in depenses.Where(o => Evitable().IsMatch(Texte.Normaliser(o.Libelle))))
             alertes.Add(new(Mois(o), "frais", "critique", $"Frais évitables : {o.Lu.Enseigne}",
-                $"Le {o.Date:dd/MM}. Agios, rejet ou amende : à éviter la prochaine fois, et souvent négociable avec la banque.", -o.Montant, o.Lu.Enseigne));
+                $"Le {o.DateAchat:dd/MM}. Agios, rejet ou amende : à éviter la prochaine fois, et souvent négociable avec la banque.", -o.Montant, o.Lu.Enseigne));
 
         // ── Deux paiements identiques le même jour ──
-        foreach (var g in depenses.Where(o => o.Lu.Moyen == Moyen.Carte && o.Montant <= -10).GroupBy(o => (o.Date, o.Montant, o.Lu.Cle)).Where(g => g.Count() > 1))
+        foreach (var g in depenses.Where(o => o.Lu.Moyen == Moyen.Carte && o.Montant <= -10).GroupBy(o => (Date: o.DateAchat, o.Montant, o.Lu.Cle)).Where(g => g.Count() > 1))
             alertes.Add(new(Mois(g.First()), "double", "attention", $"Payé {g.Count()} fois : {g.First().Lu.Enseigne}",
                 $"{g.Count()} paiements de {Euros(-g.Key.Montant)} le {g.Key.Date:dd/MM}. Vérifie que ce n'est pas un double débit.", -g.Key.Montant * (g.Count() - 1), g.First().Lu.Enseigne));
 
         // ── Prélèvements qui augmentent ──
         foreach (var g in depenses.Where(o => o.Lu.Moyen is Moyen.Prelevement or Moyen.Pret || o.Categorie == "Abonnements").GroupBy(o => o.Lu.Cle).Where(g => g.Key.Length > 0))
         {
-            var parMois = g.GroupBy(Mois).OrderBy(m => m.Key).Select(m => (Mois: m.Key, Total: -m.Sum(o => o.Montant), Op: m.First())).ToList();
+            var parMois = g.GroupBy(Mois).OrderBy(m => m.Key).Select(m => (Mois: m.Key, Total: -m.Sum(o => o.Montant), Nombre: m.Count(), Op: m.First())).ToList();
             for (var i = 1; i < parMois.Count; i++)
             {
                 var (avant, apres) = (parMois[i - 1].Total, parMois[i].Total);
-                if (apres - avant >= 2 && apres >= avant * 1.05m)
+                // Deux échéances tombées le même mois ne sont pas une hausse.
+                if (parMois[i].Nombre == parMois[i - 1].Nombre && apres - avant >= 2 && apres >= avant * 1.05m)
                     alertes.Add(new(parMois[i].Mois, "hausse", "attention", $"En hausse : {parMois[i].Op.Lu.Enseigne}",
                         $"{Euros(avant)} puis {Euros(apres)}. Regarde si le tarif a changé.", apres - avant, parMois[i].Op.Lu.Enseigne));
             }
@@ -57,7 +58,7 @@ public static partial class Alertes
             var habituel = Mediane(g.Select(o => -o.Montant));
             foreach (var o in g.Where(o => -o.Montant >= 100 && -o.Montant > habituel * 3))
                 alertes.Add(new(Mois(o), "inhabituelle", "info", $"Grosse dépense : {o.Lu.Enseigne}",
-                    $"Le {o.Date:dd/MM}, alors qu'un achat en « {g.Key} » est d'environ {Euros(habituel)}.", -o.Montant, o.Lu.Enseigne));
+                    $"Le {o.DateAchat:dd/MM}, alors qu'un achat en « {g.Key} » est d'environ {Euros(habituel)}.", -o.Montant, o.Lu.Enseigne));
         }
 
         // ── Petites dépenses répétées ──
@@ -71,6 +72,7 @@ public static partial class Alertes
         decimal Total(string m, string? categorie = null) =>
             -operations.Where(o => Mois(o) == m && EstDepense(o) && (categorie is null || o.Categorie == categorie)).Sum(o => o.Montant);
 
+        var enCours = Conseils.MoisEnCours(operations) is { } c ? $"{c.Annee:0000}-{c.Mois:00}" : null;
         for (var i = 0; i < mois.Count; i++)
         {
             var m = mois[i];
@@ -82,10 +84,10 @@ public static partial class Alertes
                         $"{Euros(depense)} pour un budget de {Euros(budget)}.", depense - budget, Categorie: categorie));
             }
 
-            var variation = operations.Where(o => Mois(o) == m).Sum(o => o.Montant);
-            if (variation < 0)
-                alertes.Add(new(m, "deficit", "attention", "Il est sorti plus qu'il n'est entré",
-                    $"Le compte a baissé de {Euros(-variation)} sur le mois.", -variation));
+            var variation = Conseils.HorsEpargne(operations.Where(o => Mois(o) == m));
+            if (variation < 0 && m != enCours)
+                alertes.Add(new(m, "deficit", "attention", "Le compte a baissé",
+                    $"De {Euros(-variation)} entre le début et la fin du mois, épargne mise à part.", -variation));
 
             var precedents = mois.Take(i).TakeLast(6).ToList();
             if (precedents.Count < 2) continue;

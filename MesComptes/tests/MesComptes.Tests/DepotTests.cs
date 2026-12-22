@@ -129,6 +129,7 @@ public class SuiviTests : IDisposable
         ops.Add(Op("Paiement par carte\nX1 MAGASIN 10/04", -450, 4, 10, "Shopping & jouets"));
         ops.Add(Op("Paiement par carte\nX1 MAGASIN 10/04", -450, 4, 10, "Shopping & jouets"));
         ops.Add(Op("Prélèvement\nCommission d'intervention", -8, 4, 12, "Frais bancaires"));
+        ops.Add(Op("Paiement par carte\nX1 LIDL 28/04", -1, 4, 28, "Courses")); // avril est terminé
 
         var alertes = Alertes.Calculer(ops, Categories.Toutes, new Dictionary<string, decimal> { ["Courses"] = 250 });
 
@@ -196,8 +197,9 @@ public class ConseilTests : IDisposable
     {
         var depot = Exemples.DepotRempli(_dossier);
         var (bilan, sans) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, 0);
-        var (_, avec) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, bilan.Reste + 100);
-        Assert.Equal(3, bilan.Mois);
+        var garde = depot.Donnees.Operations.Where(o => o.Date.Month != 12 && o.Categorie != "Épargne").Sum(o => o.Montant) / 2;
+        var (_, avec) = Conseils.Calculer(depot.Donnees.Operations, depot.ToutesCategories, garde + 100);
+        Assert.Equal(2, bilan.Mois); // décembre est en cours
         Assert.DoesNotContain(sans, c => c.Titre.StartsWith("Il manque"));
         Assert.Equal(1200, avec.Single(c => c.Titre.StartsWith("Il manque")).ParAn);
     }

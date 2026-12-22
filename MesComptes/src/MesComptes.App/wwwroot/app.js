@@ -123,9 +123,12 @@ async function appeler(chemin, corps, enCours) {
   };
   let reponse;
   try { reponse = await fetch(chemin, options); }
-  catch { throw new Error("L'application est arrêtée. Ferme cette fenêtre et relance Mes Comptes."); }
+  catch { throw new Error(SUR_TELEPHONE ? 'Le PC ne répond pas. Vérifie qu’il est allumé, avec Mes Comptes ouvert.' : "L'application est arrêtée. Ferme cette fenêtre et relance Mes Comptes."); }
+  // Le PC a changé de code : la page d'accueil le redemande.
+  if (SUR_TELEPHONE && reponse.status === 403) { location.reload(); throw new Error('Le PC a changé de code.'); }
   const texte = await reponse.text();
-  const json = texte ? JSON.parse(texte) : {};
+  let json = {};
+  try { if (texte) json = JSON.parse(texte); } catch { /* réponse sans détail */ }
   if (liaison.adresse && chemin !== '/api/liaison') liaison.panne = json.panne ? json.erreur : null;
   if (!reponse.ok) throw new Error(json.erreur ?? 'Quelque chose a échoué.');
   if (json.donnees) donnees = json.donnees;
@@ -146,7 +149,7 @@ const importer = fichiers => faire(async () => {
   const erreurs = bilans.filter(b => b.erreur);
   const nouvelles = somme(bilans, b => b.nouvelles), ignorees = somme(bilans, b => b.avertissements.length);
   if (nouvelles) { periode = lesMois().at(-1); onglet = 'apercu'; }
-  dire(erreurs.length ? `${erreurs[0].fichier} : ${erreurs[0].erreur}`
+  dire(erreurs.length ? `${erreurs[0].fichier} : ${erreurs[0].erreur}` + (nouvelles ? ` Les autres fichiers sont lus (${pluriel(nouvelles, 'opération')}).` : '')
     : (nouvelles ? `${pluriel(nouvelles, 'opération')} ajoutée${nouvelles > 1 ? 's' : ''}.` : 'Rien de nouveau : ces opérations étaient déjà là.')
       + (ignorees ? ` ${pluriel(ignorees, 'ligne')} illisible${ignorees > 1 ? 's' : ''}.` : ''));
 });
@@ -160,7 +163,7 @@ const classer = (op, nom) => faire(async () => {
     if (tous === null) return;
   }
   const { n } = await appeler('/api/classer', { id: op.id, categorie: nom, memeCommercant: tous });
-  dire(`« ${op.enseigne} » : ${n > 1 ? `${n} opérations classées` : 'classé'} en ${nom}.` + (tous ? ' Les prochains suivront.' : ''));
+  dire(`« ${op.enseigne} » : ${n > 1 ? `${n} opérations classées` : 'classé'} en ${nom}.` + (tous && op.commercant !== op.id ? ' Les prochains suivront.' : ''));
 });
 
 const demanderIA = () => {
@@ -186,7 +189,7 @@ function fiche(op) {
     const v = n => formulaire.elements[n];
     faire(() => appeler('/api/detail', { id: op.id, pro: v('pro').checked, regret: v('regret').checked, projet: v('projet').value, note: v('note').value, comptePour: v('comptePour')?.value }));
   } },
-    h('h2', {}, op.enseigne), h('p', { class: 'discret' }, `${jourCourt(op.date)} · ${euros(op.montant)}`), h('p', { class: 'discret' }, op.libelle),
+    h('h2', {}, op.enseigne), h('p', { class: 'discret' }, `${jourCourt(op.achat)} · ${euros(op.montant)}` + (op.achat !== op.date ? ` · débité le ${jourCourt(op.date)}` : '')), h('p', { class: 'discret' }, op.libelle),
     coche('regret', 'Dépense que j’aurais préféré éviter'), coche('pro', 'Déplacement professionnel'),
     op.montant > 0 && h('label', { class: 'champ' }, 'Cet argent compte pour', h('select', { name: 'comptePour' },
       [['auto', 'Automatique'], ['meme', 'Le mois où il arrive'], ['suivant', 'Le mois suivant']].map(([v, t]) => h('option', { value: v, selected: v === (op.moisSuivant == null ? 'auto' : op.moisSuivant ? 'suivant' : 'meme') }, t)))),
@@ -230,7 +233,7 @@ function pageAlertes() {
       lesMois().length < 3 && h('p', { class: 'discret', style: 'margin-top: 12px' }, 'Pour repérer les mois excessifs et les hausses, ajoute au moins trois mois de relevés.')),
     carte('Mes dépenses à éviter', 'Celles que tu as marquées avec « ⋯ » dans les opérations',
       regrets.length ? [h('p', { style: 'margin-bottom: 10px' }, h('strong', {}, euros(somme(regrets, depense))), ` en ${pluriel(regrets.length, 'dépense')}`),
-        h('div', { class: 'liste' }, regrets.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${jourCourt(o.date)} · ${o.categorie}`)), h('span', { class: 'nombre' }, euros(-o.montant)))))]
+        h('div', { class: 'liste' }, regrets.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${o.note ? o.note + ' · ' : ''}${jourCourt(o.achat)} · ${o.categorie}`)), h('span', { class: 'nombre' }, euros(-o.montant)))))]
         : h('p', { class: 'discret' }, 'Aucune pour le moment.')),
   ];
 }
@@ -269,7 +272,7 @@ function pageProjets() {
     const chiffre = (t, v) => h('div', {}, h('p', { class: 'discret' }, t), h('p', { class: 'valeur' }, euros(v)));
     return carte(nom, pluriel(ops.length, 'opération'),
       h('div', { class: 'compte', style: 'justify-content: flex-start; margin-bottom: 14px' }, chiffre('Dépensé', sorti), chiffre('Reçu', recu), chiffre(sorti >= recu ? 'Reste à ta charge' : 'Reçu en plus', Math.abs(sorti - recu))),
-      h('div', { class: 'liste' }, ops.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${jourCourt(o.date)}`)), h('span', { class: 'nombre' + (o.montant > 0 ? ' entree' : '') }, (o.montant > 0 ? '+' : '') + euros(o.montant))))));
+      h('div', { class: 'liste' }, ops.map(o => h('div', {}, h('span', {}, o.enseigne, h('span', { class: 'discret' }, ` ${o.note ? o.note + ' · ' : ''}${jourCourt(o.achat)}`)), h('span', { class: 'nombre' + (o.montant > 0 ? ' entree' : '') }, (o.montant > 0 ? '+' : '') + euros(o.montant))))));
   });
 }
 
@@ -315,7 +318,7 @@ async function poser(texte) {
 }
 
 function carteDiscussion() {
-  if (!ia.disponible) return carte('Pose tes questions', null, h('p', {}, 'Lance Ollama sur ce PC, avec un modèle Qwen ou Llama.'), h('button', { class: 'bouton', style: 'margin-top: 10px', onclick: chercherIA }, 'Réessayer'));
+  if (!ia.disponible) return carte('Pose tes questions', null, h('p', {}, `Lance Ollama sur ${SUR_TELEPHONE || liaison.adresse ? 'le PC principal' : 'ce PC'}, avec un modèle Qwen ou Llama.`), h('button', { class: 'bouton', style: 'margin-top: 10px', onclick: chercherIA }, 'Réessayer'));
   const champ = h('input', { type: 'text', id: 'question', placeholder: 'Ta question…', 'aria-label': 'Ta question', maxlength: 2000, autocomplete: 'off' });
   return carte('Pose tes questions', 'IA locale. Elle peut se tromper : vérifie les chiffres.',
     h('div', { class: 'fil', 'aria-live': 'polite' }, discussion.map(m => h('p', { class: 'bulle-' + m.role }, m.contenu)), reflechit && h('p', { class: 'discret' }, "L'IA réfléchit…")),
@@ -329,8 +332,8 @@ function pageConseils() {
   const chiffre = (t, v) => h('div', {}, h('p', { class: 'discret' }, t), h('p', { class: 'valeur' }, euros(v)));
   const objectif = h('input', { type: 'number', min: 0, step: 10, class: 'montant-budget', style: 'width: 140px', value: donnees.objectif || '', 'aria-label': 'Objectif par mois', onchange: e => faire(() => appeler('/api/objectif', { montant: +e.target.value || 0 })) });
   return [
-    carte('En moyenne chaque mois', b.mois > 1 ? `Sur ${b.mois} mois` : 'Sur un seul mois : à confirmer avec d’autres relevés',
-      h('div', { class: 'compte', style: 'justify-content: flex-start' }, chiffre('Revenus', b.revenus), chiffre('Dépenses', b.depenses), chiffre('dont charges fixes', b.fixes), chiffre('Variation du compte', b.reste)),
+    carte('En moyenne chaque mois', (b.mois > 1 ? `Sur ${b.mois} mois` : 'Sur un seul mois : à confirmer avec d’autres relevés') + (b.mois < Math.min(6, lesMois().length) ? ' · mois en cours non compté' : ''),
+      h('div', { class: 'compte', style: 'justify-content: flex-start' }, chiffre('Revenus', b.revenus), chiffre('Virements internes', Math.round((b.reste - b.revenus + b.depenses) * 100) / 100), chiffre('Dépenses', b.depenses), chiffre('dont charges fixes', b.fixes), chiffre('Variation du compte', b.reste)),
       h('label', { class: 'case', style: 'margin-top: 16px; flex-wrap: wrap' }, 'Combien veux-tu mettre de côté par mois ?', objectif, '€')),
     carte('Mes conseils', 'Calculés à partir de tes relevés', h('div', { class: 'alertes' }, donnees.conseils.map(c => h('div', { class: 'alerte' },
       h('div', { class: 'qui' }, h('p', {}, h('strong', {}, c.titre)), h('p', { class: 'discret' }, c.detail)),
@@ -382,10 +385,18 @@ const nomCourt = m => new Date(m + '-01T12:00').toLocaleDateString('fr-FR', { mo
 function moisRevenu(o) {
   if (o.montant <= 0) return mois(o);
   const jour = +o.date.slice(8);
-  // Un simple passage d'un de tes comptes à l'autre n'est pas de l'argent nouveau.
-  const entreComptes = () => donnees.operations.some(x => x.montant === -o.montant && x.date === o.date && genre(x) === 'Interne');
-  const auto = o.categorie === 'Salaire' ? jour >= 20 : genre(o) === 'Interne' && jour >= 25 && !entreComptes();
+  const auto = o.categorie === 'Salaire' ? jour >= 20 : o.categorie === 'Virements internes' && jour >= 25;
   return o.moisSuivant ?? auto ? moisSuivant(mois(o)) : mois(o);
+}
+
+/** Un passage d'un de tes comptes à l'autre, tous deux dans l'appli, n'est ni une rentrée ni une sortie. */
+function passagesEntreComptes() {
+  const internes = donnees.operations.filter(o => genre(o) === 'Interne'), vus = new Set();
+  for (const o of internes.filter(o => o.montant > 0)) {
+    const depart = internes.find(x => !vus.has(x.id) && x.montant === -o.montant && x.compte !== o.compte && x.date === o.date);
+    if (depart) vus.add(o.id).add(depart.id);
+  }
+  return vus;
 }
 
 /** Un écart global n'a de sens que si chaque poste dépensé a son budget ; les revenus se comparent en bloc. */
@@ -395,11 +406,11 @@ function totaux(liste, aDepenser) {
   return { reel, budget, ecart: complet ? Math.round((reel - budget) * 100) / 100 : null };
 }
 
-function chiffresDuMois() {
-  const m = periode === 'tout' ? lesMois().at(-1) : periode;
+function chiffresDuMois(m = periode === 'tout' ? lesMois().at(-1) : periode) {
+  const passages = passagesEntreComptes();
   const sorties = donnees.operations.filter(o => mois(o) === m && estDepense(o));
   // Les virements entre titulaires alimentent le compte ; l'argent mis de côté n'est pas un revenu en moins.
-  const recu = o => genre(o) === 'Revenu' || (genre(o) === 'Interne' && (o.montant > 0 || o.categorie === 'Virements internes'));
+  const recu = o => genre(o) === 'Revenu' || (genre(o) === 'Interne' && !passages.has(o.id) && (o.montant > 0 || o.categorie === 'Virements internes'));
   const entrees = donnees.operations.filter(o => recu(o) && moisRevenu(o) === m);
   const pourApres = somme(donnees.operations.filter(o => recu(o) && mois(o) === m && moisRevenu(o) !== m), o => o.montant);
   const moisConnu = lesMois().includes(moisAvant(m)), saisi = moisConnu ? 0 : donnees.reports?.[m] ?? 0;
@@ -422,7 +433,7 @@ function chiffresDuMois() {
   const reste = Math.round((recap[0].reel - somme(depenses, l => l.reel)) * 100) / 100;
   recap.push({ nom: 'Épargne', reel: reste, budget: donnees.objectif || null, ecart: donnees.objectif ? Math.round((reste - donnees.objectif) * 100) / 100 : null, aDepenser: false });
   // Les salaires du mois : les paies, et l'argent de fin du mois d'avant (virement entre vous ou montant saisi).
-  const salaires = [...(saisi ? [saisi] : []), ...entrees.filter(o => o.categorie === 'Salaire' || (genre(o) === 'Interne' && mois(o) !== m)).sort((a, b) => a.date.localeCompare(b.date)).map(o => o.montant)];
+  const salaires = [...(saisi ? [saisi] : []), ...entrees.filter(o => o.categorie === 'Salaire' || (o.categorie === 'Virements internes' && mois(o) !== m)).sort((a, b) => a.date.localeCompare(b.date)).map(o => o.montant)];
   return { m, depenses, revenus, recap, reste, reporte, pourApres, moisConnu, salaires };
 }
 
@@ -696,7 +707,7 @@ function carteAClasser(ops) {
       h('p', { class: 'discret' }, "Choisis une fois : l'application s'en souviendra pour les prochains relevés.")),
       ia.disponible && h('button', { class: 'bouton', disabled: iaEnCours, onclick: demanderIA }, iaEnCours ? "L'IA réfléchit…" : "Demander à l'IA")),
     h('div', { class: 'trier' }, groupes.map(g => h('div', { class: 'rang' },
-      logo(A_CLASSER), h('div', { class: 'qui' }, h('p', {}, g[0].enseigne), h('p', { class: 'discret' }, [jourCourt(g[0].date), g[0].motif, g.length > 1 && `${g.length} fois`].filter(Boolean).join(' · '))),
+      logo(A_CLASSER), h('div', { class: 'qui' }, h('p', {}, g[0].enseigne), h('p', { class: 'discret' }, [jourCourt(g[0].achat), g[0].motif, g.length > 1 && `${g.length} fois`].filter(Boolean).join(' · '))),
       h('span', { class: 'nombre' }, euros(somme(g, o => o.montant))), choixCategorie(g[0])))));
 }
 
@@ -892,7 +903,7 @@ function carteCumul(ops) {
 function carteMensuelle() {
   const liste = lesMois().slice(-12).map(m => {
     const ops = donnees.operations.filter(o => mois(o) === m);
-    return { m, excessif: donnees.alertes.some(a => a.type === 'mois' && a.mois === m), total: somme(ops, depense), revenus: somme(ops.filter(o => genre(o) === 'Revenu'), o => o.montant),
+    return { m, excessif: donnees.alertes.some(a => a.type === 'mois' && a.mois === m), total: somme(ops, depense), revenus: chiffresDuMois(m).recap[0].reel,
       parts: NATURES.map(n => ({ ...n, montant: Math.max(0, somme(ops.filter(o => estDepense(o) && nature(o) === n.cle), depense)) })) };
   });
   if (liste.length < 2) return null;
@@ -907,7 +918,7 @@ function carteMensuelle() {
         let base = 0;
         return h('g', { tabindex: 0, role: 'button', style: 'cursor: pointer', 'aria-label': `${nomMois(l.m)} : ${euros(l.total)}`,
           onclick: () => { cacherBulle(); periode = l.m; dessiner(); scrollTo(0, 0); }, onkeydown: e => { if (e.key === 'Enter') { periode = l.m; dessiner(); } },
-          ...bulle(euros(l.total), nomMois(l.m), ...visibles.map(p => `${p.nom} ${euros(p.montant)}`), `Revenus ${euros(l.revenus)}`) },
+          ...bulle(euros(l.total), nomMois(l.m), ...visibles.map(p => `${p.nom} ${euros(p.montant)}`), `Rentrées ${euros(l.revenus)}`) },
           h('rect', { x: cx - pas / 2, y: 0, width: pas, height: H, fill: 'transparent' }),
           visibles.map((p, k) => {
             const y0 = y(base), y1 = y(base += p.montant), hh = Math.max(1, y0 - y1 - (k ? 2 : 0)), r = k === visibles.length - 1 ? Math.min(4, hh) : 0, bas = y1 + hh, x0 = cx - larg / 2, x1 = cx + larg / 2;
@@ -921,7 +932,7 @@ function carteMensuelle() {
   const presentes = NATURES.filter(n => liste.some(l => l.parts.find(p => p.cle === n.cle).montant > 0));
   return carte('Mois par mois', 'Clique sur un mois pour le voir',
     h('div', { class: 'legende', style: 'margin-bottom: 8px' }, presentes.map(n => h('span', {}, h('i', { class: 'pastille', style: `background: ${n.couleur}` }), n.nom))),
-    graphique(250, dessin), tableau(['Mois', ...presentes.map(n => n.nom), 'Dépenses', 'Revenus'], liste.map(l => [nomMois(l.m), ...presentes.map(n => euros(l.parts.find(p => p.cle === n.cle).montant)), euros(l.total), euros(l.revenus)])));
+    graphique(250, dessin), tableau(['Mois', ...presentes.map(n => n.nom), 'Dépenses', 'Rentrées'], liste.map(l => [nomMois(l.m), ...presentes.map(n => euros(l.parts.find(p => p.cle === n.cle).montant)), euros(l.total), euros(l.revenus)])));
 }
 
 // ───────── Pages ─────────
@@ -939,13 +950,13 @@ function pageOperations() {
     const ops = affichees().filter(o =>
       (!cherche || sansAccent(`${o.enseigne} ${o.motif} ${o.libelle} ${o.note ?? ''}`).includes(cherche))
       && (!filtres.categorie || o.categorie === filtres.categorie)
-      && (!filtres.genre || (filtres.genre === 'pro' ? o.pro : filtres.genre === 'regret' ? o.regret : genre(o) === filtres.genre)));
+      && (!filtres.genre || (filtres.genre === 'pro' ? o.pro : filtres.genre === 'regret' ? o.regret : genre(o) === filtres.genre))).sort((a, b) => b.achat.localeCompare(a.achat));
     const entrees = somme(ops.filter(o => o.montant > 0), o => o.montant), sorties = somme(ops.filter(o => o.montant < 0), o => o.montant);
     corps.replaceChildren(h('p', { class: 'discret', style: 'margin: 14px 0' }, `${pluriel(ops.length, 'opération')} · sorties ${euros(-sorties)} · entrées ${euros(entrees)}`),
       ops.length ? h('div', { class: 'cadre' }, h('table', { class: 'operations' },
         h('thead', {}, h('tr', {}, ['Date', 'Commerçant', 'Catégorie'].map(t => h('th', {}, t)), h('th', { class: 'droite' }, 'Montant'), h('th', {}, ''))),
         h('tbody', {}, ops.map(o => h('tr', {},
-          h('td', { class: 'date' }, jourCourt(o.date)),
+          h('td', { class: 'date', title: o.achat !== o.date ? `Débité le ${jourCourt(o.date)}` : null }, jourCourt(o.achat)),
           h('td', { class: 'qui', title: o.libelle }, o.enseigne,
             o.source === 'IA' && etiquette('IA', "Classé par l'IA locale, à vérifier"), o.pro && etiquette('Pro'), o.regret && etiquette('À éviter'), o.projet && etiquette(o.projet),
             (o.motif || o.note) && h('div', { class: 'discret' }, [o.motif, o.note].filter(Boolean).join(' · '))),
@@ -964,10 +975,10 @@ function pageOperations() {
 function pagePrelevements() {
   const ops = affichees().filter(estPrelevement), nbMois = periode === 'tout' ? lesMois().length : 1;
   const lignes = [...grouper(ops, o => o.commercant + (nbMois > 1 ? '' : o.id)).values()].map(l => ({ o: l[0], n: l.length, montant: somme(l, depense) / nbMois })).sort((a, b) => b.montant - a.montant);
-  const total = somme(lignes, l => l.montant), revenus = somme(affichees().filter(o => genre(o) === 'Revenu'), o => o.montant) / nbMois;
+  const total = somme(lignes, l => l.montant), revenus = periode === 'tout' ? somme(lesMois(), m => chiffresDuMois(m).recap[0].reel) / nbMois : chiffresDuMois().recap[0].reel;
   if (!lignes.length) return [carte('Prélèvements et abonnements', null, h('p', {}, 'Aucun sur cette période.'))];
   return [h('section', { class: 'carte resume' }, h('div', { class: 'phare' }, h('p', { class: 'discret' }, nbMois > 1 ? 'Part tout seul chaque mois, en moyenne' : `Parti tout seul en ${nomMois(periode)}`), h('p', { class: 'valeur' }, euros(total))),
-    h('p', { class: 'discret' }, 'Prêts, prélèvements et abonnements. ' + (revenus > 0 ? `Cela représente ${pourcent(total / revenus)} des revenus arrivés sur le compte (hors virements internes).` : ''))),
+    h('p', { class: 'discret' }, 'Prêts, prélèvements et abonnements. ' + (revenus > 0 ? `Cela représente ${pourcent(total / revenus)} de ce qui rentre.` : ''))),
   carte('Le détail', 'Du plus lourd au plus léger', h('div', { class: 'cadre' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', {}, 'Organisme'), h('th', {}, 'Catégorie'), h('th', {}, 'Jour'), h('th', { class: 'droite' }, nbMois > 1 ? 'Par mois' : 'Montant'))),
     h('tbody', {}, lignes.map(({ o, montant }) => h('tr', {}, h('td', {}, o.enseigne, o.motif && h('div', { class: 'discret' }, o.motif)), h('td', {}, o.categorie), h('td', { class: 'date' }, `le ${+o.date.slice(8)}`), h('td', { class: 'droite nombre' }, euros(montant))))))))];

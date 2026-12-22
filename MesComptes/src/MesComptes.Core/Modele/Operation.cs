@@ -52,7 +52,8 @@ public sealed partial class Operation
     {
         get
         {
-            var lu = JourDeCarte().Match(Libelle);
+            if (Lu.Moyen is not (Moyen.Carte or Moyen.Retrait)) return Date;
+            var lu = JourDeCarte().Match(Lu.Detail);
             if (!lu.Success) return Date;
             foreach (var annee in (int[])[Date.Year, Date.Year - 1])
                 if (DateOnly.TryParseExact($"{lu.Groups[1].Value}/{annee}", "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var jour)
@@ -62,7 +63,7 @@ public sealed partial class Operation
         }
     }
 
-    [GeneratedRegex(@"^X\d{4}\s.*?\s(\d{2}/\d{2})(?:\s+-\s.*)?\s*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^X\d{4}\s.*?\s(\d{2}/\d{2})(?:\s+-\s.*)?\s*$")]
     private static partial Regex JourDeCarte();
 
     public string? Categorie { get; set; }
