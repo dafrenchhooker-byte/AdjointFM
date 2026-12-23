@@ -49,9 +49,10 @@ codes bloquent les essais cinq minutes. *Nouveau code* déconnecte tous les tél
 
 ### Un deuxième PC
 
-Un PC garde les comptes, l'autre les affiche et les modifie. Sur le PC principal : *Téléphones et autre PC*, *Activer*.
-Sur l'autre, lancer la même application, puis *Relier à un autre PC* : elle cherche le PC principal sur le wifi, montre son
-empreinte à comparer, et demande le code. *Enlever le lien* rend à ce PC ses propres comptes, qui n'ont pas été touchés.
+Chaque PC garde ses comptes. Sur l'un : *Téléphones et autre PC*, *Activer*. Sur l'autre : *Synchroniser* ; la première
+fois, l'application cherche l'autre PC sur le wifi, montre son empreinte à comparer et demande le code. Ensuite, chaque
+synchronisation montre les deux versions avec leur date et demande laquelle garder. L'autre est remplacée, et sauvegardée à
+côté des données (`donnees.avant-synchro-….json`, les cinq dernières).
 
 Fabriquer l'APK : `android/construire.sh ma-cle.keystore MesComptes.apk` (garder la même clé pour les mises à jour).
 

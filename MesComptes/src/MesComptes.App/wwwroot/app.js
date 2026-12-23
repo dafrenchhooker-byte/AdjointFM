@@ -26,7 +26,7 @@ const SUR_TELEPHONE = location.protocol === 'https:';
 const APERCU = window.DONNEES_APERCU ?? null; // lecture seule
 
 let donnees = { operations: [], categories: [], comptes: [], budgets: [], alertes: [], conseils: [], bilan: null, objectif: 0, couleurs: {}, reports: {} };
-let liaison = { adresse: null, panne: null }; // ce PC affiche les comptes d'un autre
+let liaison = { adresse: null, nom: null, ici: null }; // l'autre PC, pour synchroniser
 const discussion = [];
 let reflechit = false;
 let ia = { disponible: false, modeles: [] };
@@ -129,7 +129,6 @@ async function appeler(chemin, corps, enCours) {
   const texte = await reponse.text();
   let json = {};
   try { if (texte) json = JSON.parse(texte); } catch { /* réponse sans détail */ }
-  if (liaison.adresse && chemin !== '/api/liaison') liaison.panne = json.panne ? json.erreur : null;
   if (!reponse.ok) throw new Error(json.erreur ?? 'Quelque chose a échoué.');
   if (json.donnees) donnees = json.donnees;
   return json;
@@ -318,7 +317,7 @@ async function poser(texte) {
 }
 
 function carteDiscussion() {
-  if (!ia.disponible) return carte('Pose tes questions', null, h('p', {}, `Lance Ollama sur ${SUR_TELEPHONE || liaison.adresse ? 'le PC principal' : 'ce PC'}, avec un modèle Qwen ou Llama.`), h('button', { class: 'bouton', style: 'margin-top: 10px', onclick: chercherIA }, 'Réessayer'));
+  if (!ia.disponible) return carte('Pose tes questions', null, h('p', {}, `Lance Ollama sur ${SUR_TELEPHONE ? 'le PC' : 'ce PC'}, avec un modèle Qwen ou Llama.`), h('button', { class: 'bouton', style: 'margin-top: 10px', onclick: chercherIA }, 'Réessayer'));
   const champ = h('input', { type: 'text', id: 'question', placeholder: 'Ta question…', 'aria-label': 'Ta question', maxlength: 2000, autocomplete: 'off' });
   return carte('Pose tes questions', 'IA locale. Elle peut se tromper : vérifie les chiffres.',
     h('div', { class: 'fil', 'aria-live': 'polite' }, discussion.map(m => h('p', { class: 'bulle-' + m.role }, m.contenu)), reflechit && h('p', { class: 'discret' }, "L'IA réfléchit…")),
@@ -595,7 +594,7 @@ async function partager(action) {
     h('p', {}, '3. Le code :'), h('p', { class: 'gros' }, etat.code.replace(/(\d{4})/, '$1 ')),
     h('p', { class: 'discret' }, `Empreinte à comparer : ${etat.empreinte}`),
     h('p', { class: 'discret' }, 'Laisse cette application ouverte sur le PC. Ces informations donnent accès à tes comptes.'),
-  ] : [h('p', {}, 'Tes téléphones et ton autre PC verront les mêmes comptes, sur le wifi de la maison. La connexion est chiffrée et protégée par un code.'),
+  ] : [h('p', {}, 'Tes téléphones verront ces comptes, et ton autre PC pourra se synchroniser, sur le wifi de la maison. La connexion est chiffrée et protégée par un code.'),
     h('p', { class: 'discret' }, 'Windows peut demander une autorisation : accepte pour les réseaux privés seulement.')]),
     h('div', { class: 'choix' }, etat.actif && bouton('Désactiver', 'desactiver'), etat.actif && bouton('Nouveau code', 'renouveler'), !etat.actif && bouton('Activer', 'activer', true),
       h('button', { class: 'bouton', onclick: () => d.close() }, 'Fermer')));
@@ -612,10 +611,10 @@ function relier() {
   const essayer = async action => { erreur.textContent = ''; try { await action(); } catch (e) { erreur.textContent = e.message; } };
 
   const demanderCode = pc => {
-    const code = h('input', { type: 'text', class: 'intitule', inputmode: 'numeric', autocomplete: 'off', maxlength: 12, placeholder: 'Code à 8 chiffres', 'aria-label': 'Code affiché sur le PC principal' });
+    const code = h('input', { type: 'text', class: 'intitule', inputmode: 'numeric', autocomplete: 'off', maxlength: 12, placeholder: 'Code à 8 chiffres', 'aria-label': 'Code affiché sur l’autre PC' });
     const ok = h('button', { class: 'bouton principal' }, 'Relier');
     suite.replaceChildren(h('form', { class: 'relier', onsubmit: e => { e.preventDefault(); ok.disabled = true; essayer(async () => {
-      try { await appeler('/api/liaison', { action: 'relier', adresse: pc.adresse, empreinte: pc.empreinte, code: code.value }); location.reload(); } finally { ok.disabled = false; }
+      try { await appeler('/api/liaison', { action: 'relier', adresse: pc.adresse, empreinte: pc.empreinte, code: code.value }); liaison.adresse = pc.adresse; d.close(); dessiner(); synchroniser(); } finally { ok.disabled = false; }
     }); } },
       h('p', {}, `PC trouvé : ${pc.adresse}`), h('p', {}, 'Vérifie que son empreinte est la même que sur l’autre écran :'), h('p', { class: 'gros' }, pc.empreinte),
       h('p', {}, 'Puis tape le code affiché là-bas.'), code, h('div', { class: 'choix' }, fermer, ok)));
@@ -630,14 +629,14 @@ function relier() {
   });
 
   const choisir = (trouves, adresse) => {
-    const champ = h('input', { type: 'text', class: 'intitule', value: adresse ?? '', placeholder: '192.168.1.20:5443', 'aria-label': 'Adresse du PC principal', autocomplete: 'off' });
-    suite.replaceChildren(trouves.length ? h('div', { class: 'relier' }, h('p', {}, 'Plusieurs PC trouvés. Choisis le PC principal :'), trouves.map(t => h('button', { class: 'bouton', onclick: () => demanderCode(t) }, `${t.adresse} · ${t.empreinte}`)))
+    const champ = h('input', { type: 'text', class: 'intitule', value: adresse ?? '', placeholder: '192.168.1.20:5443', 'aria-label': 'Adresse de l’autre PC', autocomplete: 'off' });
+    suite.replaceChildren(trouves.length ? h('div', { class: 'relier' }, h('p', {}, 'Plusieurs PC trouvés. Choisis le bon :'), trouves.map(t => h('button', { class: 'bouton', onclick: () => demanderCode(t) }, `${t.adresse} · ${t.empreinte}`)))
       : h('form', { class: 'relier', onsubmit: e => { e.preventDefault(); chercher(champ.value); } }, h('p', {}, 'Je ne trouve pas l’autre PC. Le partage y est-il activé ? Tu peux aussi taper son adresse :'), champ,
         h('div', { class: 'choix' }, fermer, h('button', { type: 'button', class: 'bouton', onclick: () => chercher() }, 'Chercher encore'), h('button', { class: 'bouton principal' }, 'Continuer'))));
   };
 
-  suite.replaceChildren(h('p', {}, 'Sur le PC principal, ouvre Mes Comptes, clique sur « Téléphones et autre PC » en bas, puis « Activer ».'),
-    donnees.operations.length > 0 && h('p', { class: 'discret' }, 'Les comptes déjà présents sur ce PC sont gardés à part. Tu les retrouveras si tu enlèves le lien.') || '',
+  suite.replaceChildren(h('p', {}, 'Sur l’autre PC, ouvre Mes Comptes, clique sur « Téléphones et autre PC » en bas, puis « Activer ».'),
+    donnees.operations.length > 0 && h('p', { class: 'discret' }, 'Rien ne change tout de suite : tu choisiras ensuite quelle version garder.') || '',
     h('div', { class: 'choix' }, fermer, h('button', { class: 'bouton principal', onclick: () => chercher() }, 'C’est fait, chercher')));
   d.oncancel = null;
   d.replaceChildren(h('h2', {}, 'Relier à un autre PC'), suite, erreur);
@@ -645,21 +644,65 @@ function relier() {
 }
 
 async function delier() {
-  if (!await demander('Enlever le lien ? Ce PC reviendra à ses propres comptes. Le PC principal ne change pas.', [['Annuler', false, true], ['Enlever le lien', true]])) return;
-  await appeler('/api/liaison', { action: 'quitter' });
-  location.reload();
+  if (!await demander('Enlever le lien avec l’autre PC ? Les comptes ne changent pas.', [['Annuler', false, true], ['Enlever le lien', true]])) return;
+  liaison = await appeler('/api/liaison', { action: 'quitter' });
 }
 
-const pagePanne = () => [h('div', { class: 'vide' }, h('h2', {}, 'PC principal introuvable'), h('p', {}, liaison.panne),
-  h('div', { class: 'choix' }, h('button', { class: 'bouton', onclick: relier }, 'Relier à nouveau'), h('button', { class: 'bouton principal', onclick: () => location.reload() }, 'Réessayer')))];
+/** Le nom de ce PC : il s'affiche au moment de choisir une version. */
+function nommer(ensuite) {
+  const d = $('dialogue'), champ = h('input', { type: 'text', class: 'intitule', value: liaison.ici ?? '', maxlength: 30, placeholder: 'Ex. PC salon', 'aria-label': 'Nom de ce PC', autocomplete: 'off' });
+  d.oncancel = null;
+  if (d.open) d.close();
+  d.replaceChildren(h('form', { onsubmit: async e => {
+    e.preventDefault(); d.close();
+    await faire(async () => { liaison.ici = (await appeler('/api/nom', { nom: champ.value })).ici; });
+    ensuite?.();
+  } }, h('h2', {}, 'Nom de ce PC'), h('p', { class: 'discret' }, 'Pour le reconnaître quand tu synchronises. Chaque PC garde le sien.'), champ,
+    h('div', { class: 'choix' }, h('button', { type: 'button', class: 'bouton', onclick: () => d.close() }, 'Annuler'), h('button', { class: 'bouton principal' }, 'Enregistrer'))));
+  d.showModal();
+  champ.select();
+}
+
+/** Compare les deux PC, puis demande laquelle des deux versions garder. */
+async function synchroniser() {
+  if (!liaison.adresse) return relier();
+  dire('Je regarde l’autre PC…');
+  let v;
+  try { v = await appeler('/api/synchro'); }
+  catch (e) {
+    $('message').hidden = true;
+    if (await demander(e.message, [['Relier à nouveau', 'relier'], ['Fermer', null, true]])) relier();
+    return;
+  }
+  $('message').hidden = true;
+  const { ici, autre } = v;
+  liaison.nom = autre.nom;
+  dessinerPied();
+  if (ici.modifie === autre.modifie) { dire('Les deux PC ont déjà les mêmes comptes.'); return; }
+  const quand = d => new Date(d).getFullYear() < 2000 ? 'jamais modifié' : 'Modifié le ' + new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const d = $('dialogue'), recent = ici.modifie > autre.modifie ? ici : autre;
+  const garder = (choix, x) => async () => {
+    const perdue = choix === 'ici' ? autre : ici;
+    if (!x.operations && perdue.operations && !await demander('Cette version est vide. La garder viderait les comptes des deux PC.', [['Annuler', false, true], ['Vider les deux', true]])) return;
+    d.close();
+    faire(async () => { await appeler('/api/synchro', { garder: choix, ici: ici.modifie, autre: autre.modifie }); periode = null; dire('C’est synchronisé : les deux PC ont les mêmes comptes.'); });
+  };
+  const version = (choix, titre, x) => h('button', { class: 'version', onclick: garder(choix, x) },
+    h('strong', {}, x.nom), h('span', { class: 'discret' }, titre), x === recent && etiquette('La plus récente'),
+    h('span', {}, quand(x.modifie)), h('span', { class: 'discret' }, x.operations ? `${pluriel(x.operations, 'opération')}, jusqu’au ${jourCourt(x.derniere)}` : 'Aucune opération'));
+  d.oncancel = null;
+  d.replaceChildren(h('h2', {}, 'Quelle version garder ?'), h('p', { class: 'discret' }, 'Elle remplacera l’autre : ce qui a été changé seulement sur l’autre PC ne sera plus affiché.'),
+    h('div', { class: 'versions' }, version('ici', 'Ce PC', ici), version('autre', 'L’autre PC', autre)),
+    h('div', { class: 'choix' }, h('button', { class: 'lien', onclick: () => nommer(synchroniser) }, 'Renommer ce PC'), h('button', { class: 'bouton', onclick: () => d.close() }, 'Annuler')));
+  d.showModal();
+}
 
 /** Reprend les changements faits sur un autre appareil, sans gêner une saisie en cours. */
 async function actualiser() {
   if (document.hidden || $('dialogue').open || iaEnCours || reflechit || document.activeElement?.matches('input, select, textarea')) return;
   const avant = JSON.stringify(donnees);
-  const panne = liaison.panne;
-  try { donnees = await appeler('/api/donnees'); } catch { if (liaison.panne !== panne) dessiner(); return; }
-  if (JSON.stringify(donnees) !== avant || liaison.panne !== panne) dessiner();
+  try { donnees = await appeler('/api/donnees'); } catch { return; }
+  if (JSON.stringify(donnees) !== avant) dessiner();
 }
 
 // ───────── Infobulle ─────────
@@ -987,7 +1030,8 @@ function pagePrelevements() {
 const pageVide = () => [h('div', { class: 'vide' }, h('h2', {}, 'Ajoute ton premier relevé'),
   h('ol', {}, h('li', {}, 'Sur le site du Crédit Agricole, ouvre ton compte et clique sur « Télécharger ».'), h('li', {}, 'Choisis le format CSV et la période.'), h('li', {}, 'Dépose le fichier ici, ou utilise le bouton « Ajouter un relevé ».')),
   h('p', { class: 'discret' }, 'Tes données restent sur cet ordinateur.'),
-  !SUR_TELEPHONE && !liaison.adresse && h('button', { class: 'lien', onclick: relier }, 'Tes comptes sont sur un autre PC ? Relie-le'))];
+  !SUR_TELEPHONE && h('p', {}, 'Tes comptes sont déjà sur un autre PC ?'),
+  !SUR_TELEPHONE && h('button', { class: 'bouton principal', onclick: synchroniser }, liaison.adresse ? 'Synchroniser avec l’autre PC' : 'Relier à l’autre PC'))];
 
 function dessinerPied() {
   const c = donnees.comptes.filter(c => c.solde != null).map(c => h('span', {}, `${c.nom} : ${euros(c.solde)} au ${jourCourt(c.dateSolde)}`));
@@ -995,11 +1039,12 @@ function dessinerPied() {
   $('pied').replaceChildren(...[...c,
     ia.disponible ? h('label', {}, 'IA locale : ', h('select', { onchange: e => { ia.modele = e.target.value; faire(() => appeler('/api/ia/modele', { modele: ia.modele })); } }, ia.modeles.map(m => h('option', { value: m, selected: m === ia.modele }, m))))
       : h('span', {}, 'IA locale : Ollama n’est pas lancé ', h('button', { class: 'lien', onclick: chercherIA }, 'Réessayer')),
-    liaison.adresse && h('span', {}, liaison.panne ? 'PC principal introuvable ' : `Relié au PC ${liaison.adresse} `, h('button', { class: 'lien', onclick: () => faire(delier) }, 'Enlever le lien')),
-    !SUR_TELEPHONE && !liaison.adresse && h('button', { class: 'lien', onclick: () => faire(partager) }, 'Téléphones et autre PC'),
+    liaison.adresse && h('span', {}, `Relié à ${liaison.nom ?? liaison.adresse} `, h('button', { class: 'lien', onclick: () => faire(delier) }, 'Enlever le lien')),
+    !SUR_TELEPHONE && h('button', { class: 'lien', title: 'Changer le nom de ce PC', onclick: () => nommer() }, `Ce PC : ${liaison.ici ?? '…'} ✎`),
+    !SUR_TELEPHONE && h('button', { class: 'lien', onclick: () => faire(partager) }, 'Téléphones et autre PC'),
     !SUR_TELEPHONE && !liaison.adresse && h('button', { class: 'lien', onclick: relier }, 'Relier à un autre PC'),
     !SUR_TELEPHONE && donnees.operations.length > 0 && h('a', { class: 'lien', href: '/api/excel', download: '' }, 'Exporter vers Excel'),
-    !SUR_TELEPHONE && !liaison.adresse && donnees.operations.length > 0 && h('button', { class: 'lien', onclick: () => faire(async () => {
+    !SUR_TELEPHONE && donnees.operations.length > 0 && h('button', { class: 'lien', onclick: () => faire(async () => {
       if (await demander('Effacer toutes les opérations et tes classements de cette application ? C’est définitif.', [['Annuler', false, true], ['Tout effacer', true]])) { await appeler('/api/effacer', {}); periode = null; }
     }) }, 'Effacer mes données')].filter(Boolean));
 }
@@ -1044,7 +1089,7 @@ function dessiner() {
   $('onglets').replaceChildren(...ONGLETS.map(([cle, nom]) => h('button', { 'aria-current': onglet === cle ? 'page' : null, onclick: () => { if (cle === 'operations') Object.assign(filtres, { texte: '', categorie: '', genre: '' }); allerA(cle); } }, h('span', { class: 'picto', 'aria-hidden': 'true' }, PICTOS[cle]), nom)));
   $('periode').replaceChildren(...l.toReversed().map(m => h('option', { value: m }, nomMois(m))), ...(l.length > 1 ? [h('option', { value: 'tout' }, 'Toute la période')] : []));
   if (!vide) $('periode').value = periode;
-  $('page').replaceChildren(...(vide && liaison.panne ? pagePanne() : vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
+  $('page').replaceChildren(...(vide ? pageVide() : { apercu: pageApercu, compta: pageCompta, conseils: pageConseils, alertes: pageAlertes, budgets: pageBudgets, operations: pageOperations, projets: pageProjets, prelevements: pagePrelevements, perso: pagePerso }[onglet]()).filter(Boolean));
   dessinerPied();
   caleBarre();
 }
@@ -1075,8 +1120,10 @@ if (APERCU) {
   addEventListener('pagehide', () => navigator.sendBeacon('/api/fermeture'));
   setInterval(actualiser, 15000);
   addEventListener('visibilitychange', actualiser);
+  $('synchro').hidden = SUR_TELEPHONE;
+  $('synchro').addEventListener('click', synchroniser);
   faire(async () => {
-    if (!SUR_TELEPHONE) liaison.adresse = (await appeler('/api/liaison')).adresse;
+    if (!SUR_TELEPHONE) liaison = await appeler('/api/liaison');
     donnees = await appeler('/api/donnees');
   }).then(chercherIA);
 }

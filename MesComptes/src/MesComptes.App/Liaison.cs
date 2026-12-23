@@ -1,33 +1,34 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 
 namespace MesComptes.App;
 
 /// <summary>
-/// Ce PC relié à un autre : la fenêtre reste ici, les comptes viennent du PC principal par son partage wifi.
-/// Le certificat du PC principal est vérifié à chaque connexion. Les données déjà présentes ici ne sont pas touchées.
+/// Ce PC relié à un autre par le partage wifi de celui-ci. Chacun garde ses comptes ; une synchronisation copie
+/// ceux que l'utilisateur choisit. Le certificat de l'autre PC est vérifié à chaque connexion.
 /// </summary>
 public sealed class Liaison
 {
     public sealed record Trouve(string Adresse, string Empreinte);
-    private sealed record Lien(string Adresse, string Certificat, string Jeton);
-
-    private static readonly HashSet<string> Statiques = ["/", "/app.js", "/style.css", "/icone.svg"];
+    /// <param name="Modifie">Dernière modification des comptes (heure universelle).</param>
+    public sealed record Version(string Nom, DateTime Modifie, int Operations, DateOnly? Derniere);
+    public sealed record Copie(string Donnees, DateTime Attendue);
+    private sealed record Lien(string Adresse, string Certificat, string Jeton, string? Nom = null);
 
     private readonly string _fichier;
     private readonly Func<IEnumerable<IPAddress>> _voisins;
     private readonly SemaphoreSlim _recherche = new(1, 1);
     private Lien? _lien;
     private HttpClient? _http;
-    private DateTime _derniereRecherche, _enPanneJusque;
+    private DateTime _derniereRecherche;
 
-    /// <param name="voisins">Où chercher le PC principal ; par défaut, les adresses voisines sur le réseau.</param>
+    /// <param name="voisins">Où chercher l'autre PC ; par défaut, les adresses voisines sur le réseau.</param>
     public Liaison(string dossier, Func<IEnumerable<IPAddress>>? voisins = null)
     {
         _fichier = Path.Combine(dossier, "liaison.json");
@@ -38,8 +39,10 @@ public sealed class Liaison
     }
 
     public string? Adresse => _lien?.Adresse;
+    /// <summary>Le nom de l'autre PC, connu après une première synchronisation.</summary>
+    public string? Nom => _lien?.Nom;
 
-    /// <summary>Le PC principal à l'adresse donnée, ou ceux trouvés sur le wifi si elle est vide.</summary>
+    /// <summary>L'autre PC à l'adresse donnée, ou ceux trouvés sur le wifi si elle est vide.</summary>
     public async Task<IReadOnlyList<Trouve>> ChercherAsync(string? adresse)
     {
         var cibles = string.IsNullOrWhiteSpace(adresse)
@@ -49,7 +52,7 @@ public sealed class Liaison
         return trouves.Select(t => new Trouve(t.Ou.ToString(), AccesTelephone.EmpreinteCourte(t.Certificat))).ToList();
     }
 
-    /// <param name="empreinte">Celle que l'utilisateur a comparée avec l'écran du PC principal.</param>
+    /// <param name="empreinte">Celle que l'utilisateur a comparée avec l'écran de l'autre PC.</param>
     public async Task RelierAsync(string adresse, string empreinte, string code)
     {
         var ou = Lire(adresse);
@@ -62,7 +65,7 @@ public sealed class Liaison
         });
         HttpResponseMessage reponse;
         try { reponse = await http.PostAsync($"https://{ou}/appairage", new FormUrlEncodedContent([new("code", code)])); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new ArgumentException("Le PC principal ne répond pas."); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new ArgumentException("L'autre PC ne répond pas."); }
         using (reponse)
         {
             const string debut = Serveur.Cookie + "=";
@@ -73,7 +76,6 @@ public sealed class Liaison
         }
         _http?.Dispose();
         _http = Client(c => Hache(c) == _lien?.Certificat);
-        _enPanneJusque = default;
     }
 
     public void Quitter()
@@ -84,76 +86,47 @@ public sealed class Liaison
         File.Delete(_fichier);
     }
 
-    /// <returns>Faux si la demande doit être servie par ce PC.</returns>
-    public async Task<bool> RelayerAsync(HttpContext ctx)
+    public async Task<Version> VersionAsync()
     {
-        if (_lien is not { } lien || _http is not { } http) return false;
-        var chemin = ctx.Request.Path.Value ?? "";
-        var statique = Statiques.Contains(chemin);
-        if (!statique && !chemin.StartsWith("/api/", StringComparison.Ordinal)) return false;
-        if (chemin is "/api/presence" or "/api/fermeture" or "/api/liaison") return false;
-        if (chemin == "/api/effacer") { await Refuser(ctx, "Les comptes s'effacent seulement depuis le PC principal.", false); return true; }
-        if (statique && DateTime.UtcNow < _enPanneJusque) return false;
+        var version = await DemanderAsync<Version>(HttpMethod.Get, "/api/version", null);
+        if (_lien is { } lien && lien.Nom != version.Nom) Garder(lien with { Nom = version.Nom });
+        return version;
+    }
 
-        byte[]? corps = null;
-        if (ctx.Request.Method == "POST")
-        {
-            using var memoire = new MemoryStream();
-            await ctx.Request.Body.CopyToAsync(memoire, ctx.RequestAborted);
-            corps = memoire.ToArray();
-        }
+    /// <summary>Les comptes de l'autre PC, à condition qu'ils n'aient pas changé depuis la question posée.</summary>
+    public async Task<string> RecevoirAsync(DateTime attendue) =>
+        (await DemanderAsync<Copie>(HttpMethod.Get, $"/api/copie?attendue={Uri.EscapeDataString(attendue.ToString("O"))}", null)).Donnees;
+
+    public Task EnvoyerAsync(string donnees, DateTime attendue) =>
+        DemanderAsync<Version>(HttpMethod.Post, "/api/copie", new Copie(donnees, attendue));
+
+    private async Task<T> DemanderAsync<T>(HttpMethod methode, string chemin, object? corps)
+    {
+        if (_lien is not { } lien || _http is not { } http) throw new ArgumentException("Ce PC n'est relié à aucun autre.");
         for (var essai = 0; ; essai++)
         {
             try
             {
-                using var reponse = await EnvoyerAsync(http, lien, ctx, chemin, corps);
-                if (statique && (!reponse.IsSuccessStatusCode || reponse.Headers.Contains(Serveur.EnTetePageCode))) return false;
-                if (reponse.StatusCode == HttpStatusCode.Forbidden)
-                {
-                    await Refuser(ctx, "Le PC principal a changé de code. Relie ce PC à nouveau.", true);
-                    return true;
-                }
-                ctx.Response.StatusCode = (int)reponse.StatusCode;
-                ctx.Response.ContentType = reponse.Content.Headers.ContentType?.ToString();
-                if (reponse.Content.Headers.TryGetValues("Content-Disposition", out var nom)) ctx.Response.Headers.ContentDisposition = nom.ToArray();
-                await reponse.Content.CopyToAsync(ctx.Response.Body, ctx.RequestAborted);
-                return true;
+                using var demande = new HttpRequestMessage(methode, $"https://{lien.Adresse}{chemin}");
+                demande.Headers.Add("Cookie", $"{Serveur.Cookie}={lien.Jeton}");
+                demande.Headers.Add("X-MesComptes", "1");
+                if (corps is not null) demande.Content = JsonContent.Create(corps, corps.GetType());
+                using var delai = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                using var reponse = await http.SendAsync(demande, delai.Token);
+                if (reponse.StatusCode == HttpStatusCode.Forbidden) throw new ArgumentException("L'autre PC a changé de code. Relie-le à nouveau.");
+                if (reponse.StatusCode == HttpStatusCode.NotFound) throw new ArgumentException("L'autre PC a une ancienne version de Mes Comptes. Mets la même sur les deux.");
+                if (reponse.StatusCode == HttpStatusCode.Conflict) throw new ArgumentException("Les comptes ont changé entre-temps sur l'autre PC. Recommence.");
+                if (!reponse.IsSuccessStatusCode) throw new ArgumentException("L'autre PC n'a pas pu répondre. Rien n'a été changé ici.");
+                return await reponse.Content.ReadFromJsonAsync<T>(delai.Token) ?? throw new ArgumentException("Réponse vide de l'autre PC.");
             }
-            catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or ObjectDisposedException && !ctx.Response.HasStarted)
+            catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or ObjectDisposedException)
             {
-                if (ctx.RequestAborted.IsCancellationRequested) return true;
-                // La box a pu donner une autre adresse au PC principal : on le reconnaît à son certificat.
-                // Une modification n'est pas renvoyée d'elle-même : elle a pu arriver.
-                if (essai == 0 && await RetrouverAsync(lien) is { } nouveau && corps is null) { lien = nouveau; continue; }
-                _enPanneJusque = DateTime.UtcNow.AddSeconds(5);
-                if (statique) return false;
-                await Refuser(ctx, "Le PC principal ne répond pas. Vérifie qu'il est allumé, sur le même wifi, avec Mes Comptes ouvert.", true);
-                return true;
+                // La box a pu donner une autre adresse à l'autre PC : on le reconnaît à son certificat.
+                // Un envoi n'est pas répété de lui-même : il a pu arriver.
+                if (essai == 0 && methode == HttpMethod.Get && await RetrouverAsync(lien) is { } nouveau) { lien = nouveau; continue; }
+                throw new ArgumentException("L'autre PC ne répond pas. Vérifie qu'il est allumé, sur le même wifi, avec Mes Comptes ouvert et le partage activé.");
             }
         }
-    }
-
-    private static async Task<HttpResponseMessage> EnvoyerAsync(HttpClient http, Lien lien, HttpContext ctx, string chemin, byte[]? corps)
-    {
-        using var demande = new HttpRequestMessage(new HttpMethod(ctx.Request.Method), $"https://{lien.Adresse}{chemin}{ctx.Request.QueryString}");
-        demande.Headers.Add("Cookie", $"{Serveur.Cookie}={lien.Jeton}");
-        demande.Headers.Add("X-MesComptes", "1");
-        if (corps is not null)
-        {
-            demande.Content = new ByteArrayContent(corps);
-            if (ctx.Request.ContentType is { } type) demande.Content.Headers.TryAddWithoutValidation("Content-Type", type);
-        }
-        // L'IA peut réfléchir plusieurs minutes ; le reste est immédiat.
-        var longue = corps is not null && (chemin.StartsWith("/api/ia", StringComparison.Ordinal) || chemin == "/api/question");
-        using var delai = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-        delai.CancelAfter(longue ? TimeSpan.FromMinutes(10) : TimeSpan.FromSeconds(20));
-        return await http.SendAsync(demande, HttpCompletionOption.ResponseContentRead, delai.Token);
-    }
-
-    private static Task Refuser(HttpContext ctx, string erreur, bool panne)
-    {
-        ctx.Response.StatusCode = panne ? 502 : 403;
-        return ctx.Response.WriteAsJsonAsync(new { erreur, panne });
     }
 
     private async Task<Lien?> RetrouverAsync(Lien perdu)
@@ -163,7 +136,7 @@ public sealed class Liaison
         {
             if (_lien is null) return null;
             if (_lien.Adresse != perdu.Adresse) return _lien; // déjà retrouvé par une autre demande
-            if (DateTime.UtcNow - _derniereRecherche < TimeSpan.FromSeconds(30)) return null;
+            if (DateTime.UtcNow - _derniereRecherche < TimeSpan.FromSeconds(5)) return null;
             _derniereRecherche = DateTime.UtcNow;
             var port = IPEndPoint.Parse(perdu.Adresse).Port;
             foreach (var (ou, certificat) in await SonderAsync(_voisins().Select(ip => new IPEndPoint(ip, port))))
@@ -195,7 +168,7 @@ public sealed class Liaison
     {
         var a = adresse.Trim().Replace("https://", "", StringComparison.OrdinalIgnoreCase).TrimEnd('/');
         if (!IPEndPoint.TryParse(a, out var ou) || ou.AddressFamily != AddressFamily.InterNetwork || !AccesTelephone.EstLocale(ou.Address))
-            throw new ArgumentException("Adresse invalide. Recopie celle du PC principal, par exemple 192.168.1.20:5443.");
+            throw new ArgumentException("Adresse invalide. Recopie celle de l'autre PC, par exemple 192.168.1.20:5443.");
         return ou.Port == 0 ? new IPEndPoint(ou.Address, AccesTelephone.PortParDefaut) : ou;
     }
 

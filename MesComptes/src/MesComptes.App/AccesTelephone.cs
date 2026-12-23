@@ -22,7 +22,7 @@ public sealed class AccesTelephone : IAsyncDisposable
     internal static string EmpreinteCourte(byte[] certificat) =>
         string.Join(" ", Convert.ToHexString(SHA256.HashData(certificat))[..16].Chunk(4).Select(c => new string(c)));
 
-    private sealed record Reglage(bool Actif, string Code, string Jeton, string Certificat);
+    private sealed record Reglage(bool Actif, string Code, string Jeton, string Certificat, string? Nom = null);
 
     private readonly string _fichier;
     private readonly Depot _depot;
@@ -47,6 +47,17 @@ public sealed class AccesTelephone : IAsyncDisposable
 
     public bool Actif => _serveur is not null;
     public string Code => _reglage.Code;
+
+    /// <summary>Le nom de ce PC, à défaut celui que Windows lui donne. Il reste ici quand les comptes sont synchronisés.</summary>
+    public string Nom => _reglage.Nom ?? Environment.MachineName;
+
+    public void Nommer(string nom)
+    {
+        nom = Core.Modele.Texte.Aplatir(nom);
+        if (nom.Length > 30) throw new ArgumentException("Donne un nom de 30 caractères au plus.");
+        Enregistrer(_reglage with { Nom = nom.Length > 0 ? nom : null });
+    }
+
     public string Jeton => _reglage.Jeton;
     public int Port => _serveur is null ? _port : new Uri(_serveur.Urls.First().Replace("0.0.0.0", "127.0.0.1")).Port;
     public string Empreinte { get; private set; } = "";

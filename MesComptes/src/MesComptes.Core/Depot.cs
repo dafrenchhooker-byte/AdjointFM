@@ -28,6 +28,8 @@ public sealed class Donnees
     public Dictionary<string, string> Couleurs { get; set; } = [];
     /// <summary>Argent reçu fin du mois d'avant, saisi à la main quand ce relevé manque (« 2026-11 » → montant).</summary>
     public Dictionary<string, decimal> Reports { get; set; } = [];
+    /// <summary>Dernier changement fait par l'utilisateur (heure universelle), pour comparer deux PC.</summary>
+    public DateTime? Modifie { get; set; }
 }
 
 public sealed record BilanImport(string Fichier, int Lues, int Nouvelles, IReadOnlyList<string> Avertissements, string? Erreur = null);
@@ -111,6 +113,7 @@ public sealed class Depot
         Donnees = File.Exists(chemin)
             ? JsonSerializer.Deserialize<Donnees>(File.ReadAllText(chemin), Json) ?? new()
             : new();
+        Donnees.Modifie ??= File.Exists(chemin) ? File.GetLastWriteTimeUtc(chemin) : DateTime.UnixEpoch;
         Reclasser(); // une nouvelle version de l'application apporte de nouvelles règles
     }
 
@@ -173,6 +176,30 @@ public sealed class Depot
         File.Delete(_chemin + ".bak");
     }
 
+    public string Copier() => JsonSerializer.Serialize(Donnees, Json);
+
+    /// <summary>
+    /// Remplace tout par les comptes d'un autre PC. Ceux d'ici sont gardés à côté (les cinq dernières fois).
+    /// Le réglage de l'IA reste celui de ce PC.
+    /// </summary>
+    public void Remplacer(string copie)
+    {
+        Donnees recues;
+        try { recues = JsonSerializer.Deserialize<Donnees>(copie, Json) ?? throw new JsonException(); }
+        catch (JsonException) { throw new ArgumentException("Les comptes reçus sont illisibles. Rien n'a été changé."); }
+        if (File.Exists(_chemin))
+        {
+            var debut = Path.ChangeExtension(Path.GetFullPath(_chemin), null) + ".avant-synchro-";
+            File.Copy(_chemin, $"{debut}{DateTime.Now:yyyyMMdd-HHmmss-fff}.json", overwrite: true);
+            foreach (var vieux in Directory.GetFiles(Path.GetDirectoryName(debut)!, Path.GetFileName(debut) + "*.json").OrderDescending().Skip(5)) File.Delete(vieux);
+        }
+        recues.Ollama = Donnees.Ollama;
+        recues.Modifie ??= DateTime.UtcNow;
+        Donnees = recues;
+        Reclasser();
+        Enregistrer(dater: false); // même date des deux côtés : les deux PC sont à jour
+    }
+
     private void Reclasser()
     {
         LecteurLibelle.Harmoniser(Donnees.Operations);
@@ -180,8 +207,10 @@ public sealed class Depot
     }
 
     /// <summary>Écrit à côté puis remplace : une coupure en plein enregistrement ne perd rien.</summary>
-    public void Enregistrer()
+    /// <param name="dater">Faux si les comptes eux-mêmes n'ont pas changé.</param>
+    public void Enregistrer(bool dater = true)
     {
+        if (dater) Donnees.Modifie = DateTime.UtcNow;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_chemin))!);
         var temporaire = _chemin + ".tmp";
         File.WriteAllText(temporaire, JsonSerializer.Serialize(Donnees, Json));

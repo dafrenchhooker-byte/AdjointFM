@@ -252,59 +252,81 @@ public class TelephoneTests : IDisposable
     }
 
     [Fact]
-    public async Task Un_autre_PC_se_relie_modifie_et_retrouve_ses_comptes()
+    public async Task Deux_PC_se_synchronisent_dans_le_sens_choisi()
     {
-        var principal = Exemples.DepotRempli(_dossier);
-        await using var acces = new AccesTelephone(_dossier.Chemin, principal, new object(), port: 0);
+        var premier = Exemples.DepotRempli(_dossier);
+        await using var acces = new AccesTelephone(_dossier.Chemin, premier, new object(), port: 0);
         await acces.ActiverAsync();
         using var ailleurs = new DossierTemporaire();
+        var second = new Depot(ailleurs.Fichier("donnees.json"));
+        second.Donnees.Ollama.Modele = "a-moi";
         var liaison = new Liaison(ailleurs.Chemin, () => [IPAddress.Loopback]);
-        await using var autre = Serveur.Creer(new Depot(ailleurs.Fichier("donnees.json")), "cle", false, liaison: liaison);
+        await using var sien = new AccesTelephone(ailleurs.Chemin, second, new object());
+        await using var autre = Serveur.Creer(second, "cle", false, partage: sien, liaison: liaison);
         await autre.StartAsync();
         using var fenetre = new HttpClient { BaseAddress = new Uri(autre.Urls.First()) };
         await fenetre.GetAsync("/?cle=cle");
         fenetre.DefaultRequestHeaders.Add("X-MesComptes", "1");
-        async Task<int> Nombre() => (await fenetre.GetFromJsonAsync<JsonObject>("/api/donnees"))!["operations"]!.AsArray().Count;
-        Assert.Equal(0, await Nombre());
+        Assert.Equal(HttpStatusCode.BadRequest, (await fenetre.GetAsync("/api/synchro")).StatusCode);
 
         var pc = Assert.Single(await liaison.ChercherAsync($"127.0.0.1:{acces.Port}"));
         Assert.Equal(acces.Empreinte, pc.Empreinte);
         await Assert.ThrowsAsync<ArgumentException>(() => liaison.RelierAsync(pc.Adresse, "0000 0000 0000 0000", acces.Code));
         await Assert.ThrowsAsync<ArgumentException>(() => liaison.RelierAsync(pc.Adresse, pc.Empreinte, "faux"));
         await Assert.ThrowsAsync<ArgumentException>(() => liaison.ChercherAsync("8.8.8.8"));
-        Assert.Equal(0, await Nombre());
         await liaison.RelierAsync(pc.Adresse, pc.Empreinte, acces.Code);
+        Assert.Empty(second.Donnees.Operations); // relier ne change rien
 
-        Assert.Equal(74, await Nombre());
-        Assert.True((await fenetre.PostAsJsonAsync("/api/budget", new { categorie = "Courses", montant = 500 })).IsSuccessStatusCode);
-        Assert.Equal(500, principal.Donnees.Budgets["Courses"]);
-        Assert.Equal(HttpStatusCode.Forbidden, (await fenetre.PostAsJsonAsync("/api/effacer", new { })).StatusCode);
-        Assert.Equal(74, principal.Donnees.Operations.Count);
+        async Task<HttpStatusCode> Garder(string choix, JsonObject v) => (await fenetre.PostAsJsonAsync("/api/synchro",
+            new { garder = choix, ici = (string?)v["ici"]!["modifie"], autre = (string?)v["autre"]!["modifie"] })).StatusCode;
+        async Task<JsonObject> Versions() => (await fenetre.GetFromJsonAsync<JsonObject>("/api/synchro"))!;
 
-        acces.Renouveler();
-        Assert.Equal(HttpStatusCode.BadGateway, (await fenetre.GetAsync("/api/donnees")).StatusCode);
-        Assert.Contains("app.js", await fenetre.GetStringAsync("/"));
-        liaison.Quitter();
-        Assert.Equal(0, await Nombre());
+        acces.Nommer("  PC   salon ");
+        await fenetre.PostAsJsonAsync("/api/nom", new { nom = "PC chambre" });
+        Assert.Throws<ArgumentException>(() => sien.Nommer(new string('x', 31)));
+        Assert.Equal(HttpStatusCode.OK, await Garder("autre", await Versions()));
+        Assert.Equal(74, second.Donnees.Operations.Count);
+        Assert.Equal("a-moi", second.Donnees.Ollama.Modele);
+        var v = await Versions();
+        Assert.Equal((string?)v["ici"]!["modifie"], (string?)v["autre"]!["modifie"]);
+
+        // Chaque PC garde son nom, même après synchronisation et redémarrage.
+        Assert.Equal(("PC chambre", "PC salon"), ((string?)v["ici"]!["nom"], (string?)v["autre"]!["nom"]));
+        Assert.Equal("PC chambre", new AccesTelephone(ailleurs.Chemin, second, new object()).Nom);
+        Assert.Equal("PC salon", new Liaison(ailleurs.Chemin).Nom);
+
+        // Un changement ici part vers l'autre, dont la version d'avant est sauvegardée.
+        second.Budget("Courses", 500);
+        v = await Versions();
+        Assert.Equal(HttpStatusCode.OK, await Garder("ici", v));
+        Assert.Equal(500, premier.Donnees.Budgets["Courses"]);
+        Assert.Single(Directory.GetFiles(_dossier.Chemin, "donnees.avant-synchro-*.json"));
+        Assert.Equal(500, new Depot(_dossier.Fichier("donnees.json")).Donnees.Budgets["Courses"]);
+
+        // Si un des deux change après la question, rien n'est écrasé.
+        v = await Versions();
+        premier.Budget("Courses", 600);
+        Assert.Equal(HttpStatusCode.BadRequest, await Garder("ici", v));
+        Assert.Equal(HttpStatusCode.BadRequest, await Garder("autre", v));
+        Assert.Equal((600m, 500m), (premier.Donnees.Budgets["Courses"], second.Donnees.Budgets["Courses"]));
+
+        await acces.DesactiverAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await fenetre.GetAsync("/api/synchro")).StatusCode);
+        Assert.Equal(74, (await fenetre.GetFromJsonAsync<JsonObject>("/api/donnees"))!["operations"]!.AsArray().Count); // les comptes restent là
     }
 
     [Fact]
-    public async Task Le_PC_principal_est_retrouve_quand_son_adresse_change()
+    public async Task L_autre_PC_est_retrouve_quand_son_adresse_change()
     {
         await using var acces = new AccesTelephone(_dossier.Chemin, Exemples.DepotRempli(_dossier), new object(), port: 0);
         await acces.ActiverAsync();
         using var ailleurs = new DossierTemporaire();
-        var premiere = new Liaison(ailleurs.Chemin);
-        await premiere.RelierAsync($"127.0.0.1:{acces.Port}", acces.Empreinte, acces.Code);
+        await new Liaison(ailleurs.Chemin).RelierAsync($"127.0.0.1:{acces.Port}", acces.Empreinte, acces.Code);
         var fichier = ailleurs.Fichier("liaison.json");
         File.WriteAllText(fichier, File.ReadAllText(fichier).Replace("127.0.0.1", "169.254.1.1"));
 
         var liaison = new Liaison(ailleurs.Chemin, () => [IPAddress.Loopback]);
-        await using var autre = Serveur.Creer(new Depot(ailleurs.Fichier("donnees.json")), "cle", false, liaison: liaison);
-        await autre.StartAsync();
-        using var fenetre = new HttpClient { BaseAddress = new Uri(autre.Urls.First()) };
-        await fenetre.GetAsync("/?cle=cle");
-        Assert.Equal(74, (await fenetre.GetFromJsonAsync<JsonObject>("/api/donnees"))!["operations"]!.AsArray().Count);
+        Assert.Equal(74, (await liaison.VersionAsync()).Operations);
         Assert.Equal($"127.0.0.1:{acces.Port}", liaison.Adresse);
     }
 

@@ -27,17 +27,19 @@ public sealed record DemandeQuestion(List<Message> Messages);
 
 public sealed record DemandeTelephones(string Action);
 public sealed record DemandeLiaison(string Action, string? Adresse, string? Empreinte, string? Code);
+public sealed record DemandeNom(string Nom);
+/// <param name="Garder">« ici » ou « autre ».</param>
+public sealed record DemandeSynchro(string Garder, DateTime Ici, DateTime Autre);
 
 public static class Serveur
 {
     internal const string Cookie = "mescomptes";
-    internal const string EnTetePageCode = "X-MesComptes-Code";
 
     /// <param name="cle">Secret tiré au hasard à chaque lancement : sans lui, aucune page web ne peut lire les comptes.</param>
     /// <param name="arretAutomatique">S'arrêter quand la fenêtre est fermée.</param>
     /// <param name="telephone">Non nul : ce serveur est celui du wifi, pour les téléphones.</param>
     /// <param name="partage">Sur le serveur du PC : le partage à piloter depuis la fenêtre.</param>
-    /// <param name="liaison">Sur le serveur du PC : le lien vers un autre PC qui garde les comptes.</param>
+    /// <param name="liaison">Sur le serveur du PC : le lien vers un autre PC, pour synchroniser.</param>
     public static WebApplication Creer(Depot depot, string cle, bool arretAutomatique, HttpMessageHandler? ollama = null,
         object? verrouCommun = null, AccesTelephone? telephone = null, X509Certificate2? certificat = null, int port = 0,
         AccesTelephone? partage = null, Liaison? liaison = null)
@@ -82,7 +84,6 @@ public static class Serveur
                 ctx.Response.StatusCode = 403;
                 return;
             }
-            if (liaison is not null && await liaison.RelayerAsync(ctx)) return;
             try { await suite(ctx); }
             catch (ArgumentException e)
             {
@@ -101,6 +102,7 @@ public static class Serveur
         if (partage is not null)
         {
             object Etat() => new { actif = partage.Actif, code = partage.Actif ? partage.Code : null, empreinte = partage.Empreinte, adresses = partage.Actif ? partage.Adresses() : [] };
+            app.MapPost("/api/nom", (DemandeNom d) => { partage.Nommer(d.Nom); return Results.Json(new { ici = partage.Nom }); });
             app.MapGet("/api/telephones", () => Results.Json(Etat()));
             app.MapPost("/api/telephones", async (DemandeTelephones d) =>
             {
@@ -117,7 +119,7 @@ public static class Serveur
 
         if (liaison is not null)
         {
-            app.MapGet("/api/liaison", () => Results.Json(new { adresse = liaison.Adresse }));
+            app.MapGet("/api/liaison", () => Results.Json(new { adresse = liaison.Adresse, nom = liaison.Nom, ici = partage?.Nom }));
             app.MapPost("/api/liaison", async (DemandeLiaison d) =>
             {
                 if (d.Action == "chercher") return Results.Json(new { trouves = await liaison.ChercherAsync(d.Adresse) });
@@ -125,11 +127,64 @@ public static class Serveur
                 {
                     if (partage is { Actif: true } && partage.Empreinte == d.Empreinte) throw new ArgumentException("C'est ce PC. Indique l'adresse de l'autre.");
                     await liaison.RelierAsync(d.Adresse ?? "", d.Empreinte ?? "", d.Code ?? "");
-                    // Un PC relié ne partage plus ses propres comptes : on ne saurait plus lesquels on regarde.
-                    if (partage is { Actif: true }) await partage.DesactiverAsync();
                 }
                 else if (d.Action == "quitter") liaison.Quitter();
-                return Results.Json(new { adresse = liaison.Adresse });
+                return Results.Json(new { adresse = liaison.Adresse, nom = liaison.Nom, ici = partage?.Nom });
+            });
+
+            app.MapGet("/api/synchro", async () => { var autre = await liaison.VersionAsync(); return Results.Json(new { ici = VersionIci(), autre }); });
+            app.MapPost("/api/synchro", async (DemandeSynchro d) =>
+            {
+                const string change = "Les comptes ont changé entre-temps sur ce PC. Recommence.";
+                if (d.Garder == "autre")
+                {
+                    var recue = await liaison.RecevoirAsync(d.Autre);
+                    lock (verrou)
+                    {
+                        if (depot.Donnees.Modifie != d.Ici.ToUniversalTime()) throw new ArgumentException(change);
+                        depot.Remplacer(recue);
+                    }
+                }
+                else if (d.Garder == "ici")
+                {
+                    string copie;
+                    lock (verrou)
+                    {
+                        if (depot.Donnees.Modifie != d.Ici.ToUniversalTime()) throw new ArgumentException(change);
+                        copie = depot.Copier();
+                    }
+                    await liaison.EnvoyerAsync(copie, d.Autre);
+                }
+                else throw new ArgumentException("Choisis la version à garder.");
+                lock (verrou) return Results.Json(new { donnees = Vue(depot) });
+            });
+        }
+
+        Liaison.Version VersionIci()
+        {
+            lock (verrou)
+            {
+                var ops = depot.Donnees.Operations;
+                return new((partage ?? telephone)?.Nom ?? Environment.MachineName, depot.Donnees.Modifie!.Value, ops.Count, ops.Count > 0 ? ops.Max(o => o.Date) : null);
+            }
+        }
+
+        if (telephone is not null)
+        {
+            // Pour l'autre PC. La date vérifie que la version copiée ou remplacée est bien celle montrée à l'utilisateur.
+            app.MapGet("/api/version", () => Results.Json(VersionIci()));
+            app.MapGet("/api/copie", (DateTime attendue) =>
+            {
+                lock (verrou) return depot.Donnees.Modifie == attendue.ToUniversalTime() ? Results.Json(new Liaison.Copie(depot.Copier(), attendue)) : Results.Conflict();
+            });
+            app.MapPost("/api/copie", (Liaison.Copie c) =>
+            {
+                lock (verrou)
+                {
+                    if (depot.Donnees.Modifie != c.Attendue.ToUniversalTime()) return Results.Conflict();
+                    depot.Remplacer(c.Donnees);
+                }
+                return Results.Json(VersionIci());
             });
         }
 
@@ -230,7 +285,7 @@ public static class Serveur
 
         app.MapPost("/api/ia/modele", (DemandeModele d) =>
         {
-            lock (verrou) { depot.Donnees.Ollama.Modele = d.Modele; depot.Enregistrer(); }
+            lock (verrou) { depot.Donnees.Ollama.Modele = d.Modele; depot.Enregistrer(dater: false); }
             return Results.Ok();
         });
 
@@ -307,7 +362,6 @@ public static class Serveur
     private static Task PageCode(HttpContext ctx, string erreur)
     {
         ctx.Response.ContentType = "text/html; charset=utf-8";
-        ctx.Response.Headers[EnTetePageCode] = "1";
         return ctx.Response.WriteAsync("""
             <!DOCTYPE html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mes Comptes</title>
             <style>body{font:17px system-ui,sans-serif;max-width:320px;margin:15vh auto;padding:0 20px;text-align:center;color-scheme:light dark}
