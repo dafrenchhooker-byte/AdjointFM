@@ -85,7 +85,9 @@ public static class ClasseurExcel
         feuille.Cell(1, 2).Value = "Type";
         feuille.Cell(1, 3).Value = "Déplacement";
         var ligne = 2;
-        foreach (var c in toutes)
+        // Dans l'ordre alphabétique : cette feuille remplit la liste déroulante des opérations.
+        var ordre = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), ignoreCase: true);
+        foreach (var c in toutes.OrderBy(c => c.Parent ?? c.Nom, ordre).ThenBy(c => c.Parent is not null).ThenBy(c => c.Nom, ordre))
         {
             feuille.Cell(ligne, 1).Value = c.Nom;
             feuille.Cell(ligne, 2).Value = c.Type switch { TypeCategorie.Revenu => "Revenu", TypeCategorie.Interne => "Interne", _ => "Dépense" };

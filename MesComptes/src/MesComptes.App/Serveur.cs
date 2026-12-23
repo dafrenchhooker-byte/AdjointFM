@@ -16,10 +16,13 @@ using Microsoft.Extensions.Logging;
 namespace MesComptes.App;
 
 public sealed record DemandeClasser(string Id, string Categorie, bool MemeCommercant);
-public sealed record DemandeDetail(string Id, bool? Pro, string? Note, bool? Regret, string? Projet, string? ComptePour);
+public sealed record DemandeDetail(string Id, bool? Valide, bool? Pro, string? Note, bool? Regret, string? Projet, string? ComptePour);
 public sealed record DemandeReport(string Mois, decimal Montant);
 public sealed record DemandeBudget(string Categorie, decimal Montant);
-public sealed record DemandeCategorie(string Nom, Nature Nature, bool Supprimer);
+/// <param name="Action">« ajouter », « modifier » ou « supprimer ».</param>
+/// <param name="Ancien">Le nom complet de la catégorie à modifier ou supprimer.</param>
+/// <param name="Budget">Montant prévu par mois, facultatif, à la création.</param>
+public sealed record DemandeCategorie(string Action, string? Nom, string? Ancien, string? Parent, TypeCategorie Type, Nature Nature, decimal Budget);
 public sealed record DemandeModele(string Modele);
 public sealed record DemandeObjectif(decimal Montant);
 public sealed record DemandeCouleur(string? Cle, string? Couleur);
@@ -215,6 +218,7 @@ public static class Serveur
             lock (verrou)
             {
                 var op = depot.Trouver(d.Id);
+                if (d.Valide is { } valide) op.Valide = valide;
                 if (d.Pro is { } pro) op.Pro = pro;
                 if (d.Note is not null) op.Note = d.Note.Trim() is { Length: > 0 } note ? note : null;
                 if (d.Regret is { } regret) op.Regret = regret;
@@ -231,9 +235,15 @@ public static class Serveur
         {
             lock (verrou)
             {
-                if (d.Supprimer) depot.SupprimerCategorie(d.Nom);
-                else depot.AjouterCategorie(d.Nom, d.Nature);
-                return Results.Json(new { donnees = Vue(depot) });
+                string? nom = null;
+                if (d.Action == "supprimer") depot.SupprimerCategorie(d.Ancien ?? "");
+                else if (d.Action == "modifier") nom = depot.ModifierCategorie(d.Ancien ?? "", d.Nom ?? "", d.Type, d.Nature);
+                else
+                {
+                    nom = depot.AjouterCategorie(d.Nom ?? "", d.Type, d.Nature, d.Parent);
+                    if (d.Budget > 0) depot.Budget(nom, d.Budget);
+                }
+                return Results.Json(new { nom, donnees = Vue(depot) });
             }
         });
 
@@ -393,9 +403,9 @@ public static class Serveur
             o.Id, date = o.Date.ToString("yyyy-MM-dd"), achat = o.DateAchat.ToString("yyyy-MM-dd"), o.Compte, o.Montant,
             o.Lu.Enseigne, o.Lu.Motif, moyen = o.Lu.Moyen.ToString(), // Un chèque ne dit pas à qui il va : chacun se classe seul.
             commercant = o.Lu.Cle.Length > 0 ? $"{o.Lu.Cle}|{(o.Montant > 0 ? "+" : "-")}" : o.Id,
-            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Pro, o.Note, o.Regret, o.Projet, o.MoisSuivant,
+            libelle = Texte.Aplatir(o.Libelle), o.Categorie, source = o.Source.ToString(), o.Valide, o.Pro, o.Note, o.Regret, o.Projet, o.MoisSuivant,
         }).ToList(),
-        categories = depot.ToutesCategories.Select(c => new { c.Nom, type = c.Type.ToString(), nature = c.Nature.ToString(), perso = depot.Donnees.MesCategories.Contains(c) }).ToList(),
+        categories = depot.ToutesCategories.Select(c => new { c.Nom, c.Parent, type = c.Type.ToString(), nature = c.Nature.ToString(), perso = depot.Donnees.MesCategories.Contains(c) }).ToList(),
         budgets = depot.Donnees.Budgets.Select(b => new { categorie = b.Key, montant = b.Value }).ToList(),
         alertes = Alertes.Calculer(depot.Donnees.Operations, depot.ToutesCategories, depot.Donnees.Budgets),
         comptes = depot.Donnees.Comptes.Select(c => new { c.Nom, c.Solde, dateSolde = c.DateSolde?.ToString("yyyy-MM-dd") }).ToList(),

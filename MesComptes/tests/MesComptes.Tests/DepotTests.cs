@@ -169,10 +169,10 @@ public class SuiviTests : IDisposable
     {
         var depot = Exemples.DepotRempli(_dossier);
         var lidl = depot.Donnees.Operations.First(o => o.Lu.Cle == "LIDL");
-        depot.AjouterCategorie("Animaux", Nature.Courante);
+        depot.AjouterCategorie("Animaux", TypeCategorie.Depense, Nature.Courante);
         depot.Classer(lidl.Id, "Animaux", memeCommercant: true);
         depot.Budget("Animaux", 100);
-        Assert.Throws<ArgumentException>(() => depot.AjouterCategorie("courses", Nature.Courante));
+        Assert.Throws<ArgumentException>(() => depot.AjouterCategorie("courses", TypeCategorie.Depense, Nature.Courante));
         Assert.Throws<ArgumentException>(() => depot.Budget("Virements internes", 100));
         Assert.Throws<ArgumentException>(() => depot.SupprimerCategorie("Courses"));
 

@@ -13,7 +13,7 @@
     <h1><img src="icone.svg" alt="" width="30" height="30">Mes Comptes</h1>
     <nav id="onglets" aria-label="Pages"></nav>
     <div class="actions">
-      <select id="periode" aria-label="Période"></select>
+      <div class="mois"><button class="bouton" id="avant" aria-label="Mois d’avant" title="Mois d’avant" hidden>‹</button><select id="periode" aria-label="Période"></select><button class="bouton" id="apres" aria-label="Mois d’après" title="Mois d’après" hidden>›</button></div>
       <button class="bouton" id="synchro" hidden>🔄 Synchroniser</button>
       <label class="bouton principal" id="importer">Ajouter un relevé<input type="file" id="fichiers" accept=".csv,.xlsx,.ofx" multiple></label>
     </div>

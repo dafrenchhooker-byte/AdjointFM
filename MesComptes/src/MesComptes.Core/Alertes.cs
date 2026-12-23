@@ -39,7 +39,7 @@ public static partial class Alertes
                 $"{g.Count()} paiements de {Euros(-g.Key.Montant)} le {g.Key.Date:dd/MM}. Vérifie que ce n'est pas un double débit.", -g.Key.Montant * (g.Count() - 1), g.First().Lu.Enseigne));
 
         // ── Prélèvements qui augmentent ──
-        foreach (var g in depenses.Where(o => o.Lu.Moyen is Moyen.Prelevement or Moyen.Pret || o.Categorie == "Abonnements").GroupBy(o => o.Lu.Cle).Where(g => g.Key.Length > 0))
+        foreach (var g in depenses.Where(o => o.Lu.Moyen is Moyen.Prelevement or Moyen.Pret || Categorie.Contient("Abonnements", o.Categorie)).GroupBy(o => o.Lu.Cle).Where(g => g.Key.Length > 0))
         {
             var parMois = g.GroupBy(Mois).OrderBy(m => m.Key).Select(m => (Mois: m.Key, Total: -m.Sum(o => o.Montant), Nombre: m.Count(), Op: m.First())).ToList();
             for (var i = 1; i < parMois.Count; i++)
@@ -53,7 +53,7 @@ public static partial class Alertes
         }
 
         // ── Dépense très au-dessus de l'habitude ──
-        foreach (var g in depenses.Where(o => Cat(o)?.Nature is Nature.Courante or Nature.Plaisir && o.Categorie != "Courses").GroupBy(o => o.Categorie!).Where(g => g.Count() >= 5))
+        foreach (var g in depenses.Where(o => Cat(o)?.Nature is Nature.Courante or Nature.Plaisir && !Categorie.Contient("Courses", o.Categorie)).GroupBy(o => Categorie.Principale(o.Categorie)).Where(g => g.Count() >= 5))
         {
             var habituel = Mediane(g.Select(o => -o.Montant));
             foreach (var o in g.Where(o => -o.Montant >= 100 && -o.Montant > habituel * 3))
@@ -70,14 +70,16 @@ public static partial class Alertes
         // ── Budgets et mois excessifs ──
         var mois = operations.Select(Mois).Distinct().Order().ToList();
         decimal Total(string m, string? categorie = null) =>
-            -operations.Where(o => Mois(o) == m && EstDepense(o) && (categorie is null || o.Categorie == categorie)).Sum(o => o.Montant);
+            -operations.Where(o => Mois(o) == m && EstDepense(o) && (categorie is null || Categorie.Contient(categorie, o.Categorie))).Sum(o => o.Montant);
 
         var enCours = Conseils.MoisEnCours(operations) is { } c ? $"{c.Annee:0000}-{c.Mois:00}" : null;
         for (var i = 0; i < mois.Count; i++)
         {
             var m = mois[i];
-            foreach (var (categorie, budget) in budgets)
+            foreach (var (categorie, saisi) in budgets)
             {
+                // Le budget d'une catégorie couvre au moins celui de ses sous-catégories.
+                var budget = Math.Max(saisi, budgets.Where(b => b.Key != categorie && Categorie.Principale(b.Key) == categorie).Sum(b => b.Value));
                 var depense = Total(m, categorie);
                 if (depense > budget)
                     alertes.Add(new(m, "budget", "critique", $"Budget dépassé : {categorie}",
@@ -94,7 +96,7 @@ public static partial class Alertes
             var normal = Mediane(precedents.Select(p => Total(p)));
             var total = Total(m);
             if (total <= normal * 1.15m || total - normal < 150) continue;
-            var causes = categories.Where(c => c.Type == TypeCategorie.Depense)
+            var causes = categories.Where(c => c.Type == TypeCategorie.Depense && c.Parent is null)
                 .Select(c => (c.Nom, Ecart: Total(m, c.Nom) - precedents.Average(p => Total(p, c.Nom))))
                 .Where(c => c.Ecart > 20).OrderByDescending(c => c.Ecart).Take(3)
                 .Select(c => $"{c.Nom} +{Euros(Math.Round(c.Ecart, 2))}");

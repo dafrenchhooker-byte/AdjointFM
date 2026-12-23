@@ -21,7 +21,7 @@ public static class Conseils
 
     /// <summary>La variation du compte, sans compter comme une perte l'argent mis de côté.</summary>
     internal static decimal HorsEpargne(IEnumerable<Operation> operations) =>
-        operations.Where(o => o.Categorie != "Épargne").Sum(o => o.Montant);
+        operations.Where(o => !Categorie.Contient("Épargne", o.Categorie)).Sum(o => o.Montant);
 
     public static (Bilan Bilan, List<Conseil> Liste) Calculer(IReadOnlyList<Operation> operations, IReadOnlyList<Categorie> categories, decimal objectif)
     {
@@ -36,7 +36,7 @@ public static class Conseils
         var n = Math.Max(1, mois.Count);
         var depenses = recentes.Where(o => Genre(o) == TypeCategorie.Depense).ToList();
         decimal ParMois(IEnumerable<Operation> l) => Math.Round(-l.Sum(o => o.Montant) / n, 2);
-        List<Operation> De(string categorie) => depenses.Where(o => o.Categorie == categorie).ToList();
+        List<Operation> De(string categorie) => depenses.Where(o => Categorie.Contient(categorie, o.Categorie)).ToList();
 
         var revenus = Math.Round(recentes.Where(o => Genre(o) == TypeCategorie.Revenu).Sum(o => o.Montant) / n, 2);
         // Le « reste » suit le compte lui-même, virements internes compris.
@@ -51,7 +51,7 @@ public static class Conseils
         {
             var manque = objectif - garde;
             var pistes = depenses.Where(o => Cat(o)?.Nature is Nature.Plaisir or Nature.Courante)
-                .GroupBy(o => o.Categorie!).Select(g => (g.Key, ParMois: ParMois(g))).OrderByDescending(g => g.ParMois).Take(3)
+                .GroupBy(o => Categorie.Principale(o.Categorie)).Select(g => (g.Key, ParMois: ParMois(g))).OrderByDescending(g => g.ParMois).Take(3)
                 .Select(g => $"{g.Key} ({Euros(g.ParMois)} par mois)");
             liste.Add(new($"Il manque {Euros(manque)} par mois pour ton objectif", $"Les postes où tu peux agir : {string.Join(", ", pistes)}.", manque * 12));
         }

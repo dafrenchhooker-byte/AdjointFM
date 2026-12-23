@@ -45,8 +45,15 @@ public sealed class Depot
 
     public Donnees Donnees { get; private set; }
 
-    /// <summary>Les catégories d'origine et celles de l'utilisateur.</summary>
-    public IReadOnlyList<Categorie> ToutesCategories => [.. Categories.Toutes, .. Donnees.MesCategories];
+    /// <summary>Les catégories d'origine et celles de l'utilisateur, chacune suivie de ses sous-catégories.</summary>
+    public IReadOnlyList<Categorie> ToutesCategories
+    {
+        get
+        {
+            var sous = Donnees.MesCategories.Where(c => c.Parent is not null).ToLookup(c => c.Parent);
+            return [.. Categories.Toutes.Concat(Donnees.MesCategories.Where(c => c.Parent is null)).SelectMany(c => sous[c.Nom].Prepend(c))];
+        }
+    }
     private Categorie? Chercher(string nom) => ToutesCategories.FirstOrDefault(c => string.Equals(c.Nom, nom, StringComparison.OrdinalIgnoreCase));
 
     public void Budget(string categorie, decimal montant)
@@ -84,27 +91,79 @@ public sealed class Depot
         Enregistrer();
     }
 
-    public void AjouterCategorie(string nom, Nature nature)
+    /// <param name="parent">Non nul : une sous-catégorie, qui suit le type de sa catégorie.</param>
+    /// <returns>Le nom complet de la catégorie créée.</returns>
+    public string AjouterCategorie(string nom, TypeCategorie type, Nature nature, string? parent = null)
     {
-        nom = Texte.Aplatir(nom);
-        if (nom.Length is 0 or > 40) throw new ArgumentException("Donne un nom de 1 à 40 caractères.");
-        if (nature is Nature.Aucune || !Enum.IsDefined(nature)) throw new ArgumentException("Choisis le type de dépense.");
-        if (Chercher(nom) is not null || nom.Equals(Categories.AClasser, StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException($"« {nom} » existe déjà.");
-        Donnees.MesCategories.Add(new Categorie(nom, TypeCategorie.Depense, nature));
+        Categorie nouvelle;
+        if (parent is null) nouvelle = Principale(nom, type, nature);
+        else
+        {
+            if (Chercher(parent) is not { Parent: null } p) throw new ArgumentException("Choisis la catégorie qui la contient.");
+            nouvelle = p with { Nom = p.Nom + Categorie.Separateur + NomValide(nom) };
+        }
+        RefuserDoublon(nouvelle.Nom);
+        Donnees.MesCategories.Add(nouvelle);
+        Enregistrer();
+        return nouvelle.Nom;
+    }
+
+    /// <summary>Change le nom, et le type d'une catégorie principale. Opérations, budgets, couleurs et sous-catégories suivent.</summary>
+    public string ModifierCategorie(string ancien, string nom, TypeCategorie type, Nature nature)
+    {
+        var c = Mienne(ancien);
+        var nouvelle = c.Parent is { } parent ? c with { Nom = parent + Categorie.Separateur + NomValide(nom) } : Principale(nom, type, nature);
+        if (!nouvelle.Nom.Equals(c.Nom, StringComparison.OrdinalIgnoreCase)) RefuserDoublon(nouvelle.Nom);
+
+        string Suivre(string n) => n == c.Nom ? nouvelle.Nom : n.StartsWith(c.Nom + Categorie.Separateur, StringComparison.Ordinal) ? nouvelle.Nom + n[c.Nom.Length..] : n;
+        Donnees.MesCategories = [.. Donnees.MesCategories.Select(x => Suivre(x.Nom) is var n && Categorie.Contient(c.Nom, x.Nom) ? nouvelle with { Nom = n } : x)];
+        Donnees.Budgets = Donnees.Budgets.ToDictionary(b => Suivre(b.Key), b => b.Value);
+        Donnees.Couleurs = Donnees.Couleurs.ToDictionary(x => x.Key.StartsWith("cat:") ? "cat:" + Suivre(x.Key[4..]) : x.Key, x => x.Value);
+        foreach (var o in Donnees.Operations) if (o.Categorie is not null) o.Categorie = Suivre(o.Categorie);
+        if (nouvelle.Type == TypeCategorie.Interne) // ni dépense ni revenu : rien à prévoir
+            foreach (var cle in Donnees.Budgets.Keys.Where(k => Categorie.Contient(nouvelle.Nom, k)).ToList()) Donnees.Budgets.Remove(cle);
+        Enregistrer();
+        return nouvelle.Nom;
+    }
+
+    /// <summary>
+    /// Les opérations d'une sous-catégorie reviennent dans sa catégorie ; celles d'une catégorie repassent par les règles.
+    /// </summary>
+    public void SupprimerCategorie(string nom)
+    {
+        var c = Mienne(nom);
+        foreach (var x in Donnees.MesCategories.Where(x => Categorie.Contient(c.Nom, x.Nom)).ToList())
+        {
+            Donnees.MesCategories.Remove(x);
+            Donnees.Budgets.Remove(x.Nom);
+            Donnees.Couleurs.Remove("cat:" + x.Nom);
+        }
+        foreach (var o in Donnees.Operations.Where(o => Categorie.Contient(c.Nom, o.Categorie)))
+            if (c.Parent is not null) o.Categorie = c.Parent;
+            else (o.Categorie, o.Source, o.Exception) = (null, SourceCategorie.Aucune, false);
+        Reclasser();
         Enregistrer();
     }
 
-    /// <summary>Les opérations de la catégorie supprimée repassent par les règles.</summary>
-    public void SupprimerCategorie(string nom)
+    private Categorie Mienne(string nom) =>
+        Donnees.MesCategories.FirstOrDefault(c => c.Nom == nom) ?? throw new ArgumentException("Seules tes propres catégories peuvent être changées.");
+
+    private static Categorie Principale(string nom, TypeCategorie type, Nature nature)
     {
-        if (Donnees.MesCategories.RemoveAll(c => c.Nom == nom) == 0) throw new ArgumentException("Seules tes propres catégories peuvent être supprimées.");
-        Donnees.Budgets.Remove(nom);
-        Donnees.Couleurs.Remove("cat:" + nom);
-        foreach (var o in Donnees.Operations.Where(o => o.Categorie == nom))
-            (o.Categorie, o.Source, o.Exception) = (null, SourceCategorie.Aucune, false);
-        Reclasser();
-        Enregistrer();
+        if (!Enum.IsDefined(type) || !Enum.IsDefined(nature) || (type == TypeCategorie.Depense && nature == Nature.Aucune)) throw new ArgumentException("Choisis le type.");
+        return new(NomValide(nom), type, type == TypeCategorie.Depense ? nature : Nature.Aucune);
+    }
+
+    private static string NomValide(string nom)
+    {
+        nom = Texte.Aplatir(nom);
+        if (nom.Length is 0 or > 40 || nom.Contains('›')) throw new ArgumentException("Donne un nom de 1 à 40 caractères, sans « › ».");
+        return nom;
+    }
+
+    private void RefuserDoublon(string nom)
+    {
+        if (Chercher(nom) is not null || nom.Equals(Categories.AClasser, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException($"« {nom} » existe déjà.");
     }
 
     public Depot(string chemin)

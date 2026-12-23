@@ -25,7 +25,22 @@ public enum Nature
     Plaisir,
 }
 
-public sealed record Categorie(string Nom, TypeCategorie Type, Nature Nature = Nature.Aucune, bool Deplacement = false);
+/// <param name="Nom">Pour une sous-catégorie, le nom complet : « Assurances › Voiture ». Deux catégories peuvent ainsi avoir la même.</param>
+public sealed record Categorie(string Nom, TypeCategorie Type, Nature Nature = Nature.Aucune, bool Deplacement = false)
+{
+    public const string Separateur = " › ";
+
+    /// <summary>La catégorie qui contient celle-ci, ou nul si elle est principale.</summary>
+    [JsonIgnore]
+    public string? Parent => Principale(Nom) is var p && p.Length < Nom.Length ? p : null;
+
+    /// <summary>« Assurances » pour « Assurances › Voiture » comme pour « Assurances ».</summary>
+    public static string Principale(string? nom) =>
+        nom is null ? "" : nom.IndexOf(Separateur, StringComparison.Ordinal) is > 0 and var i ? nom[..i] : nom;
+
+    /// <summary>L'opération est dans cette catégorie, ou dans une de ses sous-catégories.</summary>
+    public static bool Contient(string categorie, string? nom) => nom == categorie || Principale(nom) == categorie;
+}
 
 public enum Sens { Tous, Debit, Credit }
 

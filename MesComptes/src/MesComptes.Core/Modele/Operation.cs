@@ -74,6 +74,8 @@ public sealed partial class Operation
 
     /// <summary>Dépense liée à un déplacement professionnel.</summary>
     public bool Pro { get; set; }
+    /// <summary>Vérifiée et cochée par l'utilisateur.</summary>
+    public bool Valide { get; set; }
     public string? Note { get; set; }
 
     /// <summary>Marquée par l'utilisateur comme une dépense qu'il aurait préféré éviter.</summary>
